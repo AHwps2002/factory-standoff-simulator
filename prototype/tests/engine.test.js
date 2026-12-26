@@ -740,6 +740,23 @@ test('无人机电量：离桩三回合后坠毁', function () {
   assert(s.log.some(function (entry) { return entry.text.indexOf('电量耗尽，坠毁') >= 0; }));
 });
 
+test('无人机电量：第三回合结束前回到充电桩仍可避免坠毁', function () {
+  const s = E.createGame();
+  const drone = E.getUnit(s, 'p-drone-1');
+  E.endPhase(s); E.endPhase(s);
+  E.endPhase(s); E.endPhase(s);
+  assert.strictEqual(s.round, 3);
+  assert.strictEqual(drone.energy, 1);
+  drone.r = E.DRONE_CHARGER.r;
+  drone.c = E.DRONE_CHARGER.c;
+  E.endPhase(s);
+  const res = E.endPhase(s);
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(s.round, 4);
+  assert.strictEqual(drone.alive, true);
+  assert.strictEqual(drone.energy, 3);
+});
+
 test('无人机电量：在充电桩结束回合会自动充满', function () {
   const s = E.createGame();
   const drone = E.getUnit(s, 'p-drone-1');

@@ -14,6 +14,8 @@
   const PRESSURE_MAX = 12;
   const JAM_RADIUS = 3;
   const BREACH_CHARGES = 2;
+  const DRONE_ENERGY_MAX = 3;
+  const DRONE_CHARGER = { r: 6, c: 5 }; // F7，警察一侧道路上的无人机充电桩
   const COL_LABELS = 'ABCDEFGHI';
   const BUILDABLE_TERRAIN = new Set(['road', 'concrete', 'grass']);
 
@@ -98,8 +100,8 @@
     },
     drone: {
       side: 'police', label: '无人机', short: '机', maxSta: 3, mp: 4,
-      attack: 0, range: 0, vision: 4, ability: 'recon', airborne: true,
-      desc: '空中单位：视野 4，不受障碍影响；只能被正下方同一格的敌方单位攻击；不阻挡地面移动，也不会被击退。'
+      attack: 0, range: 0, vision: 3, energyMax: DRONE_ENERGY_MAX, ability: 'recon', airborne: true,
+      desc: '空中单位：视野 3，不受障碍影响，可以停留在任何地形上空；只能被正下方同一格的敌方单位攻击；不阻挡地面移动，也不会被击退。'
     }
   };
 
@@ -206,6 +208,8 @@
       range: def.range,
       vision: def.vision,
       airborne: !!def.airborne,
+      energyMax: def.energyMax || 0,
+      energy: def.energyMax || 0,
       ability: def.ability,
       maxSta: def.maxSta,
       sta: def.maxSta,
@@ -357,10 +361,9 @@
 
     if (u.airborne) {
       // 空中单位可以飞越任何地形和地面单位；每格仍消耗 1 点移动力。
-      // 它只能停留在可通行地形上空（以保证正下方存在可站立的单位）。
+      // 它也可以停留在不可通行地形上空（此时下方没有可攻击它的地面单位）。
       for (let r = 0; r < ROWS; r++) {
         for (let c = 0; c < COLS; c++) {
-          if (!isPassableTerrain(state, r, c)) continue;
           const d = hexDistance(u, { r: r, c: c });
           if (d > maxMp) continue;
           const otherAir = airUnitAt(state, r, c);
@@ -950,6 +953,28 @@
     state.builds = state.builds.filter(function (b) { return b.completeRound !== state.round; });
   }
 
+  function processDroneEnergyAtRoundEnd(state) {
+    state.units.forEach(function (u) {
+      if (!u.alive || u.type !== 'drone') return;
+      if (u.energyMax === undefined) u.energyMax = DRONE_ENERGY_MAX;
+      if (u.energy === undefined) u.energy = u.energyMax;
+      if (u.r === DRONE_CHARGER.r && u.c === DRONE_CHARGER.c) {
+        if (u.energy < u.energyMax) {
+          u.energy = u.energyMax;
+          addLog(state, u.name + ' 在充电桩充电，电量恢复至 ' + u.energy + '/' + u.energyMax + '。', 'system');
+        }
+        return;
+      }
+      u.energy = Math.max(0, u.energy - 1);
+      if (u.energy <= 0) {
+        removeUnit(state, u);
+        addLog(state, u.name + ' 电量耗尽，坠毁。', 'system');
+      } else {
+        addLog(state, u.name + ' 电量下降至 ' + u.energy + '/' + u.energyMax + '。', 'system');
+      }
+    });
+  }
+
   function resolveRoundEnd(state) {
     if (!state.pressureStarted) {
       addLog(state, '舆论压力尚未触发：警方尚未破拆障碍物，信息员不增加压力。', 'pressure');
@@ -987,12 +1012,14 @@
     }
 
     if (state.round >= ROUND_LIMIT) {
-      state.status = 'police_win';
-      state.winner = 'police';
-      state.reason = 'timeout';
-      addLog(state, '第 ' + ROUND_LIMIT + ' 回合结束，舆论窗口关闭。警方控制住事态，警察方获胜。', 'result');
+      state.status = 'compromise';
+      state.winner = null;
+      state.reason = 'compromise';
+      addLog(state, '第 ' + ROUND_LIMIT + ' 回合结束，舆论压力未满 ' + PRESSURE_MAX + '。双方接受妥协，对局结束。', 'result');
       return { ok: true, ended: true };
     }
+
+    processDroneEnergyAtRoundEnd(state);
 
     // 对局继续时结算在建路障，然后处理休整：本回合没有移动、强行军或主动行动，
     // 且没有受到攻击、也没有参与路障施工的单位回复 1 点耐力。
@@ -1035,8 +1062,10 @@
     }
     if (state.status === 'police_win') {
       if (state.reason === 'organizers') return '所有组织者被捕，工人方失败，警察方获胜。';
-      if (state.reason === 'timeout') return '舆论窗口关闭，警察方获胜。';
       return '警察方获胜。';
+    }
+    if (state.status === 'compromise') {
+      return '第 12 回合结束，舆论压力未满 12。双方接受妥协。';
     }
     return PHASE_NAMES[state.phase];
   }
@@ -1060,6 +1089,8 @@
     PRESSURE_MAX: PRESSURE_MAX,
     JAM_RADIUS: JAM_RADIUS,
     BREACH_CHARGES: BREACH_CHARGES,
+    DRONE_ENERGY_MAX: DRONE_ENERGY_MAX,
+    DRONE_CHARGER: DRONE_CHARGER,
     COL_LABELS: COL_LABELS,
     TERRAIN: TERRAIN,
     UNIT_TYPES: UNIT_TYPES,

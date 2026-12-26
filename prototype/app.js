@@ -254,6 +254,12 @@
     }).length;
   }
 
+  function gameResultTitle() {
+    if (game.status === 'workers_win') return '工人方获胜';
+    if (game.status === 'police_win') return '警察方获胜';
+    return '双方妥协';
+  }
+
   function setToast(text) {
     if (!els.toast) return;
     els.toast.textContent = text;
@@ -930,6 +936,7 @@
         const key = r + ',' + c;
         const overlays = [];
         const build = buildByKey.get(key);
+        const charger = !!(E.DRONE_CHARGER && r === E.DRONE_CHARGER.r && c === E.DRONE_CHARGER.c);
 
         if (!visibleHexes.has(key)) overlays.push('fog');
         if (build) overlays.push(build.failed ? 'build failed' : 'build');
@@ -960,6 +967,12 @@
         titleBits.push(t.breachTo ? '可破障' : '不可破障');
         if (t.dismantlable) titleBits.push('可被工人拆除');
         if (build) titleBits.push(build.failed ? '在建路障（施工受阻）' : '在建路障（施工中）');
+        if (charger) titleBits.push('无人机充电桩');
+
+        const chargerHtml = charger
+          ? '<circle class="charger-ring" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" r="30"/>' +
+            '<text class="charger-mark" x="' + center.x.toFixed(1) + '" y="' + center.y.toFixed(1) + '">充</text>'
+          : '';
 
         parts.push(
           '<g class="hex-group" data-hex="' + key + '">',
@@ -968,6 +981,7 @@
           overlayHtml,
           '<text class="coord-label" x="' + center.x.toFixed(1) + '" y="' + (center.y - 33).toFixed(1) + '">' + E.coordLabel(r, c) + '</text>',
           '<text class="terrain-label" x="' + center.x.toFixed(1) + '" y="' + (center.y + 35).toFixed(1) + '">' + TERRAIN_GLYPH[terrainId] + '</text>',
+          chargerHtml,
           '</g>'
         );
       }
@@ -1064,9 +1078,16 @@
           '<text class="unit-badge-text" y="0.5">空</text>' +
           '</g>';
       }
+      if (u.type === 'drone' && u.energyMax) {
+        badges += '<g class="unit-badge battery' + (u.energy <= 1 ? ' low' : '') + '" transform="translate(18,-18)">' +
+          '<circle class="unit-badge-bg" r="9"/>' +
+          '<text class="unit-badge-text" y="0.5">电' + u.energy + '</text>' +
+          '</g>';
+      }
 
       const tooltipBits = [u.name, '耐力 ' + u.sta + '/' + u.maxSta, E.coordLabel(u.r, u.c)];
       if (u.airborne) tooltipBits.push('空中单位');
+      if (u.type === 'drone') tooltipBits.push('电量 ' + u.energy + '/' + u.energyMax + '，充电桩 ' + E.coordLabel(E.DRONE_CHARGER.r, E.DRONE_CHARGER.c));
       if (jammed) tooltipBits.push('被屏蔽');
       if (building) tooltipBits.push('正在准备路障');
       if (vulnerable.flanked) tooltipBits.push('夹击：受到的伤害 +1');
@@ -1094,7 +1115,7 @@
       els.selectionKicker.textContent = '对局结束';
       els.selectionPanel.innerHTML =
         '<div class="empty-state">' +
-          '<p class="empty-title">' + (game.status === 'workers_win' ? '工人方获胜' : '警察方获胜') + '</p>' +
+          '<p class="empty-title">' + gameResultTitle() + '</p>' +
           '<p>' + esc(E.getStatusText(game)) + '</p>' +
           '<div class="empty-tip">' + (online
             ? (online.role === 'host' ? '可以查看棋盘与战报，或点击“再来一局”开始新的联机对局。' : '可以查看棋盘与战报，或请求房主开始新一局。')
@@ -1162,6 +1183,7 @@
     if (jammed) badges.push('<span class="badge badge-warn">被屏蔽</span>');
     if (sel.type === 'info' && sel.sta <= 0 && game.pressureStarted) badges.push('<span class="badge badge-good">力竭仍发声</span>');
     if (sel.type === 'engineer') badges.push('<span class="badge">破障 ' + game.engineerCharges + '/' + E.BREACH_CHARGES + '</span>');
+    if (sel.type === 'drone') badges.push('<span class="badge' + (sel.energy <= 1 ? ' badge-warn' : '') + '">电量 ' + sel.energy + '/' + sel.energyMax + '</span>');
     if (vuln.flanked) badges.push('<span class="badge badge-warn">夹击 · 受伤 +1</span>');
     if (vuln.surrounded) badges.push('<span class="badge badge-warn">围攻 · 受伤 +1</span>');
 
@@ -1188,6 +1210,13 @@
       abilityDynamic.push('当前屏蔽范围内有 ' + E.getJammedUnits(game).length + ' 名信息员。');
     } else if (sel.type === 'water') {
       abilityDynamic.push('当前可攻击目标 ' + targets.length + ' 个。水炮车不能攻击 0 耐力目标。');
+    } else if (sel.type === 'drone') {
+      abilityDynamic.push('电量 ' + sel.energy + '/' + sel.energyMax + '；充电桩 ' + E.coordLabel(E.DRONE_CHARGER.r, E.DRONE_CHARGER.c) + '。每回合结束在充电桩自动充满，否则电量 -1；电量耗尽即坠毁。');
+      if (sel.r === E.DRONE_CHARGER.r && sel.c === E.DRONE_CHARGER.c) {
+        abilityDynamic.push('当前在充电桩上，回合结束会自动充满。');
+      } else if (sel.energy <= 1) {
+        abilityDynamic.push('电量不足：必须在下一次回合结束前回到充电桩。');
+      }
     }
     if (sel.side === 'workers') {
       if (sel.type === 'worker') {
@@ -1333,6 +1362,7 @@
     }
     if (t.breachTo) facts.push('工程车破障 → ' + E.TERRAIN[t.breachTo].name);
     if (t.dismantlable) facts.push('工人可拆除 → 缺口');
+    if (E.DRONE_CHARGER && r === E.DRONE_CHARGER.r && c === E.DRONE_CHARGER.c) facts.push('无人机充电桩');
     els.terrainBody.innerHTML =
       '<div class="terrain-head"><strong>' + esc(t.name) + '</strong><span>' + esc(E.coordLabel(r, c)) + '</span></div>' +
       '<p class="terrain-desc">' + esc(t.desc) + '</p>' +
@@ -1610,9 +1640,11 @@
 
   function showResult() {
     const workersWin = game.status === 'workers_win';
-    els.resultBand.className = 'result-band' + (workersWin ? '' : ' police');
-    els.resultEyebrow.textContent = workersWin ? 'WORKERS WIN' : 'POLICE WIN';
-    els.resultTitle.textContent = workersWin ? '工人方获胜' : '警察方获胜';
+    const policeWin = game.status === 'police_win';
+    const compromise = game.status === 'compromise';
+    els.resultBand.className = 'result-band' + (workersWin ? '' : (policeWin ? ' police' : (compromise ? ' compromise' : '')));
+    els.resultEyebrow.textContent = workersWin ? 'WORKERS WIN' : (policeWin ? 'POLICE WIN' : 'COMPROMISE');
+    els.resultTitle.textContent = workersWin ? '工人方获胜' : (policeWin ? '警察方获胜' : '双方妥协');
     els.resultText.textContent = E.getStatusText(game);
 
     const workersAlive = aliveCount('workers');

@@ -49,11 +49,13 @@
     function sig(win) { return JSON.stringify(app(win).getState()); }
 
     window.addEventListener('load', async function () {
+      let hostWin = null;
+      let guestWin = null;
       try {
         await waitFor(function () { return hostFrame.contentWindow && hostFrame.contentWindow.FactoryStandoffApp; }, 'host app');
         await waitFor(function () { return guestFrame.contentWindow && guestFrame.contentWindow.FactoryStandoffApp; }, 'guest app');
-        const hostWin = hostFrame.contentWindow;
-        let guestWin = guestFrame.contentWindow;
+        hostWin = hostFrame.contentWindow;
+        guestWin = guestFrame.contentWindow;
         const hostDoc = hostWin.document;
         let guestDoc = guestWin.document;
 

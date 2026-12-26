@@ -54,6 +54,12 @@ test('初始局面：10 名工人、10 名警察，警察先手', function () {
   assert.strictEqual(s.units.filter(function (u) { return u.type === 'organizer'; }).length, 2);
   assert.strictEqual(s.units.filter(function (u) { return u.type === 'info'; }).length, 2);
   assert.strictEqual(s.units.filter(function (u) { return u.type === 'drone'; }).length, 1);
+  const drone = E.getUnit(s, 'p-drone-1');
+  assert.strictEqual(drone.vision, 3);
+  assert.strictEqual(drone.energy, 3);
+  assert.strictEqual(E.DRONE_ENERGY_MAX, 3);
+  assert.strictEqual(E.DRONE_CHARGER.r, 6);
+  assert.strictEqual(E.DRONE_CHARGER.c, 5);
 });
 
 test('版图扩建为 9×8：厂内前三行可通行，第 4 行已有前哨，双方各有两个 5 人网络', function () {
@@ -359,23 +365,33 @@ test('舆论达到 12：回合结束时工人方获胜', function () {
   assert.strictEqual(s.reason, 'pressure');
 });
 
-test('第 12 回合结束：压力未满则警察方因舆论窗口关闭获胜', function () {
+test('第 12 回合结束：压力未满则双方妥协', function () {
   const s = E.createGame();
   s.pressureStarted = true;
   s.round = 12;
   s.pressure = 0;
-  s.units.forEach(function (u) {
-    if (u.side === 'workers' && u.type === 'info') u.sta = 1;
-  });
-  s.units.forEach(function (u) { if (u.type === 'info') { u.r = 0; u.c = 0; u.alive = true; } });
-  // 让两名信息员被屏蔽：把屏蔽车放在地图中部仍够不到两角，因此直接移除信息员更直观
   s.units.forEach(function (u) { if (u.type === 'info') u.alive = false; });
   s.phase = 'police';
   E.endPhase(s);
   const res = E.endPhase(s);
   assert.strictEqual(res.ok, true);
-  assert.strictEqual(s.status, 'police_win');
-  assert.strictEqual(s.reason, 'timeout');
+  assert.strictEqual(s.status, 'compromise');
+  assert.strictEqual(s.reason, 'compromise');
+  assert.strictEqual(s.winner, null);
+  assert.strictEqual(E.getStatusText(s), '第 12 回合结束，舆论压力未满 12。双方接受妥协。');
+});
+
+test('压力未曾触发时，第 12 回合结束同样进入妥协', function () {
+  const s = E.createGame();
+  s.round = 12;
+  s.phase = 'police';
+  E.endPhase(s);
+  const res = E.endPhase(s);
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(s.pressureStarted, false);
+  assert.strictEqual(s.pressure, 0);
+  assert.strictEqual(s.status, 'compromise');
+  assert.strictEqual(s.reason, 'compromise');
 });
 
 test('同回合第 12 回合压力正好满：工人方优先获胜', function () {
@@ -628,10 +644,11 @@ test('战争迷雾：单位视野受障碍阻挡，初始视角只显示可见�
   const s = E.createGame();
   const policeVision = E.getVisionHexes(s, 'police');
   const workerVision = E.getVisionHexes(s, 'workers');
-  assert.strictEqual(policeVision.has('2,2'), true); // C3 的前沿工人可见
+  assert.strictEqual(policeVision.has('3,2'), true); // C4 的前沿工人可见
   assert.strictEqual(policeVision.has('1,6'), false); // G2 在围栏后，被阻挡
   assert.strictEqual(E.isUnitVisibleToSide(s, E.getUnit(s, 'w-org-2'), 'police'), false);
-  assert.strictEqual(E.isUnitVisibleToSide(s, E.getUnit(s, 'w-worker-2'), 'police'), true);
+  assert.strictEqual(E.isUnitVisibleToSide(s, E.getUnit(s, 'w-worker-5'), 'police'), true);
+  assert.strictEqual(E.isUnitVisibleToSide(s, E.getUnit(s, 'w-worker-2'), 'police'), false);
   assert.strictEqual(workerVision.has('6,4'), false); // 工人看不到围栏外的水炮车
   assert.strictEqual(E.isUnitVisibleToSide(s, E.getUnit(s, 'p-water-1'), 'workers'), false);
 });
@@ -657,18 +674,18 @@ test('无人机：视野无视障碍，能越过围栏；地面单位可从其�
   assert.strictEqual(E.airUnitAt(s, 6, 3).id, 'p-drone-1');
   const reach = E.getReachable(s, drone.id);
   assert(reach['3,2'] !== undefined, '无人机可以飞越围栏到 C4 上空');
-  assert.strictEqual(reach['4,4'], undefined, '无人机不能停在不可通行的围栏上');
+  assert(reach['4,4'] !== undefined, '无人机可以停在不可通行的围栏上空');
   // 警员 3 在 D8，可以走到无人机正下方的 D7
   const groundReach = E.getReachable(s, 'p-officer-3');
   assert(groundReach['6,3'] !== undefined, '地面单位可以进入无人机所在的格子');
 
   const noDrone = setupCustom([{ id: 'p-water-1', r: 6, c: 4 }]);
-  assert.strictEqual(E.getVisionHexes(noDrone, 'police').has('2,2'), false);
+  assert.strictEqual(E.getVisionHexes(noDrone, 'police').has('3,3'), false); // 围栏挡住 D4
   const withDrone = setupCustom([
     { id: 'p-water-1', r: 6, c: 4 },
     { id: 'p-drone-1', r: 6, c: 3 }
   ]);
-  assert.strictEqual(E.getVisionHexes(withDrone, 'police').has('2,2'), true);
+  assert.strictEqual(E.getVisionHexes(withDrone, 'police').has('3,3'), true); // 无人机越过围栏看到 D4
 });
 
 test('无人机：只能被正下方同一格的单位攻击，且不会被击退', function () {
@@ -701,6 +718,47 @@ test('无人机在 0 耐力时可被正下方攻击击落', function () {
   assert.strictEqual(res.ok, true);
   assert.strictEqual(res.captured, true);
   assert.strictEqual(E.getUnit(s, 'p-drone-1').alive, false);
+});
+
+test('无人机电量：离桩三回合后坠毁', function () {
+  const s = E.createGame();
+  const drone = E.getUnit(s, 'p-drone-1');
+  assert.strictEqual(drone.energy, 3);
+  assert.strictEqual(drone.energyMax, 3);
+  E.endPhase(s); E.endPhase(s);
+  assert.strictEqual(s.round, 2);
+  assert.strictEqual(drone.energy, 2);
+  E.endPhase(s); E.endPhase(s);
+  assert.strictEqual(s.round, 3);
+  assert.strictEqual(drone.energy, 1);
+  E.endPhase(s);
+  const res = E.endPhase(s);
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(s.round, 4);
+  assert.strictEqual(drone.alive, false);
+  assert.strictEqual(drone.energy, 0);
+  assert(s.log.some(function (entry) { return entry.text.indexOf('电量耗尽，坠毁') >= 0; }));
+});
+
+test('无人机电量：在充电桩结束回合会自动充满', function () {
+  const s = E.createGame();
+  const drone = E.getUnit(s, 'p-drone-1');
+  drone.r = E.DRONE_CHARGER.r;
+  drone.c = E.DRONE_CHARGER.c;
+  drone.energy = 1;
+  E.endPhase(s);
+  const res = E.endPhase(s);
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(s.round, 2);
+  assert.strictEqual(drone.alive, true);
+  assert.strictEqual(drone.energy, 3);
+  assert(s.log.some(function (entry) { return entry.text.indexOf('在充电桩充电') >= 0; }));
+});
+
+test('无人机可以停在不可通行的厂房上空', function () {
+  const s = setupCustom([{ id: 'p-drone-1', r: 1, c: 3 }]); // D2
+  const reach = E.getReachable(s, 'p-drone-1');
+  assert(reach['0,3'] !== undefined, '无人机可以飞到 D1 厂房上空');
 });
 
 test('易伤：两侧敌军形成夹击时伤害 +1', function () {

@@ -814,6 +814,43 @@ body[data-phase="workers"] .board-wrap {
   fill: #d8f1ff;
 }
 
+.unit-badge.battery .unit-badge-bg {
+  fill: #2b2413;
+  stroke: #f0b45e;
+}
+
+.unit-badge.battery .unit-badge-text {
+  fill: #ffe3b4;
+  font-size: 7.5px;
+}
+
+.unit-badge.battery.low .unit-badge-bg {
+  fill: #3a160c;
+  stroke: #ff8d80;
+}
+
+.unit-badge.battery.low .unit-badge-text {
+  fill: #ffd4cf;
+}
+
+.charger-ring {
+  fill: rgba(242, 194, 95, 0.06);
+  stroke: rgba(242, 194, 95, 0.7);
+  stroke-width: 1.6;
+  stroke-dasharray: 4 4;
+  pointer-events: none;
+}
+
+.charger-mark {
+  fill: #f2c25f;
+  font-size: 18px;
+  font-weight: 900;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+  opacity: 0.9;
+}
+
 .unit-check {
   pointer-events: none;
   fill: #aab5c0;
@@ -1394,6 +1431,13 @@ body[data-phase="workers"] .board-wrap {
   background: rgba(5, 8, 11, 0.64);
 }
 
+.swatch-charger {
+  border-radius: 50%;
+  border-color: #f2c25f;
+  border-style: dashed;
+  background: rgba(242, 194, 95, 0.12);
+}
+
 .legend-note {
   margin: 0;
   padding: 0 16px 15px;
@@ -1678,6 +1722,10 @@ body[data-phase="workers"] .board-wrap {
 
 .result-band.police {
   background: linear-gradient(90deg, #6aa2da, #4f83b9 55%, transparent);
+}
+
+.result-band.compromise {
+  background: linear-gradient(90deg, #b3a8d9, #8d82b5 55%, transparent);
 }
 
 .result-text {

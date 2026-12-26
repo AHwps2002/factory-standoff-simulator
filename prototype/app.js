@@ -965,7 +965,7 @@
         if (t.passable) titleBits.push('进入消耗 ' + t.cost + ' 点移动力');
         else titleBits.push('不可通行');
         titleBits.push(t.breachTo ? '可破障' : '不可破障');
-        if (t.dismantlable) titleBits.push('可被工人拆除');
+        if (t.dismantlable) titleBits.push('可被工人或警员拆除');
         if (build) titleBits.push(build.failed ? '在建路障（施工受阻）' : '在建路障（施工中）');
         if (charger) titleBits.push('无人机充电桩');
 
@@ -1154,7 +1154,7 @@
         '<div class="empty-state">' +
           '<p class="empty-title">' + (isPolice ? '警察阶段' : '工人阶段') + '</p>' +
           '<p>' + (isPolice
-            ? '点击一名警员、车辆或无人机开始激活。水炮车负责远程压制但无法实施逮捕，屏蔽车压制信息员，工程车首次破障会触发舆论压力，无人机提供无遮挡视野。'
+            ? '点击一名警员、车辆或无人机开始激活。水炮车负责远程压制但无法实施逮捕，警员可以拆除木制路障，屏蔽车压制信息员，工程车首次破障会触发舆论压力，无人机提供无遮挡视野。'
             : '点击一名罢工工人、组织者或信息员开始激活。警方首次破拆障碍物后，把信息员留在屏蔽范围之外，舆论才会在回合结束时上升；罢工工人可以设立路障。') + '</p>' +
           '<div class="empty-tip">' + (isPolice
             ? '目标：在舆论压力满 12 之前，让两名组织者都失去自由。你只能看到己方单位视野内的敌人。'
@@ -1170,7 +1170,7 @@
     const targets = E.getAttackTargets(game, sel.id);
     const network = sel.type === 'organizer' ? E.getBalanceNetwork(game, sel.id) : [];
     const breachOptions = sel.type === 'engineer' ? E.getBreachOptions(game, sel.id) : [];
-    const dismantleOptions = sel.side === 'workers' ? E.getDismantleOptions(game, sel.id) : [];
+    const dismantleOptions = (sel.side === 'workers' || sel.type === 'officer') ? E.getDismantleOptions(game, sel.id) : [];
     const buildOptions = sel.type === 'worker' ? E.getBuildOptions(game, sel.id) : [];
     const vuln = E.getVulnerability(game, sel.id);
 
@@ -1222,6 +1222,8 @@
       if (sel.type === 'worker') {
         abilityDynamic.push('相邻可设立路障 ' + buildOptions.length + ' 处。');
       }
+    }
+    if (sel.side === 'workers' || sel.type === 'officer') {
       abilityDynamic.push('相邻可拆除路障 ' + dismantleOptions.length + ' 处。');
     }
 
@@ -1253,7 +1255,7 @@
         const canBuild = buildOptions.length > 0;
         buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="build"' + (canBuild ? '' : ' disabled') + '>设立路障 <span class="btn-key">相邻 ' + buildOptions.length + ' / 准备 1 回合</span></button>');
       }
-      if (sel.side === 'workers') {
+      if (sel.side === 'workers' || sel.type === 'officer') {
         const canDismantle = dismantleOptions.length > 0;
         buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="dismantle"' + (canDismantle ? '' : ' disabled') + '>拆除路障 <span class="btn-key">相邻 ' + dismantleOptions.length + '</span></button>');
       }
@@ -1361,7 +1363,7 @@
       facts.push('阻挡视线');
     }
     if (t.breachTo) facts.push('工程车破障 → ' + E.TERRAIN[t.breachTo].name);
-    if (t.dismantlable) facts.push('工人可拆除 → 缺口');
+    if (t.dismantlable) facts.push('工人或警员可拆除 → 缺口');
     if (E.DRONE_CHARGER && r === E.DRONE_CHARGER.r && c === E.DRONE_CHARGER.c) facts.push('无人机充电桩');
     els.terrainBody.innerHTML =
       '<div class="terrain-head"><strong>' + esc(t.name) + '</strong><span>' + esc(E.coordLabel(r, c)) + '</span></div>' +

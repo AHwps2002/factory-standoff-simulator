@@ -29,7 +29,7 @@
     },
     barricade: {
       name: '路障', passable: false, cost: Infinity, breachTo: 'gap', dismantlable: true,
-      desc: '不可通行，阻挡视线；工程车可破障，工人可拆除，均变为缺口。'
+      desc: '不可通行，阻挡视线；工程车可破障，工人或警员可拆除，均变为缺口。'
     },
     wire: {
       name: '铁丝网', passable: false, cost: Infinity, breachTo: 'gap',
@@ -80,7 +80,7 @@
     officer: {
       side: 'police', label: '警员', short: '警', maxSta: 4, mp: 3,
       attack: 1, range: 1, vision: 3, ability: 'none',
-      desc: '警察方的基本单位。近战攻击，承担逮捕任务。'
+      desc: '警察方的基本单位。近战攻击，承担逮捕任务，也可以拆除相邻的木制路障。'
     },
     water: {
       side: 'police', label: '水炮车', short: '水', maxSta: 5, mp: 3,
@@ -802,21 +802,22 @@
     return { ok: true, terrain: targetId };
   }
 
-  function getDismantleOptions(state, workerId) {
-    const u = getUnit(state, workerId);
-    if (!u || !u.alive || u.side !== 'workers') return [];
+  function getDismantleOptions(state, unitId) {
+    const u = getUnit(state, unitId);
+    if (!u || !u.alive) return [];
+    if (u.side !== 'workers' && u.type !== 'officer') return [];
     return neighbors(u.r, u.c).filter(function (p) {
       const t = getTerrain(state, p.r, p.c);
       return !!(t && t.dismantlable);
     });
   }
 
-  function performDismantle(state, workerId, r, c) {
-    const u = getUnit(state, workerId);
+  function performDismantle(state, unitId, r, c) {
+    const u = getUnit(state, unitId);
     const err = activationError(state, u);
     if (err) return { ok: false, message: err };
     if (u.acted) return { ok: false, message: '该单位本回合已经行动过了。' };
-    if (u.side !== 'workers') return { ok: false, message: '只有工人方可以拆除路障。' };
+    if (u.side !== 'workers' && u.type !== 'officer') return { ok: false, message: '只有工人方或警员可以拆除路障。' };
     const adj = neighbors(u.r, u.c).some(function (p) { return p.r === r && p.c === c; });
     if (!adj) return { ok: false, message: '只能拆除相邻的路障。' };
     const terrainId = getTerrainId(state, r, c);

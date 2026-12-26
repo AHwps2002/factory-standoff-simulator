@@ -323,6 +323,30 @@ test('工人拆除路障：只能拆相邻路障，不能拆铁丝网', function
   assert.strictEqual(res2.ok, false);
 });
 
+test('警员可以拆除木制路障，且不会触发舆论；水炮车不能拆除', function () {
+  const s = E.createGame();
+  s.phase = 'police';
+  const officer = E.getUnit(s, 'p-officer-1');
+  officer.r = 5;
+  officer.c = 1; // B6，旁边 B5 是木制路障
+  const opts = E.getDismantleOptions(s, officer.id);
+  assert(opts.some(function (p) { return p.r === 4 && p.c === 1; }));
+  const res = E.performDismantle(s, officer.id, 4, 1);
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(s.board[4][1], 'gap');
+  assert.strictEqual(officer.activated, true);
+  assert.strictEqual(s.pressureStarted, false);
+  assert.strictEqual(s.breachesUsed, 0);
+
+  const wire = setupCustom([{ id: 'p-officer-1', r: 5, c: 2 }]); // C6，旁边 C5 是铁丝网
+  assert.deepStrictEqual(E.getDismantleOptions(wire, 'p-officer-1'), []);
+  assert.strictEqual(E.performDismantle(wire, 'p-officer-1', 4, 2).ok, false);
+
+  const water = setupCustom([{ id: 'p-water-1', r: 5, c: 1 }]); // B6，旁边 B5 是木制路障
+  assert.deepStrictEqual(E.getDismantleOptions(water, 'p-water-1'), []);
+  assert.strictEqual(E.performDismantle(water, 'p-water-1', 4, 1).ok, false);
+});
+
 test('屏蔽车：半径 3 内信息员不增加压力；0 耐力仍屏蔽', function () {
   const s = E.createGame();
   s.pressureStarted = true;

@@ -51,6 +51,21 @@ test('初始局面：8 名工人、7 名警察，警察先手', function () {
   assert.strictEqual(s.units.filter(function (u) { return u.type === 'info'; }).length, 2);
 });
 
+test('版图扩建为 9×8：厂内前三行可通行，第 4 行初始空置，双方各有两个 4 人网络', function () {
+  const s = E.createGame();
+  assert.strictEqual(E.ROWS, 8);
+  assert.strictEqual(E.COLS, 9);
+  assert.strictEqual(s.board.length, 8);
+  for (let c = 0; c < E.COLS; c++) {
+    assert.strictEqual(E.isPassableTerrain(s, 1, c), true);
+    assert.strictEqual(E.isPassableTerrain(s, 2, c), true);
+    assert.strictEqual(E.isPassableTerrain(s, 3, c), true);
+  }
+  assert(s.units.every(function (u) { return u.r !== 3; }), '第 4 行初始应完全空置');
+  assert.strictEqual(E.getBalanceNetwork(s, 'w-org-1').length, 4);
+  assert.strictEqual(E.getBalanceNetwork(s, 'w-org-2').length, 4);
+});
+
 test('六边形坐标与距离', function () {
   assert.strictEqual(E.hexDistance({ r: 1, c: 0 }, { r: 1, c: 1 }), 1);
   assert.strictEqual(E.hexDistance({ r: 1, c: 0 }, { r: 2, c: 0 }), 1);
@@ -66,25 +81,27 @@ test('移动与地形消耗：草地需要 2 点移动力', function () {
   s.phase = 'workers';
   const w = E.getUnit(s, 'w-worker-1');
   w.alive = true;
-  w.r = 5;
-  w.c = 0; // A6 草地
+  w.r = 6;
+  w.c = 0; // A7 草地
   // 清空路径上的单位
   const options = E.getReachable(s, w.id);
-  assert(options['5,0'] === 0);
-  assert.strictEqual(options['5,1'], 2); // A6 -> B6 草地 2
-  assert.strictEqual(options['4,1'], 2); // A6 -> B5 草地 2
-  assert.strictEqual(options['6,1'], 1); // A6 -> B7 柏油路 1
-  assert.strictEqual(options['5,2'], 3); // 经 B6 草地进入 C6 水泥地：2 + 1
-  assert.strictEqual(options['6,4'], undefined); // 4 点距离，超出本回合移动力
+  assert(options['6,0'] === 0);
+  assert.strictEqual(options['5,0'], 1); // A7 -> A6 柏油路 1
+  assert.strictEqual(options['6,1'], 2); // A7 -> B7 草地 2
+  assert.strictEqual(options['7,0'], 1); // A7 -> A8 柏油路 1
+  assert.strictEqual(options['5,1'], 2); // 经 A6 进入 B6 柏油路：1 + 1
+  assert.strictEqual(options['7,1'], 2); // 经 A8 进入 B8 柏油路：1 + 1
+  assert.strictEqual(options['6,2'], 3); // 经 B7 进入 C7 水泥地：2 + 1
+  assert.strictEqual(options['5,4'], undefined); // 超出本回合移动力
 });
 
 test('单位不可穿过或停在其他单位所在格', function () {
   const s = E.createGame();
-  // 警员 1 在 C7，右侧 D7 被警员 2 占据，上方 C6 被屏蔽车占据
+  // 警员 1 在 C8，右侧 D8 被警员 2 占据，上方 C7 被屏蔽车占据
   const reach = E.getReachable(s, 'p-officer-1');
-  assert.strictEqual(reach['6,3'], undefined);
-  assert.strictEqual(reach['5,2'], undefined);
-  assert(reach['6,1'] !== undefined);
+  assert.strictEqual(reach['7,3'], undefined);
+  assert.strictEqual(reach['6,2'], undefined);
+  assert(reach['7,1'] !== undefined);
 });
 
 test('强行军：消耗 1 点耐力换取 +1 移动力，每回合限一次', function () {
@@ -235,28 +252,28 @@ test('串联不会跨越 2 格外或穿过非工人单位', function () {
 test('工程车破障：卷帘门打开、铁丝网变缺口，整局 2 次', function () {
   const s = E.createGame();
   const eng = E.getUnit(s, 'p-engineer-1');
-  eng.r = 3;
-  eng.c = 4; // E4，旁边是 E3 卷帘门
+  eng.r = 5;
+  eng.c = 4; // E6，旁边是 E5 卷帘门
   s.engineerCharges = 2;
   const opts = E.getBreachOptions(s, eng.id);
-  assert(opts.some(function (p) { return p.r === 2 && p.c === 4; }));
-  const res = E.performBreach(s, eng.id, 2, 4);
+  assert(opts.some(function (p) { return p.r === 4 && p.c === 4; }));
+  const res = E.performBreach(s, eng.id, 4, 4);
   assert.strictEqual(res.ok, true);
-  assert.strictEqual(s.board[2][4], 'gate');
+  assert.strictEqual(s.board[4][4], 'gate');
   assert.strictEqual(s.engineerCharges, 1);
   assert.strictEqual(E.getUnit(s, 'p-engineer-1').activated, true);
-  // 下回合再破 D3 铁丝网
+  // 下回合再破 D5 铁丝网
   s.round = 2;
   s.phase = 'police';
   eng.activated = false;
   eng.acted = false;
   eng.moved = false;
   eng.boostUsed = false;
-  eng.r = 3;
+  eng.r = 5;
   eng.c = 3;
-  const res2 = E.performBreach(s, eng.id, 2, 3);
+  const res2 = E.performBreach(s, eng.id, 4, 3);
   assert.strictEqual(res2.ok, true);
-  assert.strictEqual(s.board[2][3], 'gap');
+  assert.strictEqual(s.board[4][3], 'gap');
   assert.strictEqual(s.engineerCharges, 0);
   // 第三次失败
   s.round = 3;
@@ -264,26 +281,30 @@ test('工程车破障：卷帘门打开、铁丝网变缺口，整局 2 次', fu
   eng.activated = false;
   eng.acted = false;
   eng.moved = false;
-  eng.r = 3;
-  eng.c = 3;
-  const res3 = E.performBreach(s, eng.id, 2, 2);
+  eng.r = 5;
+  eng.c = 2;
+  const res3 = E.performBreach(s, eng.id, 4, 2);
   assert.strictEqual(res3.ok, false);
 });
 
 test('工人拆除路障：只能拆相邻路障，不能拆铁丝网', function () {
   const s = E.createGame();
   s.phase = 'workers';
-  const w = E.getUnit(s, 'w-worker-1'); // B2，旁边 B3 是路障
-  const res = E.performDismantle(s, w.id, 2, 1);
+  const w = E.getUnit(s, 'w-worker-1');
+  w.r = 3;
+  w.c = 1; // B4，旁边 B5 是路障
+  const res = E.performDismantle(s, w.id, 4, 1);
   assert.strictEqual(res.ok, true);
-  assert.strictEqual(s.board[2][1], 'gap');
+  assert.strictEqual(s.board[4][1], 'gap');
   assert.strictEqual(w.activated, true);
   // 另一个工人尝试拆铁丝网
   s.phase = 'workers';
   s.round = 2;
   s.units.forEach(function (u) { u.activated = false; u.acted = false; u.moved = false; });
   const w2 = E.getUnit(s, 'w-worker-2');
-  const res2 = E.performDismantle(s, w2.id, 2, 3); // D3 是铁丝网
+  w2.r = 3;
+  w2.c = 3; // D4，旁边 D5 是铁丝网
+  const res2 = E.performDismantle(s, w2.id, 4, 3);
   assert.strictEqual(res2.ok, false);
 });
 
@@ -359,11 +380,11 @@ test('视线：不可通行地形阻挡水炮，开门后视线通畅', function
   const s = E.createGame();
   const water = E.getUnit(s, 'p-water-1');
   const info = E.getUnit(s, 'w-info-1');
-  water.r = 3; water.c = 4; // E4
-  info.r = 1; info.c = 4; // E2，隔着 E3 卷帘门
+  water.r = 5; water.c = 4; // E6
+  info.r = 3; info.c = 4; // E4，隔着 E5 卷帘门
   assert.strictEqual(E.hasLineOfSight(s, water, info), false);
   assert.strictEqual(E.getAttackTargets(s, water.id).some(function (t) { return t.id === info.id; }), false);
-  s.board[2][4] = 'gate';
+  s.board[4][4] = 'gate';
   assert.strictEqual(E.hasLineOfSight(s, water, info), true);
   assert.strictEqual(E.getAttackTargets(s, water.id).some(function (t) { return t.id === info.id; }), true);
 });
@@ -395,10 +416,10 @@ test('击退遇阻：目标后方被占据时留在原地', function () {
 });
 
 test('水炮车在多个击退方向时需要选择，选择后完成击退', function () {
-  // A4 的水炮车射击 C6 的组织者：正后方有两个等价的击退格，需要攻击方选择。
+  // A2 的水炮车射击 C3 的组织者：正后方有两个等价的击退格，需要攻击方选择。
   const s = setupCustom([
-    { id: 'p-water-1', r: 3, c: 0 },
-    { id: 'w-org-1', r: 5, c: 0, sta: 2 }
+    { id: 'p-water-1', r: 1, c: 0 },
+    { id: 'w-org-1', r: 2, c: 2, sta: 2 }
   ]);
   const res = E.performAttack(s, 'p-water-1', 'w-org-1');
   assert.strictEqual(res.ok, true);
@@ -476,8 +497,7 @@ test('休整不适用于已移动、已强行军或已行动的单位', function
 
 test('休整不适用于本回合受到过攻击的单位', function () {
   const s = E.createGame();
-  // 让警员 1 从 C7 走到 B7，再让另一名警员在 B7 附近制造一次攻击不现实；
-  // 这里直接调整位置，让一次合法近战发生。
+  // 直接调整位置，让一次合法近战发生。
   const attacker = E.getUnit(s, 'p-officer-1');
   const target = E.getUnit(s, 'w-worker-1');
   attacker.r = 3;

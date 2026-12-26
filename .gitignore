@@ -1,5 +1,6 @@
 # local browser/test profiles
 .edge-profile/
+.edge-*/
 .pytest_cache/
 __pycache__/
 

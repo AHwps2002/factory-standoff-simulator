@@ -8,7 +8,7 @@
   const ORIGIN_X = 52;
   const ORIGIN_Y = 58;
   const VIEW_W = 880;
-  const VIEW_H = 568;
+  const VIEW_H = 642;
 
   const TERRAIN_GLYPH = {
     building: '厂',
@@ -892,6 +892,7 @@
 
   function init() {
     cacheEls();
+    els.board.setAttribute('viewBox', '0 0 ' + VIEW_W + ' ' + VIEW_H);
     els.pressureBar.innerHTML = '';
     for (let i = 0; i < E.PRESSURE_MAX; i++) {
       const seg = document.createElement('span');

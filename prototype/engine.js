@@ -8,7 +8,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const ROWS = 7;
+  const ROWS = 8;
   const COLS = 9;
   const ROUND_LIMIT = 12;
   const PRESSURE_MAX = 12;
@@ -102,10 +102,11 @@
 
   const BOARD_LAYOUT = [
     ['building', 'building', 'building', 'building', 'building', 'building', 'building', 'building', 'building'],
-    ['grass', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'grass'],
+    ['concrete', 'concrete', 'road', 'road', 'road', 'road', 'road', 'concrete', 'concrete'],
+    ['concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete'],
+    ['concrete', 'concrete', 'concrete', 'road', 'road', 'road', 'concrete', 'concrete', 'concrete'],
     ['wall', 'barricade', 'wire', 'wire', 'shutter', 'wire', 'wire', 'barricade', 'wall'],
     ['road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road'],
-    ['grass', 'grass', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'grass', 'grass'],
     ['grass', 'grass', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'grass', 'grass'],
     ['road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road']
   ];
@@ -114,18 +115,18 @@
     { id: 'w-info-1', type: 'info', label: '信息员 A', r: 1, c: 0 },
     { id: 'w-worker-1', type: 'worker', label: '纠察队员 1', r: 1, c: 1 },
     { id: 'w-org-1', type: 'organizer', label: '组织者 1', r: 1, c: 2 },
-    { id: 'w-worker-2', type: 'worker', label: '纠察队员 2', r: 1, c: 3 },
-    { id: 'w-worker-3', type: 'worker', label: '纠察队员 3', r: 1, c: 5 },
+    { id: 'w-worker-2', type: 'worker', label: '纠察队员 2', r: 2, c: 2 },
+    { id: 'w-worker-3', type: 'worker', label: '纠察队员 3', r: 2, c: 6 },
     { id: 'w-org-2', type: 'organizer', label: '组织者 2', r: 1, c: 6 },
     { id: 'w-worker-4', type: 'worker', label: '纠察队员 4', r: 1, c: 7 },
     { id: 'w-info-2', type: 'info', label: '信息员 B', r: 1, c: 8 },
-    { id: 'p-officer-1', type: 'officer', label: '警员 1', r: 6, c: 2 },
-    { id: 'p-officer-2', type: 'officer', label: '警员 2', r: 6, c: 3 },
-    { id: 'p-officer-3', type: 'officer', label: '警员 3', r: 6, c: 4 },
-    { id: 'p-officer-4', type: 'officer', label: '警员 4', r: 6, c: 5 },
-    { id: 'p-jammer-1', type: 'jammer', label: '屏蔽车', r: 5, c: 2 },
-    { id: 'p-water-1', type: 'water', label: '水炮车', r: 5, c: 4 },
-    { id: 'p-engineer-1', type: 'engineer', label: '工程车', r: 5, c: 6 }
+    { id: 'p-officer-1', type: 'officer', label: '警员 1', r: 7, c: 2 },
+    { id: 'p-officer-2', type: 'officer', label: '警员 2', r: 7, c: 3 },
+    { id: 'p-officer-3', type: 'officer', label: '警员 3', r: 7, c: 4 },
+    { id: 'p-officer-4', type: 'officer', label: '警员 4', r: 7, c: 5 },
+    { id: 'p-jammer-1', type: 'jammer', label: '屏蔽车', r: 6, c: 2 },
+    { id: 'p-water-1', type: 'water', label: '水炮车', r: 6, c: 4 },
+    { id: 'p-engineer-1', type: 'engineer', label: '工程车', r: 6, c: 6 }
   ];
 
   let nextLogId = 1;

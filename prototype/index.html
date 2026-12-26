@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>工厂对峙模拟器 · 六边形兵棋原型</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">FS</span>
+        <div class="brand-copy">
+          <h1>工厂对峙模拟器</h1>
+          <p>FACTORY STANDOFF SIMULATOR · 六边形兵棋</p>
+        </div>
+      </div>
+
+      <div class="status-strip" aria-label="对局状态">
+        <div class="stat">
+          <span class="stat-label">回合</span>
+          <strong id="roundValue">1 / 12</strong>
+        </div>
+        <div class="stat">
+          <span class="stat-label">阶段</span>
+          <strong id="phaseValue">警察阶段</strong>
+        </div>
+        <div class="stat stat-pressure">
+          <div class="stat-pressure-head">
+            <span class="stat-label">舆论压力</span>
+            <strong id="pressureValue">0 / 12</strong>
+          </div>
+          <div class="pressure-bar" id="pressureBar" aria-hidden="true"></div>
+        </div>
+        <div class="stat">
+          <span class="stat-label">破障次数</span>
+          <strong id="chargeValue">2 / 2</strong>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button class="btn btn-ghost" id="rulesBtn" type="button">规则速览</button>
+        <button class="btn btn-ghost" id="restartBtn" type="button">重新开始</button>
+        <button class="btn btn-primary" id="endPhaseBtn" type="button">结束警察阶段</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="board-panel" aria-label="棋盘">
+        <div class="board-head">
+          <div class="board-title">
+            <span class="live-dot" aria-hidden="true"></span>
+            <span>哈兰汽车零件厂 · 正门与装卸场</span>
+          </div>
+          <div class="board-meta">9 × 7 六边形 · 12 回合 · 双人同屏</div>
+        </div>
+        <div class="board-wrap">
+          <svg id="board" viewBox="0 0 880 568" role="img" aria-label="工厂对峙模拟器六边形棋盘"></svg>
+          <div class="toast" id="toast" role="status" aria-live="polite"></div>
+        </div>
+        <div class="hint-bar">
+          <span class="hint-label">操作</span>
+          <span id="hintBar">点击己方单位开始激活。未行动且未受击的单位回合结束回复 1 点耐力。</span>
+        </div>
+      </section>
+
+      <aside class="sidebar">
+        <section class="panel selection-panel">
+          <div class="panel-title">
+            <h2>当前单位</h2>
+            <span class="panel-kicker" id="selectionKicker">等待选择</span>
+          </div>
+          <div id="selectionPanel"></div>
+        </section>
+
+        <section class="panel log-panel">
+          <div class="panel-title">
+            <h2>战报</h2>
+            <span class="panel-kicker" id="logCount">0 条</span>
+          </div>
+          <div class="log-list" id="logList" aria-live="polite"></div>
+        </section>
+
+        <section class="panel terrain-panel" id="terrainPanel">
+          <div class="panel-title">
+            <h2>地形</h2>
+            <span class="panel-kicker">悬停查看</span>
+          </div>
+          <div class="terrain-body" id="terrainBody">
+            <p class="muted">把鼠标移到棋盘格上，查看地形与通过费用。</p>
+          </div>
+        </section>
+
+        <section class="panel legend-panel">
+          <div class="panel-title">
+            <h2>图例</h2>
+            <span class="panel-kicker">速查</span>
+          </div>
+          <div class="legend-grid">
+            <div class="legend-row"><span class="side-dot worker"></span>工人方</div>
+            <div class="legend-row"><span class="side-dot police"></span>警察方</div>
+            <div class="legend-row"><span class="swatch swatch-reach"></span>可移动</div>
+            <div class="legend-row"><span class="swatch swatch-attack"></span>可攻击</div>
+            <div class="legend-row"><span class="swatch swatch-action"></span>可选地形</div>
+            <div class="legend-row"><span class="swatch swatch-push"></span>击退格</div>
+          </div>
+          <p class="legend-note">单位不能穿过彼此。耐力为 0 的单位无法激活，但仍占据格子，并会被下一次攻击移除。</p>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <dialog class="modal rules-modal" id="rulesDialog">
+    <div class="modal-head">
+      <div>
+        <p class="modal-eyebrow">FACTORY STANDOFF</p>
+        <h2>规则速览</h2>
+      </div>
+      <button class="icon-btn" id="closeRulesX" type="button" aria-label="关闭规则">×</button>
+    </div>
+    <div class="modal-body rules-body">
+      <p class="modal-lead">警察先行动，然后工人行动；每回合结束时结算一次舆论。所有判定都是确定性的，没有骰子。</p>
+
+      <h3>胜负</h3>
+      <ul>
+        <li><strong>工人方：</strong>舆论压力在回合结算时达到 12，警方立即失败。</li>
+        <li><strong>警察方：</strong>两名组织者在回合结束前全部被捕，工人方立即失败。</li>
+        <li><strong>舆论窗口：</strong>第 12 回合结束时压力仍未满 12，警察方获胜。若压力正好在第 12 回合结束时满 12，工人方优先获胜。</li>
+      </ul>
+
+      <h3>激活一个单位</h3>
+      <ol>
+        <li>每回合每个单位激活一次。可选：先<strong>强行军</strong>——耐力至少 2 点时消耗 1 点耐力，本回合移动力 +1，每单位每回合限一次。</li>
+        <li>移动至多等于移动力的距离。进入一格消耗该地形的通过费用；不能进入或穿过任何单位。剩余移动力不保留。</li>
+        <li>做一个行动：攻击、组织者串联、工程车破障、工人拆除路障，或者什么都不做并结束激活。</li>
+      </ol>
+      <ul>
+        <li><strong>回合结束休整：</strong>本回合没有移动、强行军或做任何行动，且没有受到攻击的单位，若耐力未满，在回合结束时回复 1 点耐力。仅点击“结束激活（不行动）”仍算未行动，可以休整；0 耐力也适用。</li>
+      </ul>
+
+      <h3>攻击</h3>
+      <ul>
+        <li>警员、组织者、信息员和纠察队员进行相邻近战；水炮车可攻击 1–3 格内视线通畅的目标。所有攻击造成 1 点耐力伤害。</li>
+        <li>若目标在受击前耐力<strong>不高于半额</strong>（向下取整），受击后被沿“正后方”击退 1 格；若目标在受击前已经是 0 耐力，则被直接移除：工人方单位视为被捕，警察方单位视为退出战斗。</li>
+        <li>攻击把目标打到 0 时，目标还留在场上（力竭），必须再受到一次攻击才会被移除。</li>
+      </ul>
+
+      <h3>能力</h3>
+      <ul>
+        <li><strong>组织者 · 串联：</strong>行动。选择自己与 2 格内通过相邻工人单位连通的网络（至少 2 个单位），把这些单位的总耐力重新尽量平均分配；总耐力不变。余数优先给耐力上限更高者，再优先组织者。</li>
+        <li><strong>信息员 · 舆论：</strong>回合结束时，若仍在地图上且未被屏蔽，压力 +1。即使耐力为 0 也会发声。</li>
+        <li><strong>屏蔽车 · 屏蔽：</strong>半径 2 内的信息员无法增加压力，不需要视线。屏蔽车耐力为 0 时光环仍在，直到它被移除。</li>
+        <li><strong>工程车 · 破障：</strong>整局 2 次。对相邻的卷帘门、铁丝网或路障使用：卷帘门变成开启的厂门，路障/铁丝网变成缺口。</li>
+        <li><strong>工人 · 拆除路障：</strong>任何工人方单位都可以用行动拆除相邻的路障，变成缺口。</li>
+      </ul>
+
+      <h3>力竭与视线</h3>
+      <ul>
+        <li>耐力为 0 的单位不能激活、移动或使用主动能力，但仍然占据格子，可以被串联或回合结束休整恢复，也会被下一次攻击移除。</li>
+        <li>水炮车视线：若攻击者到目标之间存在一条长度等于双方六边形距离、且中途只经过可通行地形的路径，则视线通畅。所有不可通行地形都会遮挡视线。</li>
+      </ul>
+
+      <h3>操作</h3>
+      <ul>
+        <li>点击己方单位开始激活；绿色高亮格为可移动；点击红色描边敌人进行攻击。</li>
+        <li>选中组织者/工程车后，用右侧按钮发动能力；按 <kbd>Esc</kbd> 取消地形选择。</li>
+      </ul>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-primary" id="closeRulesBtn" type="button">开始推演</button>
+    </div>
+  </dialog>
+
+  <dialog class="modal result-modal" id="resultDialog">
+    <div class="result-band" id="resultBand" aria-hidden="true"></div>
+    <div class="modal-head">
+      <div>
+        <p class="modal-eyebrow" id="resultEyebrow">FINAL REPORT</p>
+        <h2 id="resultTitle">推演结束</h2>
+      </div>
+    </div>
+    <div class="modal-body result-body">
+      <p id="resultText" class="result-text"></p>
+      <div class="result-stats" id="resultStats"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" id="closeResultBtn" type="button">查看棋盘</button>
+      <button class="btn btn-primary" id="newGameBtn" type="button">再来一局</button>
+    </div>
+  </dialog>
+
+  <script src="engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

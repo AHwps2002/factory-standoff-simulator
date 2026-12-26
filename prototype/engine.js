@@ -1,0 +1,846 @@
+/*
+ * 工厂对峙模拟器 / Factory Standoff Simulator — 规则引擎
+ * 纯函数式状态机，不依赖 DOM，可在 Node 中直接测试。
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.FactoryStandoffEngine = factory();
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const ROWS = 7;
+  const COLS = 9;
+  const ROUND_LIMIT = 12;
+  const PRESSURE_MAX = 12;
+  const JAM_RADIUS = 2;
+  const BREACH_CHARGES = 2;
+  const COL_LABELS = 'ABCDEFGHI';
+
+  const TERRAIN = {
+    building: {
+      name: '厂房', passable: false, cost: Infinity,
+      desc: '不可通行，阻挡视线；无法被破障或拆除。'
+    },
+    wall: {
+      name: '围墙', passable: false, cost: Infinity,
+      desc: '不可通行，阻挡视线；无法被破障或拆除。'
+    },
+    barricade: {
+      name: '路障', passable: false, cost: Infinity, breachTo: 'gap', dismantlable: true,
+      desc: '不可通行，阻挡视线；工程车可破障，工人可拆除，均变为缺口。'
+    },
+    wire: {
+      name: '铁丝网', passable: false, cost: Infinity, breachTo: 'gap',
+      desc: '不可通行，阻挡视线；只有工程车可以破障，变为缺口。'
+    },
+    shutter: {
+      name: '卷帘门', passable: false, cost: Infinity, breachTo: 'gate',
+      desc: '不可通行，阻挡视线；只有工程车可以打开，变为开启的厂门。'
+    },
+    road: {
+      name: '柏油路', passable: true, cost: 1,
+      desc: '进入消耗 1 点移动力。'
+    },
+    concrete: {
+      name: '水泥地', passable: true, cost: 1,
+      desc: '进入消耗 1 点移动力。'
+    },
+    grass: {
+      name: '草地', passable: true, cost: 2,
+      desc: '进入消耗 2 点移动力。'
+    },
+    gap: {
+      name: '缺口', passable: true, cost: 2,
+      desc: '被破障后的通路，进入消耗 2 点移动力。'
+    },
+    gate: {
+      name: '开启的厂门', passable: true, cost: 1,
+      desc: '被工程车打开后的厂门，进入消耗 1 点移动力。'
+    }
+  };
+
+  const UNIT_TYPES = {
+    worker: {
+      side: 'workers', label: '纠察队员', short: '工', maxSta: 3, mp: 3,
+      attack: 1, range: 1, ability: 'none',
+      desc: '工人方的基本单位。没有特殊能力，但可以拆除相邻路障。'
+    },
+    organizer: {
+      side: 'workers', label: '组织者', short: '组', maxSta: 4, mp: 3,
+      attack: 1, range: 1, ability: 'balance',
+      desc: '串联：行动，平衡 2 格内与自己相连的工人单位的耐力。'
+    },
+    info: {
+      side: 'workers', label: '信息员', short: '信', maxSta: 2, mp: 3,
+      attack: 1, range: 1, ability: 'opinion',
+      desc: '舆论：每回合结束时若未被屏蔽，压力 +1。耐力为 0 仍生效。'
+    },
+    officer: {
+      side: 'police', label: '警员', short: '警', maxSta: 4, mp: 3,
+      attack: 1, range: 1, ability: 'none',
+      desc: '警察方的基本单位。近战攻击，承担逮捕任务。'
+    },
+    water: {
+      side: 'police', label: '水炮车', short: '水', maxSta: 5, mp: 3,
+      attack: 1, range: 3, ability: 'water',
+      desc: '水炮：射程 1–3，需要视线，造成 1 点耐力伤害。'
+    },
+    jammer: {
+      side: 'police', label: '屏蔽车', short: '屏', maxSta: 5, mp: 3,
+      attack: 0, range: 0, ability: 'jam',
+      desc: '屏蔽：半径 2 内的信息员无法增加压力，不需要视线。'
+    },
+    engineer: {
+      side: 'police', label: '工程车', short: '械', maxSta: 5, mp: 3,
+      attack: 0, range: 0, ability: 'breach',
+      desc: '破障：整局 2 次。把相邻的路障/铁丝网变为缺口，或打开卷帘门。'
+    }
+  };
+
+  const SIDE_NAMES = { workers: '工人方', police: '警察方' };
+  const PHASE_NAMES = { workers: '工人阶段', police: '警察阶段' };
+
+  const BOARD_LAYOUT = [
+    ['building', 'building', 'building', 'building', 'building', 'building', 'building', 'building', 'building'],
+    ['grass', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'grass'],
+    ['wall', 'barricade', 'wire', 'wire', 'shutter', 'wire', 'wire', 'barricade', 'wall'],
+    ['road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road'],
+    ['grass', 'grass', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'grass', 'grass'],
+    ['grass', 'grass', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'grass', 'grass'],
+    ['road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road']
+  ];
+
+  const UNIT_SETUP = [
+    { id: 'w-info-1', type: 'info', label: '信息员 A', r: 1, c: 0 },
+    { id: 'w-worker-1', type: 'worker', label: '纠察队员 1', r: 1, c: 1 },
+    { id: 'w-org-1', type: 'organizer', label: '组织者 1', r: 1, c: 2 },
+    { id: 'w-worker-2', type: 'worker', label: '纠察队员 2', r: 1, c: 3 },
+    { id: 'w-worker-3', type: 'worker', label: '纠察队员 3', r: 1, c: 5 },
+    { id: 'w-org-2', type: 'organizer', label: '组织者 2', r: 1, c: 6 },
+    { id: 'w-worker-4', type: 'worker', label: '纠察队员 4', r: 1, c: 7 },
+    { id: 'w-info-2', type: 'info', label: '信息员 B', r: 1, c: 8 },
+    { id: 'p-officer-1', type: 'officer', label: '警员 1', r: 6, c: 2 },
+    { id: 'p-officer-2', type: 'officer', label: '警员 2', r: 6, c: 3 },
+    { id: 'p-officer-3', type: 'officer', label: '警员 3', r: 6, c: 4 },
+    { id: 'p-officer-4', type: 'officer', label: '警员 4', r: 6, c: 5 },
+    { id: 'p-jammer-1', type: 'jammer', label: '屏蔽车', r: 5, c: 2 },
+    { id: 'p-water-1', type: 'water', label: '水炮车', r: 5, c: 4 },
+    { id: 'p-engineer-1', type: 'engineer', label: '工程车', r: 5, c: 6 }
+  ];
+
+  let nextLogId = 1;
+
+  function coordLabel(r, c) {
+    return COL_LABELS[c] + (r + 1);
+  }
+
+  function posKey(r, c) {
+    return r + ',' + c;
+  }
+
+  function clonePos(p) {
+    return { r: p.r, c: p.c };
+  }
+
+  function inBounds(r, c) {
+    return r >= 0 && r < ROWS && c >= 0 && c < COLS;
+  }
+
+  function neighbors(r, c) {
+    const dirs = (r & 1)
+      ? [[-1, 0], [-1, 1], [0, -1], [0, 1], [1, 0], [1, 1]]
+      : [[-1, -1], [-1, 0], [0, -1], [0, 1], [1, -1], [1, 0]];
+    return dirs
+      .map(function (d) { return { r: r + d[0], c: c + d[1] }; })
+      .filter(function (p) { return inBounds(p.r, p.c); });
+  }
+
+  function offsetToCube(pos) {
+    const q = pos.c - ((pos.r - (pos.r & 1)) / 2);
+    return { x: q, y: -q - pos.r, z: pos.r };
+  }
+
+  function cubeToOffset(cube) {
+    const r = cube.z;
+    const c = cube.x + ((cube.z - (cube.z & 1)) / 2);
+    return { r: r, c: c };
+  }
+
+  function hexDistance(a, b) {
+    const A = offsetToCube(a);
+    const B = offsetToCube(b);
+    return Math.max(Math.abs(A.x - B.x), Math.abs(A.y - B.y), Math.abs(A.z - B.z));
+  }
+
+  const CUBE_DIRECTIONS = [
+    { x: 1, y: -1, z: 0 },
+    { x: 1, y: 0, z: -1 },
+    { x: 0, y: 1, z: -1 },
+    { x: -1, y: 1, z: 0 },
+    { x: -1, y: 0, z: 1 },
+    { x: 0, y: -1, z: 1 }
+  ];
+
+  function createUnit(setup) {
+    const def = UNIT_TYPES[setup.type];
+    return {
+      id: setup.id,
+      type: setup.type,
+      label: setup.label,
+      name: setup.label,
+      short: def.short,
+      side: def.side,
+      attack: def.attack,
+      range: def.range,
+      ability: def.ability,
+      maxSta: def.maxSta,
+      sta: def.maxSta,
+      mp: def.mp,
+      r: setup.r,
+      c: setup.c,
+      alive: true,
+      activated: false,
+      moved: false,
+      acted: false,
+      boostUsed: false,
+      attacked: false
+    };
+  }
+
+  function addLog(state, text, kind) {
+    if (!state) return;
+    state.log.push({
+      id: nextLogId++,
+      round: state.round,
+      phase: state.phase,
+      kind: kind || 'info',
+      text: text
+    });
+  }
+
+  function getUnit(state, unitId) {
+    return state.units.find(function (u) { return u.id === unitId; }) || null;
+  }
+
+  function unitAt(state, r, c) {
+    return state.units.find(function (u) { return u.alive && u.r === r && u.c === c; }) || null;
+  }
+
+  function getTerrain(state, r, c) {
+    if (!inBounds(r, c)) return null;
+    return TERRAIN[state.board[r][c]] || null;
+  }
+
+  function getTerrainId(state, r, c) {
+    if (!inBounds(r, c)) return null;
+    return state.board[r][c];
+  }
+
+  function isPassableTerrain(state, r, c) {
+    const t = getTerrain(state, r, c);
+    return !!t && t.passable;
+  }
+
+  function createGame() {
+    nextLogId = 1;
+    const state = {
+      round: 1,
+      phase: 'police',
+      pressure: 0,
+      status: 'playing',
+      winner: null,
+      reason: null,
+      board: BOARD_LAYOUT.map(function (row) { return row.slice(); }),
+      units: UNIT_SETUP.map(createUnit),
+      engineerCharges: BREACH_CHARGES,
+      breachesUsed: 0,
+      pendingPush: null,
+      log: []
+    };
+    addLog(state, '第 1 回合开始。警察方先行动。', 'system');
+    return state;
+  }
+
+  function activationError(state, unit) {
+    if (!unit) return '找不到单位。';
+    if (state.status !== 'playing') return '对局已经结束。';
+    if (!unit.alive) return '该单位已不在场上。';
+    if (unit.side !== state.phase) return '现在不是' + SIDE_NAMES[unit.side] + '的阶段。';
+    if (unit.sta <= 0) return '耐力为 0 的单位无法激活。';
+    if (unit.activated || unit.acted) return '该单位本回合已经行动过了。';
+    if (state.pendingPush) return '请先完成击退方向的选择。';
+    return null;
+  }
+
+  function canSelectUnit(state, unitId) {
+    const u = getUnit(state, unitId);
+    if (!u) return false;
+    return activationError(state, u) === null && !u.moved;
+  }
+
+  function canBoost(state, unitId) {
+    const u = getUnit(state, unitId);
+    if (!u) return false;
+    return activationError(state, u) === null && !u.moved && !u.boostUsed && u.sta >= 2;
+  }
+
+  function forceMarch(state, unitId) {
+    const u = getUnit(state, unitId);
+    const err = activationError(state, u);
+    if (err) return { ok: false, message: err };
+    if (u.boostUsed) return { ok: false, message: '该单位本回合已经强行军过了。' };
+    if (u.moved) return { ok: false, message: '移动之后不能再强行军。' };
+    if (u.sta < 2) return { ok: false, message: '耐力不足 2 点，不能强行军。' };
+    const before = u.sta;
+    u.sta -= 1;
+    u.boostUsed = true;
+    addLog(state, u.name + ' 强行军：耐力 ' + before + '→' + u.sta + '，本回合移动力 +1。', 'move');
+    return { ok: true };
+  }
+
+  function canUndoForceMarch(state, unitId) {
+    const u = getUnit(state, unitId);
+    if (!u) return false;
+    if (activationError(state, u)) return false;
+    return u.boostUsed && !u.moved && !u.acted;
+  }
+
+  function undoForceMarch(state, unitId) {
+    const u = getUnit(state, unitId);
+    const err = activationError(state, u);
+    if (err) return { ok: false, message: err };
+    if (!u.boostUsed) return { ok: false, message: '该单位本回合没有强行军。' };
+    if (u.moved || u.acted) return { ok: false, message: '移动或行动之后不能撤销强行军。' };
+    u.sta = Math.min(u.maxSta, u.sta + 1);
+    u.boostUsed = false;
+    addLog(state, u.name + ' 撤销强行军：耐力恢复为 ' + u.sta + '。', 'move');
+    return { ok: true };
+  }
+
+  function getReachable(state, unitId) {
+    const u = getUnit(state, unitId);
+    const err = activationError(state, u);
+    if (err || u.moved) return {};
+    const maxMp = u.mp + (u.boostUsed ? 1 : 0);
+    const startKey = posKey(u.r, u.c);
+    const best = {};
+    best[startKey] = 0;
+    const frontier = [{ r: u.r, c: u.c, cost: 0 }];
+
+    while (frontier.length) {
+      let bi = 0;
+      for (let i = 1; i < frontier.length; i++) {
+        if (frontier[i].cost < frontier[bi].cost) bi = i;
+      }
+      const cur = frontier.splice(bi, 1)[0];
+      const curKey = posKey(cur.r, cur.c);
+      if (cur.cost > best[curKey]) continue;
+      for (const n of neighbors(cur.r, cur.c)) {
+        const t = getTerrain(state, n.r, n.c);
+        if (!t || !t.passable) continue;
+        const occ = unitAt(state, n.r, n.c);
+        if (occ && occ.id !== u.id) continue;
+        const nextCost = cur.cost + t.cost;
+        if (nextCost > maxMp) continue;
+        const k = posKey(n.r, n.c);
+        if (best[k] === undefined || nextCost < best[k]) {
+          best[k] = nextCost;
+          frontier.push({ r: n.r, c: n.c, cost: nextCost });
+        }
+      }
+    }
+    return best;
+  }
+
+  function moveUnit(state, unitId, r, c) {
+    const u = getUnit(state, unitId);
+    const err = activationError(state, u);
+    if (err) return { ok: false, message: err };
+    if (u.moved) return { ok: false, message: '本回合已经移动过了。' };
+    const reach = getReachable(state, unitId);
+    if (reach[posKey(r, c)] === undefined) return { ok: false, message: '该格不在可到达范围内。' };
+    if (r === u.r && c === u.c) return { ok: false, message: '请选择一个不同的目的地。' };
+    u.r = r;
+    u.c = c;
+    u.moved = true;
+    addLog(state, u.name + ' 移动到 ' + coordLabel(r, c) + '。', 'move');
+    return { ok: true };
+  }
+
+  function hasLineOfSight(state, from, to) {
+    // 简化视线：只要存在一条“长度等于六边形距离”的可通行路径，视线就通畅。
+    // 这样，擦着障碍边缘的射击不会因为坐标取整而变成“隔墙打人”，
+    // 同时也保留了院墙与卷帘门对远程火力的遮挡。
+    const direct = hexDistance(from, to);
+    if (direct <= 1) return true;
+    const queue = [{ r: from.r, c: from.c, steps: 0 }];
+    const seen = new Set([posKey(from.r, from.c)]);
+    while (queue.length) {
+      const cur = queue.shift();
+      if (cur.steps >= direct) continue;
+      for (const n of neighbors(cur.r, cur.c)) {
+        if (!isPassableTerrain(state, n.r, n.c)) continue;
+        if (n.r === to.r && n.c === to.c) return cur.steps + 1 === direct;
+        const k = posKey(n.r, n.c);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        queue.push({ r: n.r, c: n.c, steps: cur.steps + 1 });
+      }
+    }
+    return false;
+  }
+
+  function getAttackTargets(state, unitId) {
+    const u = getUnit(state, unitId);
+    if (!u || !u.alive || u.attack <= 0) return [];
+    const err = activationError(state, u);
+    if (err || u.acted) return [];
+    const targets = [];
+    for (const t of state.units) {
+      if (!t.alive || t.side === u.side) continue;
+      const d = hexDistance(u, t);
+      if (d < 1 || d > u.range) continue;
+      if (u.type === 'water' && !hasLineOfSight(state, u, t)) continue;
+      targets.push(t);
+    }
+    return targets;
+  }
+
+  function getPushOptions(state, attacker, target) {
+    // 用立方坐标方向向量定义“正后方”：取与攻击者→目标向量夹角最小的方向。
+    // 相邻目标只有一个正后方；水炮在非正对方向射击时可能出现两个并列方向，由攻击方选择。
+    const A = offsetToCube(attacker);
+    const T = offsetToCube(target);
+    const vec = { x: T.x - A.x, y: T.y - A.y, z: T.z - A.z };
+    let bestDot = -Infinity;
+    let directions = [];
+    CUBE_DIRECTIONS.forEach(function (d) {
+      const dot = vec.x * d.x + vec.y * d.y + vec.z * d.z;
+      if (dot > bestDot) {
+        bestDot = dot;
+        directions = [d];
+      } else if (dot === bestDot) {
+        directions.push(d);
+      }
+    });
+    return directions.map(function (d) {
+      return cubeToOffset({ x: T.x + d.x, y: T.y + d.y, z: T.z + d.z });
+    }).filter(function (p) {
+      if (!inBounds(p.r, p.c)) return false;
+      if (!isPassableTerrain(state, p.r, p.c)) return false;
+      if (unitAt(state, p.r, p.c)) return false;
+      return true;
+    });
+  }
+
+  function pushUnit(state, target, dest) {
+    target.r = dest.r;
+    target.c = dest.c;
+  }
+
+  function removeUnit(state, unit) {
+    unit.alive = false;
+    unit.sta = 0;
+    unit.activated = true;
+  }
+
+  function checkOrganizers(state) {
+    const alive = state.units.some(function (u) {
+      return u.alive && u.side === 'workers' && u.type === 'organizer';
+    });
+    if (!alive && state.status === 'playing') {
+      state.status = 'police_win';
+      state.winner = 'police';
+      state.reason = 'organizers';
+      addLog(state, '所有组织者都已失去自由。工人方失败。', 'result');
+    }
+    return !alive;
+  }
+
+  function performAttack(state, attackerId, targetId) {
+    const attacker = getUnit(state, attackerId);
+    const err = activationError(state, attacker);
+    if (err) return { ok: false, message: err };
+    if (attacker.acted) return { ok: false, message: '该单位本回合已经行动过了。' };
+    const target = getUnit(state, targetId);
+    if (!target || !target.alive) return { ok: false, message: '目标已不在场上。' };
+    if (target.side === attacker.side) return { ok: false, message: '不能攻击友方单位。' };
+    if (attacker.attack <= 0) return { ok: false, message: '该单位没有攻击能力。' };
+    const d = hexDistance(attacker, target);
+    if (d < 1 || d > attacker.range) return { ok: false, message: '目标不在攻击范围内。' };
+    if (attacker.type === 'water' && !hasLineOfSight(state, attacker, target)) {
+      return { ok: false, message: '视线被阻挡。' };
+    }
+
+    attacker.acted = true;
+    attacker.activated = true;
+
+    if (target.sta <= 0) {
+      const side = target.side;
+      removeUnit(state, target);
+      if (side === 'workers') {
+        addLog(state, target.name + ' 在力竭状态下遭到攻击，被捕！', 'capture');
+      } else {
+        addLog(state, target.name + ' 在力竭状态下遭到攻击，退出战斗。', 'capture');
+      }
+      checkOrganizers(state);
+      return { ok: true, captured: true, targetId: target.id };
+    }
+
+    const before = target.sta;
+    target.sta = Math.max(0, before - 1);
+    target.attacked = true;
+    addLog(state, attacker.name + ' 攻击 ' + target.name + '：耐力 ' + before + '→' + target.sta + '。', 'attack');
+
+    if (before * 2 <= target.maxSta) {
+      const options = getPushOptions(state, attacker, target);
+      if (options.length === 0) {
+        addLog(state, target.name + ' 的击退被阻挡，留在原地。', 'push');
+        return { ok: true, pushed: false, targetId: target.id };
+      }
+      if (options.length === 1) {
+        pushUnit(state, target, options[0]);
+        addLog(state, target.name + ' 被击退到 ' + coordLabel(options[0].r, options[0].c) + '。', 'push');
+        return { ok: true, pushed: true, targetId: target.id, pushOptions: options };
+      }
+      state.pendingPush = {
+        attackerId: attacker.id,
+        targetId: target.id,
+        options: options
+      };
+      addLog(state, target.name + ' 可以被击退到多个方向，等待攻击方选择。', 'push');
+      return { ok: true, needsPush: true, targetId: target.id, pushOptions: options };
+    }
+
+    return { ok: true, targetId: target.id };
+  }
+
+  function choosePush(state, r, c) {
+    if (!state.pendingPush) return { ok: false, message: '没有待选择的击退。' };
+    const pp = state.pendingPush;
+    const target = getUnit(state, pp.targetId);
+    const valid = pp.options.some(function (o) { return o.r === r && o.c === c; });
+    if (!valid) return { ok: false, message: '请选择高亮的击退格。' };
+    if (!target || !target.alive) {
+      state.pendingPush = null;
+      return { ok: false, message: '目标已不在场上。' };
+    }
+    pushUnit(state, target, { r: r, c: c });
+    state.pendingPush = null;
+    addLog(state, target.name + ' 被击退到 ' + coordLabel(r, c) + '。', 'push');
+    return { ok: true };
+  }
+
+  function getBalanceNetwork(state, organizerId) {
+    const org = getUnit(state, organizerId);
+    if (!org || !org.alive || org.type !== 'organizer') return [];
+    if (!inBounds(org.r, org.c)) return [];
+    const byPos = new Map();
+    state.units.forEach(function (u) {
+      if (u.alive) byPos.set(posKey(u.r, u.c), u);
+    });
+    const seen = new Set([org.id]);
+    const queue = [org];
+    const result = [org];
+    while (queue.length) {
+      const cur = queue.shift();
+      for (const n of neighbors(cur.r, cur.c)) {
+        const other = byPos.get(posKey(n.r, n.c));
+        if (!other || seen.has(other.id)) continue;
+        if (other.side !== 'workers') continue;
+        if (hexDistance(org, other) > 2) continue;
+        seen.add(other.id);
+        queue.push(other);
+        result.push(other);
+      }
+    }
+    return result;
+  }
+
+  function unitOrder(state, unit) {
+    return state.units.findIndex(function (u) { return u.id === unit.id; });
+  }
+
+  function performBalance(state, organizerId) {
+    const org = getUnit(state, organizerId);
+    const err = activationError(state, org);
+    if (err) return { ok: false, message: err };
+    if (org.type !== 'organizer') return { ok: false, message: '只有组织者可以发动串联。' };
+    const network = getBalanceNetwork(state, organizerId);
+    if (network.length < 2) return { ok: false, message: '2 格内没有与自己相连的其他工人单位。' };
+
+    const total = network.reduce(function (sum, u) { return sum + u.sta; }, 0);
+    network.forEach(function (u) { u.sta = 0; });
+    let pool = total;
+    let guard = 0;
+    while (pool > 0 && guard < 1000) {
+      guard++;
+      const candidates = network.filter(function (u) { return u.sta < u.maxSta; });
+      if (!candidates.length) break;
+      const minSta = Math.min.apply(null, candidates.map(function (u) { return u.sta; }));
+      const lowest = candidates.filter(function (u) { return u.sta === minSta; });
+      lowest.sort(function (a, b) {
+        if (b.maxSta !== a.maxSta) return b.maxSta - a.maxSta;
+        const ao = a.type === 'organizer' ? 0 : 1;
+        const bo = b.type === 'organizer' ? 0 : 1;
+        if (ao !== bo) return ao - bo;
+        return unitOrder(state, a) - unitOrder(state, b);
+      });
+      lowest[0].sta += 1;
+      pool -= 1;
+    }
+
+    org.acted = true;
+    org.activated = true;
+    const summary = network.map(function (u) { return u.name + ' ' + u.sta + '/' + u.maxSta; }).join('，');
+    addLog(state, org.name + ' 发动串联平衡（' + network.length + ' 人，总耐力 ' + total + '）：' + summary + '。', 'ability');
+    return { ok: true, network: network.map(function (u) { return u.id; }), total: total };
+  }
+
+  function getBreachOptions(state, engineerId) {
+    const u = getUnit(state, engineerId);
+    if (!u || !u.alive || u.type !== 'engineer' || u.attack > 0) return [];
+    if (state.engineerCharges <= 0) return [];
+    return neighbors(u.r, u.c).filter(function (p) {
+      const t = getTerrain(state, p.r, p.c);
+      return !!(t && t.breachTo);
+    });
+  }
+
+  function performBreach(state, engineerId, r, c) {
+    const u = getUnit(state, engineerId);
+    const err = activationError(state, u);
+    if (err) return { ok: false, message: err };
+    if (u.acted) return { ok: false, message: '该单位本回合已经行动过了。' };
+    if (u.type !== 'engineer') return { ok: false, message: '只有工程车可以破障。' };
+    if (state.engineerCharges <= 0) return { ok: false, message: '破障次数已经用完了。' };
+    const adj = neighbors(u.r, u.c).some(function (p) { return p.r === r && p.c === c; });
+    if (!adj) return { ok: false, message: '只能对相邻地形破障。' };
+    const terrainId = getTerrainId(state, r, c);
+    const t = TERRAIN[terrainId];
+    if (!t || !t.breachTo) return { ok: false, message: '该地形不能被破障。' };
+    const targetId = t.breachTo;
+    state.board[r][c] = targetId;
+    state.engineerCharges -= 1;
+    state.breachesUsed += 1;
+    u.acted = true;
+    u.activated = true;
+    addLog(state, u.name + ' 破障（' + coordLabel(r, c) + '）：' + TERRAIN[terrainId].name + ' → ' + TERRAIN[targetId].name + '。剩余 ' + state.engineerCharges + ' 次。', 'terrain');
+    return { ok: true, terrain: targetId };
+  }
+
+  function getDismantleOptions(state, workerId) {
+    const u = getUnit(state, workerId);
+    if (!u || !u.alive || u.side !== 'workers') return [];
+    return neighbors(u.r, u.c).filter(function (p) {
+      const t = getTerrain(state, p.r, p.c);
+      return !!(t && t.dismantlable);
+    });
+  }
+
+  function performDismantle(state, workerId, r, c) {
+    const u = getUnit(state, workerId);
+    const err = activationError(state, u);
+    if (err) return { ok: false, message: err };
+    if (u.acted) return { ok: false, message: '该单位本回合已经行动过了。' };
+    if (u.side !== 'workers') return { ok: false, message: '只有工人方可以拆除路障。' };
+    const adj = neighbors(u.r, u.c).some(function (p) { return p.r === r && p.c === c; });
+    if (!adj) return { ok: false, message: '只能拆除相邻的路障。' };
+    const terrainId = getTerrainId(state, r, c);
+    const t = TERRAIN[terrainId];
+    if (!t || !t.dismantlable) return { ok: false, message: '该地形不能被拆除。' };
+    state.board[r][c] = 'gap';
+    u.acted = true;
+    u.activated = true;
+    addLog(state, u.name + ' 拆除路障（' + coordLabel(r, c) + '），形成缺口。', 'terrain');
+    return { ok: true };
+  }
+
+  function endActivation(state, unitId) {
+    const u = getUnit(state, unitId);
+    if (!u) return { ok: false, message: '找不到单位。' };
+    if (state.status !== 'playing') return { ok: false, message: '对局已经结束。' };
+    if (u.side !== state.phase) return { ok: false, message: '现在不是该单位的阶段。' };
+    if (u.activated) return { ok: false, message: '该单位本回合已经结束激活了。' };
+    if (state.pendingPush) return { ok: false, message: '请先完成击退方向的选择。' };
+    u.activated = true;
+    addLog(state, u.name + ' 结束激活。', 'system');
+    return { ok: true };
+  }
+
+  function isJammed(state, unit) {
+    if (!unit || unit.side !== 'workers' || unit.type !== 'info') return false;
+    return state.units.some(function (j) {
+      return j.alive && j.type === 'jammer' && j.side === 'police' &&
+        hexDistance(j, unit) <= JAM_RADIUS;
+    });
+  }
+
+  function getJammedUnits(state) {
+    return state.units.filter(function (u) { return u.alive && isJammed(state, u); });
+  }
+
+  function recoverAtRoundEnd(state) {
+    const recovered = [];
+    state.units.forEach(function (u) {
+      if (!u.alive) return;
+      if (u.attacked || u.moved || u.acted || u.boostUsed) return;
+      if (u.sta >= u.maxSta) return;
+      u.sta += 1;
+      recovered.push(u.name + '（' + u.sta + '/' + u.maxSta + '）');
+    });
+    if (recovered.length) {
+      addLog(state, '回合结束休整：' + recovered.join('、') + ' 各回复 1 点耐力。', 'rest');
+    }
+    return recovered.length;
+  }
+
+  function resolveRoundEnd(state) {
+    const infos = state.units.filter(function (u) {
+      return u.alive && u.side === 'workers' && u.type === 'info';
+    });
+    let free = 0;
+    let jammed = 0;
+    infos.forEach(function (u) {
+      if (isJammed(state, u)) {
+        jammed++;
+        addLog(state, u.name + ' 处于屏蔽范围内，未增加舆论压力。', 'pressure');
+      } else {
+        free++;
+      }
+    });
+    if (free > 0) {
+      state.pressure += free;
+      addLog(state, '舆论结算：' + free + ' 名信息员未被屏蔽，压力 +' + free + '（' + state.pressure + '/' + PRESSURE_MAX + '）。', 'pressure');
+    } else if (infos.length === 0) {
+      addLog(state, '场上已无信息员，舆论压力不增加。', 'pressure');
+    } else {
+      addLog(state, '所有信息员均被屏蔽，舆论压力不增加。', 'pressure');
+    }
+
+    if (state.pressure >= PRESSURE_MAX) {
+      state.pressure = PRESSURE_MAX;
+      state.status = 'workers_win';
+      state.winner = 'workers';
+      state.reason = 'pressure';
+      addLog(state, '舆论压力达到上限。警方失去行动合法性，工人方获胜。', 'result');
+      return { ok: true, ended: true };
+    }
+
+    if (state.round >= ROUND_LIMIT) {
+      state.status = 'police_win';
+      state.winner = 'police';
+      state.reason = 'timeout';
+      addLog(state, '第 ' + ROUND_LIMIT + ' 回合结束，舆论窗口关闭。警方控制住事态，警察方获胜。', 'result');
+      return { ok: true, ended: true };
+    }
+
+    // 对局继续时先结算休整：本回合没有移动、强行军或主动行动，且没有受到攻击的单位回复 1 点耐力。
+    // “只结束激活、什么都没做”仍视为未行动，可以休整。
+    recoverAtRoundEnd(state);
+
+    state.round += 1;
+    state.phase = 'police';
+    state.units.forEach(function (u) {
+      u.activated = false;
+      u.moved = false;
+      u.acted = false;
+      u.boostUsed = false;
+      u.attacked = false;
+    });
+    addLog(state, '第 ' + state.round + ' 回合开始。警察方先行动。', 'system');
+    return { ok: true, ended: false };
+  }
+
+  function endPhase(state) {
+    if (state.status !== 'playing') return { ok: false, message: '对局已经结束。' };
+    if (state.pendingPush) return { ok: false, message: '请先完成击退方向的选择。' };
+    if (state.phase === 'police') {
+      state.phase = 'workers';
+      addLog(state, '警察阶段结束，工人阶段开始。', 'system');
+      return { ok: true, phase: 'workers' };
+    }
+    return resolveRoundEnd(state);
+  }
+
+  function pressureSegments(state) {
+    return Math.min(PRESSURE_MAX, state.pressure);
+  }
+
+  function getStatusText(state) {
+    if (state.status === 'workers_win') {
+      if (state.reason === 'pressure') return '舆论压力达到上限，警方失败，工人方获胜。';
+      return '工人方获胜。';
+    }
+    if (state.status === 'police_win') {
+      if (state.reason === 'organizers') return '所有组织者被捕，工人方失败，警察方获胜。';
+      if (state.reason === 'timeout') return '舆论窗口关闭，警察方获胜。';
+      return '警察方获胜。';
+    }
+    return PHASE_NAMES[state.phase];
+  }
+
+  function getSideName(side) {
+    return SIDE_NAMES[side] || side;
+  }
+
+  function getPhaseName(phase) {
+    return PHASE_NAMES[phase] || phase;
+  }
+
+  function getUnitTypeDef(type) {
+    return UNIT_TYPES[type] || null;
+  }
+
+  return {
+    ROWS: ROWS,
+    COLS: COLS,
+    ROUND_LIMIT: ROUND_LIMIT,
+    PRESSURE_MAX: PRESSURE_MAX,
+    JAM_RADIUS: JAM_RADIUS,
+    BREACH_CHARGES: BREACH_CHARGES,
+    COL_LABELS: COL_LABELS,
+    TERRAIN: TERRAIN,
+    UNIT_TYPES: UNIT_TYPES,
+    BOARD_LAYOUT: BOARD_LAYOUT,
+    UNIT_SETUP: UNIT_SETUP,
+    createGame: createGame,
+    addLog: addLog,
+    getUnit: getUnit,
+    unitAt: unitAt,
+    getTerrain: getTerrain,
+    getTerrainId: getTerrainId,
+    isPassableTerrain: isPassableTerrain,
+    coordLabel: coordLabel,
+    inBounds: inBounds,
+    neighbors: neighbors,
+    hexDistance: hexDistance,
+    hasLineOfSight: hasLineOfSight,
+    activationError: activationError,
+    canSelectUnit: canSelectUnit,
+    canBoost: canBoost,
+    forceMarch: forceMarch,
+    canUndoForceMarch: canUndoForceMarch,
+    undoForceMarch: undoForceMarch,
+    getReachable: getReachable,
+    moveUnit: moveUnit,
+    getAttackTargets: getAttackTargets,
+    performAttack: performAttack,
+    choosePush: choosePush,
+    getBalanceNetwork: getBalanceNetwork,
+    performBalance: performBalance,
+    getBreachOptions: getBreachOptions,
+    performBreach: performBreach,
+    getDismantleOptions: getDismantleOptions,
+    performDismantle: performDismantle,
+    endActivation: endActivation,
+    isJammed: isJammed,
+    getJammedUnits: getJammedUnits,
+    endPhase: endPhase,
+    pressureSegments: pressureSegments,
+    getStatusText: getStatusText,
+    getSideName: getSideName,
+    getPhaseName: getPhaseName,
+    getUnitTypeDef: getUnitTypeDef
+  };
+});

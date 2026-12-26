@@ -1,0 +1,9 @@
+# local browser/test profiles
+.edge-profile/
+.pytest_cache/
+__pycache__/
+
+# editor and OS files
+.DS_Store
+Thumbs.db
+*.log

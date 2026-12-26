@@ -456,8 +456,8 @@
         '<div class="empty-state">' +
           '<p class="empty-title">' + (isPolice ? '警察阶段' : '工人阶段') + '</p>' +
           '<p>' + (isPolice
-            ? '点击一名警员、车辆或无人机开始激活。水炮车负责远程压制，屏蔽车压制信息员，工程车打开通路，无人机提供无遮挡视野。'
-            : '点击一名纠察队员、组织者或信息员开始激活。把信息员留在屏蔽范围之外，舆论就会在回合结束时上升；纠察队员可以设立路障。') + '</p>' +
+            ? '点击一名警员、车辆或无人机开始激活。水炮车负责远程压制但无法实施逮捕，屏蔽车压制信息员，工程车打开通路，无人机提供无遮挡视野。'
+            : '点击一名罢工工人、组织者或信息员开始激活。把信息员留在屏蔽范围之外，舆论就会在回合结束时上升；罢工工人可以设立路障。') + '</p>' +
           '<div class="empty-tip">' + (isPolice
             ? '目标：在舆论压力满 12 之前，让两名组织者都失去自由。你只能看到己方单位视野内的敌人。'
             : '目标：让舆论压力达到 12，或至少撑到第 12 回合结束。你只能看到己方单位视野内的敌人。') + '</div>' +
@@ -506,7 +506,7 @@
     } else if (sel.type === 'jammer') {
       abilityDynamic.push('当前屏蔽范围内有 ' + E.getJammedUnits(game).length + ' 名信息员。');
     } else if (sel.type === 'water') {
-      abilityDynamic.push('当前可攻击目标 ' + targets.length + ' 个。');
+      abilityDynamic.push('当前可攻击目标 ' + targets.length + ' 个。水炮车不能攻击 0 耐力目标。');
     }
     if (sel.side === 'workers') {
       if (sel.type === 'worker') {
@@ -552,7 +552,9 @@
       if (targets.length > 0) {
         actionHtml += '<p class="action-note"><strong>可攻击目标 ' + targets.length + ' 个。</strong>点击地图上红色描边的敌方单位。</p>';
       } else if (sel.attack > 0) {
-        actionHtml += '<p class="action-note">当前没有可攻击目标。你可以先移动，或结束激活。</p>';
+        actionHtml += '<p class="action-note">' + (sel.type === 'water'
+          ? '当前没有可攻击目标。水炮车不能攻击已力竭的目标；需要警员近身补刀，或先压制其他目标。'
+          : '当前没有可攻击目标。你可以先移动，或结束激活。') + '</p>';
       } else {
         actionHtml += '<p class="action-note">该单位没有攻击能力，依靠移动与能力发挥作用。</p>';
       }
@@ -682,6 +684,8 @@
         const canHit = E.getAttackTargets(game, sel.id).some(function (t) { return t.id === id; });
         if (canHit) {
           doAttack(id);
+        } else if (sel.type === 'water' && u.sta <= 0) {
+          setToast('水炮车不能逮捕已经力竭的目标；需要警员近身补刀。');
         } else {
           setToast('目标不在攻击范围内。');
         }
@@ -730,7 +734,7 @@
     if (!res.captured && !res.needsPush && res.targetId) {
       const t = E.getUnit(game, res.targetId);
       if (t && t.alive && t.sta === 0) {
-        setToast(t.name + ' 力竭；下一次攻击才会将其移除。');
+        setToast(t.name + ' 力竭；下一次近战攻击才会将其移除。');
       } else if (res.damage > 1) {
         setToast('易伤生效：本次攻击造成 ' + res.damage + ' 点伤害。');
       }

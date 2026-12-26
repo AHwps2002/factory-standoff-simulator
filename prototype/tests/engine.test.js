@@ -65,7 +65,7 @@ test('版图扩建为 9×8：厂内前三行可通行，第 4 行已有前哨，
     assert.strictEqual(E.isPassableTerrain(s, 2, c), true);
     assert.strictEqual(E.isPassableTerrain(s, 3, c), true);
   }
-  assert.strictEqual(s.units.filter(function (u) { return u.r === 3; }).length, 2, '第 4 行初始应有两名前沿纠察队员');
+  assert.strictEqual(s.units.filter(function (u) { return u.r === 3; }).length, 2, '第 4 行初始应有两名前沿罢工工人');
   assert.strictEqual(E.getBalanceNetwork(s, 'w-org-1').length, 5);
   assert.strictEqual(E.getBalanceNetwork(s, 'w-org-2').length, 5);
 });
@@ -753,7 +753,7 @@ test('易伤：额外伤害不会跳过“力竭后再挨一击才移除”', fu
   assert.strictEqual(s.status, 'police_win');
 });
 
-test('只有纠察队员可以开始设立路障', function () {
+test('只有罢工工人可以开始设立路障', function () {
   const s = E.createGame();
   s.phase = 'workers';
   assert.strictEqual(E.getBuildOptions(s, 'w-org-1').length, 0);
@@ -846,6 +846,46 @@ test('工人设立路障：目标格在完工时被占据则失败', function ()
   E.endPhase(s);
   assert.strictEqual(s.board[3][4], 'road');
   assert.strictEqual(s.builds.length, 0);
+});
+
+test('水炮车不能攻击并逮捕已经力竭的0耐力目标', function () {
+  const s = setupCustom([
+    { id: 'w-worker-1', r: 3, c: 2, sta: 0 },
+    { id: 'p-water-1', r: 3, c: 4 },
+    { id: 'p-officer-1', r: 3, c: 3 }
+  ]);
+  s.phase = 'police';
+  assert.strictEqual(E.getAttackTargets(s, 'p-water-1').some(function (t) { return t.id === 'w-worker-1'; }), false);
+  const water = E.performAttack(s, 'p-water-1', 'w-worker-1');
+  assert.strictEqual(water.ok, false);
+  assert.strictEqual(E.getUnit(s, 'w-worker-1').alive, true);
+  assert.strictEqual(E.getUnit(s, 'p-water-1').acted, false);
+  // 警员近战仍可完成逮捕
+  assert.strictEqual(E.getAttackTargets(s, 'p-officer-1').some(function (t) { return t.id === 'w-worker-1'; }), true);
+  const officer = E.performAttack(s, 'p-officer-1', 'w-worker-1');
+  assert.strictEqual(officer.ok, true);
+  assert.strictEqual(officer.captured, true);
+  assert.strictEqual(E.getUnit(s, 'w-worker-1').alive, false);
+});
+
+test('水炮车可以把目标打到0，但不能继续补刀', function () {
+  const s = setupCustom([
+    { id: 'w-worker-1', r: 3, c: 2, sta: 1 },
+    { id: 'p-water-1', r: 3, c: 4 }
+  ]);
+  s.phase = 'police';
+  const hit = E.performAttack(s, 'p-water-1', 'w-worker-1');
+  assert.strictEqual(hit.ok, true);
+  const target = E.getUnit(s, 'w-worker-1');
+  assert.strictEqual(target.sta, 0);
+  assert.strictEqual(target.alive, true);
+  const s2 = setupCustom([
+    { id: 'w-worker-1', r: 3, c: 2, sta: 0 },
+    { id: 'p-water-1', r: 3, c: 4 }
+  ]);
+  s2.phase = 'police';
+  assert.strictEqual(E.getAttackTargets(s2, 'p-water-1').length, 0);
+  assert.strictEqual(E.performAttack(s2, 'p-water-1', 'w-worker-1').ok, false);
 });
 
 console.log('\n' + passed + ' tests passed.');

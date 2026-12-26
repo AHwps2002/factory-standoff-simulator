@@ -62,7 +62,7 @@
 
   const UNIT_TYPES = {
     worker: {
-      side: 'workers', label: '纠察队员', short: '工', maxSta: 3, mp: 3,
+      side: 'workers', label: '罢工工人', short: '工', maxSta: 3, mp: 3,
       attack: 1, range: 1, vision: 2, ability: 'build',
       desc: '工人方的基本单位。可以攻击、拆除路障，也可以用一回合准备设立路障。'
     },
@@ -84,7 +84,7 @@
     water: {
       side: 'police', label: '水炮车', short: '水', maxSta: 5, mp: 3,
       attack: 1, range: 3, vision: 3, ability: 'water',
-      desc: '水炮：射程 1–3，需要视线，造成 1 点耐力伤害。'
+      desc: '水炮：射程 1–3，需要视线，造成 1 点耐力伤害。水炮不能攻击已力竭（0 耐力）的目标，也不能实施逮捕。'
     },
     jammer: {
       side: 'police', label: '屏蔽车', short: '屏', maxSta: 5, mp: 3,
@@ -119,14 +119,14 @@
 
   const UNIT_SETUP = [
     { id: 'w-info-1', type: 'info', label: '信息员 A', r: 1, c: 0 },
-    { id: 'w-worker-1', type: 'worker', label: '纠察队员 1', r: 1, c: 1 },
+    { id: 'w-worker-1', type: 'worker', label: '罢工工人 1', r: 1, c: 1 },
     { id: 'w-org-1', type: 'organizer', label: '组织者 1', r: 1, c: 2 },
-    { id: 'w-worker-2', type: 'worker', label: '纠察队员 2', r: 2, c: 2 },
-    { id: 'w-worker-3', type: 'worker', label: '纠察队员 3', r: 2, c: 6 },
-    { id: 'w-worker-5', type: 'worker', label: '纠察队员 5', r: 3, c: 2 },
-    { id: 'w-worker-6', type: 'worker', label: '纠察队员 6', r: 3, c: 6 },
+    { id: 'w-worker-2', type: 'worker', label: '罢工工人 2', r: 2, c: 2 },
+    { id: 'w-worker-3', type: 'worker', label: '罢工工人 3', r: 2, c: 6 },
+    { id: 'w-worker-5', type: 'worker', label: '罢工工人 5', r: 3, c: 2 },
+    { id: 'w-worker-6', type: 'worker', label: '罢工工人 6', r: 3, c: 6 },
     { id: 'w-org-2', type: 'organizer', label: '组织者 2', r: 1, c: 6 },
-    { id: 'w-worker-4', type: 'worker', label: '纠察队员 4', r: 1, c: 7 },
+    { id: 'w-worker-4', type: 'worker', label: '罢工工人 4', r: 1, c: 7 },
     { id: 'w-info-2', type: 'info', label: '信息员 B', r: 1, c: 8 },
     { id: 'p-officer-1', type: 'officer', label: '警员 1', r: 7, c: 1 },
     { id: 'p-officer-2', type: 'officer', label: '警员 2', r: 7, c: 2 },
@@ -515,6 +515,8 @@
     for (const t of state.units) {
       if (!t.alive || t.side === u.side) continue;
       if (!isUnitVisibleToSide(state, t, u.side)) continue;
+      // 水炮只能压制，不能逮捕：已力竭的目标不能成为水炮目标。
+      if (u.type === 'water' && t.sta <= 0) continue;
       if (t.airborne) {
         // 空中单位只能被正下方同一格的敌方单位攻击。
         if (u.r !== t.r || u.c !== t.c) continue;
@@ -621,6 +623,10 @@
       }
     }
 
+    if (attacker.type === 'water' && target.sta <= 0) {
+      return { ok: false, message: '水炮车不能逮捕已经力竭的目标。' };
+    }
+
     attacker.acted = true;
     attacker.activated = true;
 
@@ -631,9 +637,9 @@
       if (wasAir) {
         addLog(state, target.name + ' 在力竭状态下遭到正下方攻击，被击落！', 'capture');
       } else if (side === 'workers') {
-        addLog(state, target.name + ' 在力竭状态下遭到攻击，被捕！', 'capture');
+        addLog(state, target.name + ' 在力竭状态下遭到近战攻击，被捕！', 'capture');
       } else {
-        addLog(state, target.name + ' 在力竭状态下遭到攻击，退出战斗。', 'capture');
+        addLog(state, target.name + ' 在力竭状态下遭到近战攻击，退出战斗。', 'capture');
       }
       checkOrganizers(state);
       return { ok: true, captured: true, targetId: target.id };
@@ -836,7 +842,7 @@
     const err = activationError(state, u);
     if (err) return { ok: false, message: err };
     if (u.side !== 'workers' || u.type !== 'worker') {
-      return { ok: false, message: '只有纠察队员可以设立路障。' };
+      return { ok: false, message: '只有罢工工人可以设立路障。' };
     }
     if (u.acted) return { ok: false, message: '该单位本回合已经行动过了。' };
     const adj = neighbors(u.r, u.c).some(function (p) { return p.r === r && p.c === c; });

@@ -40,6 +40,7 @@
       </div>
 
       <div class="top-actions">
+        <button class="btn btn-ghost" id="onlineBtn" type="button">联机对战</button>
         <button class="btn btn-ghost" id="rulesBtn" type="button">规则速览</button>
         <button class="btn btn-ghost" id="restartBtn" type="button">重新开始</button>
         <button class="btn btn-primary" id="endPhaseBtn" type="button">结束警察阶段</button>
@@ -54,6 +55,14 @@
             <span>哈兰汽车零件厂 · 车间、装卸场与正门</span>
           </div>
           <div class="board-meta">9 × 8 六边形 · 12 回合 · <span id="visionSide">警察方视野</span></div>
+        </div>
+        <div class="online-bar" id="onlineBar" hidden>
+          <span class="online-dot" id="onlineBarDot"></span>
+          <span class="online-bar-text" id="onlineBarText">联机房间</span>
+          <div class="online-bar-actions">
+            <button class="btn btn-small btn-ghost" id="onlineBarRoomBtn" type="button">房间</button>
+            <button class="btn btn-small btn-warn" id="onlineBarLeaveBtn" type="button">离开</button>
+          </div>
         </div>
         <div class="board-wrap">
           <svg id="board" viewBox="0 0 880 642" role="img" aria-label="工厂对峙模拟器六边形棋盘"></svg>
@@ -185,6 +194,61 @@
     </div>
   </dialog>
 
+  <dialog class="modal online-modal" id="onlineDialog">
+    <div class="modal-head">
+      <div>
+        <p class="modal-eyebrow">P2P ONLINE</p>
+        <h2>联机对战</h2>
+      </div>
+      <button class="icon-btn" id="closeOnlineX" type="button" aria-label="关闭联机">×</button>
+    </div>
+    <div class="modal-body online-body">
+      <p class="modal-lead">浏览器之间直接连接：不需要账号或自建服务器。房间创建后会通过公共信令服务交换连接信息。</p>
+      <div class="online-tabs" role="tablist" aria-label="联机方式">
+        <button class="online-tab active" id="onlineCreateTab" type="button" role="tab" aria-selected="true">创建房间</button>
+        <button class="online-tab" id="onlineJoinTab" type="button" role="tab" aria-selected="false">加入房间</button>
+      </div>
+
+      <section class="online-panel" id="onlineCreatePanel">
+        <div class="online-room-display">
+          <span>房间码</span>
+          <strong id="onlineRoomCode">------</strong>
+          <button class="btn btn-small btn-ghost" id="onlineCopyCodeBtn" type="button" disabled>复制房间码</button>
+          <button class="btn btn-small btn-ghost" id="onlineCopyLinkBtn" type="button" disabled>复制邀请链接</button>
+        </div>
+        <label class="online-field">
+          <span>你的阵营</span>
+          <select id="onlineSideSelect">
+            <option value="police">警察方</option>
+            <option value="workers">工人方</option>
+          </select>
+        </label>
+        <div class="online-actions">
+          <button class="btn btn-primary" id="onlineCreateBtn" type="button">创建房间</button>
+          <button class="btn btn-primary" id="onlineStartBtn" type="button" disabled>开始对局</button>
+        </div>
+        <div class="online-status-line"><span class="online-dot" id="onlineCreateDot"></span><span id="onlineCreateStatus">点击“创建房间”生成房间码。</span></div>
+      </section>
+
+      <section class="online-panel" id="onlineJoinPanel" hidden>
+        <label class="online-field">
+          <span>房间码</span>
+          <input id="onlineJoinCode" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="例如 FS-XXXXX">
+        </label>
+        <div class="online-actions">
+          <button class="btn btn-primary" id="onlineJoinBtn" type="button">加入房间</button>
+        </div>
+        <div class="online-status-line"><span class="online-dot" id="onlineJoinDot"></span><span id="onlineJoinStatus">输入房主给你的房间码。</span></div>
+        <p class="online-tip">连接失败时，请检查房间码、网络和 NAT 环境。P2P 模式下房主离开会结束对局，且无法完全防止客户端修改数据。</p>
+      </section>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" id="onlineCloseBtn" type="button">关闭</button>
+      <button class="btn btn-ghost" id="onlineReconnectBtn" type="button" hidden>重新连接</button>
+      <button class="btn btn-warn" id="onlineLeaveBtn" type="button" hidden>离开房间</button>
+    </div>
+  </dialog>
+
   <dialog class="modal result-modal" id="resultDialog">
     <div class="result-band" id="resultBand" aria-hidden="true"></div>
     <div class="modal-head">
@@ -203,6 +267,7 @@
     </div>
   </dialog>
 
+  <script src="vendor/peerjs.min.js"></script>
   <script src="engine.js"></script>
   <script src="app.js"></script>
 </body>

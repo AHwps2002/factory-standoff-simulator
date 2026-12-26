@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Online E2E</title>
+  <style>
+    body { margin: 0; font-family: Consolas, monospace; background: #111; color: #ddd; }
+    iframe { width: 900px; height: 700px; border: 1px solid #444; }
+    pre { padding: 12px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <pre id="result">running...</pre>
+  <div style="display:flex;gap:8px">
+    <iframe id="hostFrame" src="../index.html"></iframe>
+    <iframe id="guestFrame" src="../index.html"></iframe>
+  </div>
+  <script>
+  (function () {
+    'use strict';
+    const out = document.getElementById('result');
+    const results = [];
+    const hostFrame = document.getElementById('hostFrame');
+    const guestFrame = document.getElementById('guestFrame');
+    const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    function log(line) { results.push(line); out.textContent = results.join('\n'); }
+    function check(name, cond, detail) {
+      log((cond ? 'PASS ' : 'FAIL ') + name + (detail ? ' :: ' + detail : ''));
+      if (!cond) throw new Error(name + (detail ? ' :: ' + detail : ''));
+    }
+    function frameLoaded(frame) {
+      return new Promise(function (resolve) { frame.addEventListener('load', resolve, { once: true }); });
+    }
+    async function waitFor(fn, label, timeout) {
+      const end = Date.now() + (timeout || 25000);
+      while (Date.now() < end) {
+        try { if (fn()) return; } catch (e) {}
+        await sleep(100);
+      }
+      throw new Error('timeout: ' + label);
+    }
+    function click(win, doc, selector) {
+      const el = doc.querySelector(selector);
+      if (!el) throw new Error('missing element: ' + selector);
+      el.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true, view: win }));
+    }
+    function app(win) { return win.FactoryStandoffApp; }
+    function online(win) { return app(win).getOnline(); }
+    function sig(win) { return JSON.stringify(app(win).getState()); }
+
+    window.addEventListener('load', async function () {
+      try {
+        await waitFor(function () { return hostFrame.contentWindow && hostFrame.contentWindow.FactoryStandoffApp; }, 'host app');
+        await waitFor(function () { return guestFrame.contentWindow && guestFrame.contentWindow.FactoryStandoffApp; }, 'guest app');
+        const hostWin = hostFrame.contentWindow;
+        let guestWin = guestFrame.contentWindow;
+        const hostDoc = hostWin.document;
+        let guestDoc = guestWin.document;
+
+        click(hostWin, hostDoc, '#onlineBtn');
+        click(hostWin, hostDoc, '#onlineCreateBtn');
+        await waitFor(function () { return online(hostWin) && /^FS-/.test(hostDoc.getElementById('onlineRoomCode').textContent); }, 'host room code');
+        const code = hostDoc.getElementById('onlineRoomCode').textContent;
+        log('room: ' + code);
+
+        click(guestWin, guestDoc, '#onlineBtn');
+        click(guestWin, guestDoc, '#onlineJoinTab');
+        guestDoc.getElementById('onlineJoinCode').value = code;
+        click(guestWin, guestDoc, '#onlineJoinBtn');
+        await waitFor(function () { return online(hostWin) && online(guestWin) && online(hostWin).connected && online(guestWin).connected; }, 'guests connected', 30000);
+        check('both peers connected', true);
+        check('guest assigned the opposite side', online(guestWin).mySide === 'workers' && online(hostWin).mySide === 'police');
+
+        const sideSelect = hostDoc.getElementById('onlineSideSelect');
+        sideSelect.value = 'workers';
+        sideSelect.dispatchEvent(new hostWin.Event('change', { bubbles: true }));
+        await waitFor(function () { return online(guestWin).mySide === 'police' && online(hostWin).mySide === 'workers'; }, 'lobby side switch', 10000);
+        sideSelect.value = 'police';
+        sideSelect.dispatchEvent(new hostWin.Event('change', { bubbles: true }));
+        await waitFor(function () { return online(guestWin).mySide === 'workers' && online(hostWin).mySide === 'police'; }, 'lobby side switch back', 10000);
+        check('lobby side selection propagates to guest', true);
+
+        const startBtn = hostDoc.getElementById('onlineStartBtn');
+        check('host start button is enabled after guest joins', !startBtn.disabled);
+        click(hostWin, hostDoc, '#onlineStartBtn');
+        await waitFor(function () { return online(guestWin) && online(guestWin).started && app(guestWin).getState().log.length >= 1; }, 'game start', 15000);
+        await sleep(400);
+        check('both players have the same opening state', sig(hostWin) === sig(guestWin));
+        check('host sees police-side fog', hostDoc.getElementById('visionSide').textContent === '警察方视野');
+        check('guest sees worker-side fog during police phase', guestDoc.getElementById('visionSide').textContent === '工人方视野'
+          && app(guestWin).getState().phase === 'police');
+        check('guest cannot end the police phase', guestDoc.getElementById('endPhaseBtn').disabled === true
+          && guestDoc.getElementById('endPhaseBtn').textContent === '等待对手行动');
+
+        click(hostWin, hostDoc, '#endPhaseBtn');
+        await waitFor(function () { return app(hostWin).getState().phase === 'workers' && app(guestWin).getState().phase === 'workers'; }, 'worker phase');
+        await sleep(300);
+        check('host and guest synchronized after host ends police phase', sig(hostWin) === sig(guestWin));
+        check('guest can now act in worker phase', guestDoc.getElementById('endPhaseBtn').disabled === false);
+        check('host remains on police-side view while guest acts', hostDoc.getElementById('visionSide').textContent === '警察方视野');
+
+        click(guestWin, guestDoc, '[data-unit="w-worker-1"]');
+        click(guestWin, guestDoc, '.hex-group[data-hex="2,1"]');
+        await waitFor(function () { return app(guestWin).getState().units.some(function (u) { return u.id === 'w-worker-1' && u.r === 2 && u.c === 1; })
+          && app(hostWin).getState().units.some(function (u) { return u.id === 'w-worker-1' && u.r === 2 && u.c === 1; }); }, 'guest move broadcast', 10000);
+        await sleep(200);
+        check('guest move is broadcast to host', sig(hostWin) === sig(guestWin));
+
+        click(guestWin, guestDoc, '#endPhaseBtn');
+        await waitFor(function () { return app(hostWin).getState().phase === 'police' && app(hostWin).getState().round === 2
+          && app(guestWin).getState().phase === 'police' && app(guestWin).getState().round === 2; }, 'next police phase');
+        await sleep(300);
+        check('guest ending worker phase broadcasts to host', sig(hostWin) === sig(guestWin));
+
+        const guestSession = online(guestWin);
+        guestSession.conn.close();
+        await waitFor(function () { return online(hostWin) && online(guestWin) && !online(hostWin).connected && !online(guestWin).connected; }, 'disconnect detected', 10000);
+        check('disconnect is detected on both sides', true);
+        click(guestWin, guestDoc, '#onlineBtn');
+        const reconnectBtn = guestDoc.getElementById('onlineReconnectBtn');
+        check('guest reconnect button is shown', reconnectBtn.offsetParent !== null || !reconnectBtn.hidden);
+        click(guestWin, guestDoc, '#onlineReconnectBtn');
+        await waitFor(function () { return online(hostWin).connected && online(guestWin).connected; }, 'reconnect', 30000);
+        await sleep(800);
+        check('reconnect resumes the same game state', sig(hostWin) === sig(guestWin));
+
+        hostWin.FactoryStandoffApp.restart();
+        await waitFor(function () { return app(hostWin).getState().round === 1 && app(hostWin).getState().phase === 'police'
+          && app(guestWin).getState().round === 1 && app(guestWin).getState().phase === 'police'; }, 'online rematch', 10000);
+        await sleep(300);
+        check('host can start a new online game for both sides', sig(hostWin) === sig(guestWin));
+
+        const roomCode = online(hostWin).roomCode;
+        guestWin.location.reload();
+        await sleep(1200);
+        guestWin = guestFrame.contentWindow;
+        guestDoc = guestWin.document;
+        await waitFor(function () { return guestWin.FactoryStandoffApp; }, 'guest reload', 15000);
+        await waitFor(function () { return online(hostWin) && !online(hostWin).connected; }, 'host sees guest leave after reload', 15000);
+        click(guestWin, guestDoc, '#onlineBtn');
+        click(guestWin, guestDoc, '#onlineJoinTab');
+        guestDoc.getElementById('onlineJoinCode').value = 'FS-' + roomCode;
+        click(guestWin, guestDoc, '#onlineJoinBtn');
+        await waitFor(function () { return online(hostWin).connected && online(guestWin) && online(guestWin).connected && online(guestWin).started; }, 'guest rejoin after refresh', 30000);
+        await sleep(600);
+        check('guest can refresh and rejoin the ongoing game', sig(hostWin) === sig(guestWin) && app(guestWin).getState().round === 1);
+
+        log('ONLINE_E2E_PASS');
+      } catch (err) {
+        log('ONLINE_E2E_FAIL');
+        try {
+          const hs = online(hostWin);
+          const gs = online(guestWin);
+          log('host: ' + JSON.stringify({ status: hs && hs.status, connected: hs && hs.connected, peerOpen: hs && hs.peer && hs.peer.open, message: hs && hs.message, id: hs && hs.peer && hs.peer.id }));
+          log('guest: ' + JSON.stringify({ status: gs && gs.status, connected: gs && gs.connected, peerOpen: gs && gs.peer && gs.peer.open, message: gs && gs.message, id: gs && gs.peer && gs.peer.id, room: gs && gs.roomCode }));
+        } catch (debugErr) {
+          log('debug failed: ' + debugErr);
+        }
+        log(String(err && err.stack ? err.stack : err));
+      }
+    });
+  })();
+  </script>
+</body>
+</html>

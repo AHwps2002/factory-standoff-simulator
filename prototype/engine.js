@@ -269,6 +269,7 @@
       round: 1,
       phase: 'police',
       pressure: 0,
+      pressureStarted: false,
       status: 'playing',
       winner: null,
       reason: null,
@@ -789,12 +790,17 @@
     const t = TERRAIN[terrainId];
     if (!t || !t.breachTo) return { ok: false, message: '该地形不能被破障。' };
     const targetId = t.breachTo;
+    const firstBreach = !state.pressureStarted;
     state.board[r][c] = targetId;
     state.engineerCharges -= 1;
     state.breachesUsed += 1;
+    state.pressureStarted = true;
     u.acted = true;
     u.activated = true;
     addLog(state, u.name + ' 破障（' + coordLabel(r, c) + '）：' + TERRAIN[terrainId].name + ' → ' + TERRAIN[targetId].name + '。剩余 ' + state.engineerCharges + ' 次。', 'terrain');
+    if (firstBreach) {
+      addLog(state, '警方首次破拆障碍物，舆论压力开始被触发：信息员将从本回合结束时开始产生压力。', 'pressure');
+    }
     return { ok: true, terrain: targetId };
   }
 
@@ -945,26 +951,30 @@
   }
 
   function resolveRoundEnd(state) {
-    const infos = state.units.filter(function (u) {
-      return u.alive && u.side === 'workers' && u.type === 'info';
-    });
-    let free = 0;
-    let jammed = 0;
-    infos.forEach(function (u) {
-      if (isJammed(state, u)) {
-        jammed++;
-        addLog(state, u.name + ' 处于屏蔽范围内，未增加舆论压力。', 'pressure');
-      } else {
-        free++;
-      }
-    });
-    if (free > 0) {
-      state.pressure += free;
-      addLog(state, '舆论结算：' + free + ' 名信息员未被屏蔽，压力 +' + free + '（' + state.pressure + '/' + PRESSURE_MAX + '）。', 'pressure');
-    } else if (infos.length === 0) {
-      addLog(state, '场上已无信息员，舆论压力不增加。', 'pressure');
+    if (!state.pressureStarted) {
+      addLog(state, '舆论压力尚未触发：警方尚未破拆障碍物，信息员不增加压力。', 'pressure');
     } else {
-      addLog(state, '所有信息员均被屏蔽，舆论压力不增加。', 'pressure');
+      const infos = state.units.filter(function (u) {
+        return u.alive && u.side === 'workers' && u.type === 'info';
+      });
+      let free = 0;
+      let jammed = 0;
+      infos.forEach(function (u) {
+        if (isJammed(state, u)) {
+          jammed++;
+          addLog(state, u.name + ' 处于屏蔽范围内，未增加舆论压力。', 'pressure');
+        } else {
+          free++;
+        }
+      });
+      if (free > 0) {
+        state.pressure += free;
+        addLog(state, '舆论结算：' + free + ' 名信息员未被屏蔽，压力 +' + free + '（' + state.pressure + '/' + PRESSURE_MAX + '）。', 'pressure');
+      } else if (infos.length === 0) {
+        addLog(state, '场上已无信息员，舆论压力不增加。', 'pressure');
+      } else {
+        addLog(state, '所有信息员均被屏蔽，舆论压力不增加。', 'pressure');
+      }
     }
 
     if (state.pressure >= PRESSURE_MAX) {

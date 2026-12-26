@@ -44,6 +44,7 @@ test('初始局面：10 名工人、10 名警察，警察先手', function () {
   assert.strictEqual(s.round, 1);
   assert.strictEqual(s.phase, 'police');
   assert.strictEqual(s.pressure, 0);
+  assert.strictEqual(s.pressureStarted, false);
   assert.strictEqual(s.engineerCharges, 2);
   assert.strictEqual(E.JAM_RADIUS, 3);
   assert.strictEqual(s.units.filter(function (u) { return u.side === 'workers'; }).length, 10);
@@ -317,6 +318,7 @@ test('工人拆除路障：只能拆相邻路障，不能拆铁丝网', function
 
 test('屏蔽车：半径 3 内信息员不增加压力；0 耐力仍屏蔽', function () {
   const s = E.createGame();
+  s.pressureStarted = true;
   const jammer = E.getUnit(s, 'p-jammer-1');
   jammer.r = 2;
   jammer.c = 3; // D3，正好在 A2 的 3 格内
@@ -337,6 +339,7 @@ test('屏蔽车：半径 3 内信息员不增加压力；0 耐力仍屏蔽', fun
 
 test('信息员耐力为 0 时仍产生舆论压力', function () {
   const s = E.createGame();
+  s.pressureStarted = true;
   E.getUnit(s, 'w-info-1').sta = 0;
   E.getUnit(s, 'w-info-2').sta = 0;
   E.endPhase(s);
@@ -346,6 +349,7 @@ test('信息员耐力为 0 时仍产生舆论压力', function () {
 
 test('舆论达到 12：回合结束时工人方获胜', function () {
   const s = E.createGame();
+  s.pressureStarted = true;
   s.pressure = 11;
   E.endPhase(s);
   const res = E.endPhase(s);
@@ -357,6 +361,7 @@ test('舆论达到 12：回合结束时工人方获胜', function () {
 
 test('第 12 回合结束：压力未满则警察方因舆论窗口关闭获胜', function () {
   const s = E.createGame();
+  s.pressureStarted = true;
   s.round = 12;
   s.pressure = 0;
   s.units.forEach(function (u) {
@@ -375,6 +380,7 @@ test('第 12 回合结束：压力未满则警察方因舆论窗口关闭获胜'
 
 test('同回合第 12 回合压力正好满：工人方优先获胜', function () {
   const s = E.createGame();
+  s.pressureStarted = true;
   s.round = 12;
   s.pressure = 10;
   E.endPhase(s);
@@ -382,6 +388,46 @@ test('同回合第 12 回合压力正好满：工人方优先获胜', function (
   assert.strictEqual(res.ok, true);
   assert.strictEqual(s.pressure, 12);
   assert.strictEqual(s.status, 'workers_win');
+});
+
+test('警方首次破拆前，信息员不会让舆论压力上涨', function () {
+  const s = E.createGame();
+  assert.strictEqual(s.pressureStarted, false);
+  E.endPhase(s);
+  const res = E.endPhase(s);
+  assert.strictEqual(res.ended, false);
+  assert.strictEqual(s.pressure, 0);
+  assert.strictEqual(s.pressureStarted, false);
+  assert(s.log.some(function (entry) { return entry.kind === 'pressure' && entry.text.indexOf('尚未触发') >= 0; }));
+});
+
+test('警方首次破拆后，压力才在本回合结束时由信息员产生', function () {
+  const s = E.createGame();
+  const engineer = E.getUnit(s, 'p-engineer-1');
+  engineer.r = 5;
+  engineer.c = 4; // E6，相邻 E5 卷帘门
+  const breach = E.performBreach(s, engineer.id, 4, 4);
+  assert.strictEqual(breach.ok, true);
+  assert.strictEqual(s.pressureStarted, true);
+  assert.strictEqual(s.pressure, 0, '破拆动作本身不直接增加压力');
+  assert(s.log.some(function (entry) { return entry.kind === 'pressure' && entry.text.indexOf('首次破拆') >= 0; }));
+  E.endPhase(s);
+  E.endPhase(s);
+  assert.strictEqual(s.pressure, 2);
+});
+
+test('工人拆除路障不会触发舆论压力', function () {
+  const s = E.createGame();
+  s.phase = 'workers';
+  const worker = E.getUnit(s, 'w-worker-1');
+  worker.r = 3;
+  worker.c = 1; // B4，相邻 B5 路障
+  const dismantle = E.performDismantle(s, worker.id, 4, 1);
+  assert.strictEqual(dismantle.ok, true);
+  assert.strictEqual(s.pressureStarted, false);
+  E.endPhase(s);
+  assert.strictEqual(s.pressure, 0);
+  assert.strictEqual(s.pressureStarted, false);
 });
 
 test('视线：不可通行地形阻挡水炮，开门后视线通畅', function () {

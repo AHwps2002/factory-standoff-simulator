@@ -215,6 +215,10 @@ kbd {
   height: 7px;
 }
 
+.pressure-bar.untriggered {
+  opacity: 0.5;
+}
+
 .pressure-seg {
   flex: 1 1 0;
   min-width: 4px;

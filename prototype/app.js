@@ -810,7 +810,13 @@
     els.phaseValue.textContent = game.status === 'playing' ? E.getPhaseName(game.phase) : '对局结束';
     els.chargeValue.textContent = game.engineerCharges + ' / ' + E.BREACH_CHARGES;
     const p = Math.min(game.pressure, E.PRESSURE_MAX);
-    els.pressureValue.textContent = p + ' / ' + E.PRESSURE_MAX;
+    els.pressureValue.textContent = game.pressureStarted
+      ? p + ' / ' + E.PRESSURE_MAX
+      : p + ' / ' + E.PRESSURE_MAX + ' · 未触发';
+    els.pressureValue.title = game.pressureStarted
+      ? ''
+      : '警方首次破拆障碍物后，信息员才会开始增加舆论压力。';
+    els.pressureBar.classList.toggle('untriggered', !game.pressureStarted);
 
     Array.prototype.forEach.call(els.pressureBar.children, function (seg, i) {
       let cls = 'pressure-seg';
@@ -1127,11 +1133,11 @@
         '<div class="empty-state">' +
           '<p class="empty-title">' + (isPolice ? '警察阶段' : '工人阶段') + '</p>' +
           '<p>' + (isPolice
-            ? '点击一名警员、车辆或无人机开始激活。水炮车负责远程压制但无法实施逮捕，屏蔽车压制信息员，工程车打开通路，无人机提供无遮挡视野。'
-            : '点击一名罢工工人、组织者或信息员开始激活。把信息员留在屏蔽范围之外，舆论就会在回合结束时上升；罢工工人可以设立路障。') + '</p>' +
+            ? '点击一名警员、车辆或无人机开始激活。水炮车负责远程压制但无法实施逮捕，屏蔽车压制信息员，工程车首次破障会触发舆论压力，无人机提供无遮挡视野。'
+            : '点击一名罢工工人、组织者或信息员开始激活。警方首次破拆障碍物后，把信息员留在屏蔽范围之外，舆论才会在回合结束时上升；罢工工人可以设立路障。') + '</p>' +
           '<div class="empty-tip">' + (isPolice
             ? '目标：在舆论压力满 12 之前，让两名组织者都失去自由。你只能看到己方单位视野内的敌人。'
-            : '目标：让舆论压力达到 12，或至少撑到第 12 回合结束。你只能看到己方单位视野内的敌人。') + '</div>' +
+            : '目标：让舆论压力达到 12，或至少撑到第 12 回合结束。压力要等警方首次破拆后才会开始累积；你只能看到己方单位视野内的敌人。') + '</div>' +
         '</div>';
       return;
     }
@@ -1154,7 +1160,7 @@
     if (sel.boostUsed && !sel.acted) badges.push('<span class="badge badge-good">已强行军 +1</span>');
     if (sel.moved && !sel.acted) badges.push('<span class="badge">已移动</span>');
     if (jammed) badges.push('<span class="badge badge-warn">被屏蔽</span>');
-    if (sel.type === 'info' && sel.sta <= 0) badges.push('<span class="badge badge-good">力竭仍发声</span>');
+    if (sel.type === 'info' && sel.sta <= 0 && game.pressureStarted) badges.push('<span class="badge badge-good">力竭仍发声</span>');
     if (sel.type === 'engineer') badges.push('<span class="badge">破障 ' + game.engineerCharges + '/' + E.BREACH_CHARGES + '</span>');
     if (vuln.flanked) badges.push('<span class="badge badge-warn">夹击 · 受伤 +1</span>');
     if (vuln.surrounded) badges.push('<span class="badge badge-warn">围攻 · 受伤 +1</span>');
@@ -1171,9 +1177,13 @@
     } else if (sel.type === 'engineer') {
       abilityDynamic.push('当前相邻可破障地形 ' + breachOptions.length + ' 处。');
     } else if (sel.type === 'info') {
-      abilityDynamic.push(jammed
-        ? '当前被屏蔽：回合结束时不会增加压力。'
-        : '当前未被屏蔽：回合结束时压力 +1。');
+      if (!game.pressureStarted) {
+        abilityDynamic.push('舆论尚未触发：警方首次破拆障碍物后，信息员才会开始增加压力。');
+      } else {
+        abilityDynamic.push(jammed
+          ? '当前被屏蔽：回合结束时不会增加压力。'
+          : '当前未被屏蔽：回合结束时压力 +1。');
+      }
     } else if (sel.type === 'jammer') {
       abilityDynamic.push('当前屏蔽范围内有 ' + E.getJammedUnits(game).length + ' 名信息员。');
     } else if (sel.type === 'water') {

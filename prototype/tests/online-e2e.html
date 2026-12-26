@@ -111,6 +111,9 @@
           && app(guestWin).getState().phase === 'police' && app(guestWin).getState().round === 2; }, 'next police phase');
         await sleep(300);
         check('guest ending worker phase broadcasts to host', sig(hostWin) === sig(guestWin));
+        check('pressure stays gated until the police breach', app(hostWin).getState().pressureStarted === false
+          && app(hostWin).getState().pressure === 0 && app(guestWin).getState().pressureStarted === false
+          && app(guestWin).getState().pressure === 0);
 
         const guestSession = online(guestWin);
         guestSession.conn.close();

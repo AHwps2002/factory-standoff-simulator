@@ -36,6 +36,7 @@
 
   function cacheEls() {
     els.board = document.getElementById('board');
+    els.visionSide = document.getElementById('visionSide');
     els.roundValue = document.getElementById('roundValue');
     els.phaseValue = document.getElementById('phaseValue');
     els.pressureValue = document.getElementById('pressureValue');
@@ -105,6 +106,15 @@
     return selectedId ? E.getUnit(game, selectedId) : null;
   }
 
+  function actionOptionsForSelected() {
+    const sel = selectedUnit();
+    if (!sel || !actionMode) return [];
+    if (actionMode === 'breach') return E.getBreachOptions(game, sel.id);
+    if (actionMode === 'dismantle') return E.getDismantleOptions(game, sel.id);
+    if (actionMode === 'build') return E.getBuildOptions(game, sel.id);
+    return [];
+  }
+
   function aliveCount(side, type) {
     return game.units.filter(function (u) {
       return u.alive && u.side === side && (!type || u.type === type);
@@ -134,6 +144,7 @@
 
   function render() {
     document.body.dataset.phase = game.phase;
+    if (els.visionSide) els.visionSide.textContent = E.getSideName(game.phase) + '视野';
     renderTopbar();
     renderBoard();
     renderSelection();
@@ -223,20 +234,25 @@
     const attackTargets = (sel && game.status === 'playing' && !actionMode && !game.pendingPush)
       ? E.getAttackTargets(game, sel.id)
       : [];
-    const attackKeys = new Set(attackTargets.map(function (u) { return u.r + ',' + u.c; }));
+    const attackTargetIds = new Set(attackTargets.map(function (u) { return u.id; }));
+    const attackHexKeys = new Set(attackTargets.map(function (u) { return u.r + ',' + u.c; }));
     const reach = (sel && game.status === 'playing') ? E.getReachable(game, sel.id) : {};
     const networkIds = new Set();
     if (sel && sel.type === 'organizer' && game.status === 'playing') {
       E.getBalanceNetwork(game, sel.id).forEach(function (u) { networkIds.add(u.id); });
     }
-    const actionOptions = (sel && actionMode && game.status === 'playing')
-      ? (actionMode === 'breach' ? E.getBreachOptions(game, sel.id) : E.getDismantleOptions(game, sel.id))
-      : [];
+    const actionOptions = (sel && actionMode && game.status === 'playing') ? actionOptionsForSelected() : [];
     const actionKeys = new Set(actionOptions.map(function (p) { return p.r + ',' + p.c; }));
     const pushKeys = new Set();
     if (game.pendingPush) {
       game.pendingPush.options.forEach(function (p) { pushKeys.add(p.r + ',' + p.c); });
     }
+    const visibleHexes = E.getVisionHexes(game, game.phase);
+    const buildByKey = new Map();
+    game.builds.forEach(function (b) {
+      const k = b.r + ',' + b.c;
+      if (visibleHexes.has(k)) buildByKey.set(k, b);
+    });
 
     const parts = [];
     parts.push(patternDefinitions());
@@ -250,6 +266,10 @@
         const points = hexPoints(center.x, center.y);
         const key = r + ',' + c;
         const overlays = [];
+        const build = buildByKey.get(key);
+
+        if (!visibleHexes.has(key)) overlays.push('fog');
+        if (build) overlays.push(build.failed ? 'build failed' : 'build');
 
         if (game.pendingPush) {
           if (pushKeys.has(key)) overlays.push('push');
@@ -263,7 +283,7 @@
             overlays.push('reachable');
           }
           if (sel && sel.r === r && sel.c === c) overlays.push('selected');
-          if (attackKeys.has(key)) overlays.push('attack');
+          if (attackHexKeys.has(key)) overlays.push('attack');
         }
 
         let overlayHtml = '';
@@ -276,6 +296,7 @@
         else titleBits.push('不可通行');
         titleBits.push(t.breachTo ? '可破障' : '不可破障');
         if (t.dismantlable) titleBits.push('可被工人拆除');
+        if (build) titleBits.push(build.failed ? '在建路障（施工受阻）' : '在建路障（施工中）');
 
         parts.push(
           '<g class="hex-group" data-hex="' + key + '">',
@@ -289,8 +310,18 @@
       }
     }
 
-    const visibleUnits = game.units.filter(function (u) { return u.alive; }).slice();
+    const renderable = game.units.filter(function (u) {
+      return u.alive && (u.side === game.phase || visibleHexes.has(u.r + ',' + u.c));
+    });
+    const visibleGroundByKey = new Map();
+    renderable.forEach(function (u) {
+      if (!u.airborne) visibleGroundByKey.set(u.r + ',' + u.c, u);
+    });
+    const visibleUnits = renderable.slice();
     visibleUnits.sort(function (a, b) {
+      const aa = a.airborne ? 1 : 0;
+      const bb = b.airborne ? 1 : 0;
+      if (aa !== bb) return aa - bb;
       const as = a.id === selectedId ? 1 : 0;
       const bs = b.id === selectedId ? 1 : 0;
       if (as !== bs) return as - bs;
@@ -298,13 +329,17 @@
     });
 
     visibleUnits.forEach(function (u) {
-      const center = centerFor(u.r, u.c);
-      const def = E.UNIT_TYPES[u.type];
+      const baseCenter = centerFor(u.r, u.c);
       const vehicle = isVehicle(u);
       const jammed = u.type === 'info' && E.isJammed(game, u);
-      const attackable = attackKeys.has(u.r + ',' + u.c) && !!sel;
+      const vulnerable = E.getVulnerability(game, u.id);
+      const building = !!E.getBuildForUnit(game, u.id);
+      const sharedAir = u.airborne && visibleGroundByKey.has(u.r + ',' + u.c);
+      const attackable = attackTargetIds.has(u.id);
       const classes = ['unit', u.side, 'type-' + u.type];
       if (vehicle) classes.push('vehicle');
+      if (u.airborne) classes.push('air');
+      if (sharedAir) classes.push('shared');
       if (u.id === selectedId) classes.push('selected');
       if (attackable) classes.push('attackable');
       if (networkIds.has(u.id) && u.id !== selectedId) classes.push('network');
@@ -312,29 +347,76 @@
       if (u.activated) classes.push('activated');
       if (u.sta <= 0) classes.push('exhausted');
 
-      const halo = vehicle
-        ? '<rect class="unit-halo" x="-29" y="-29" width="58" height="58" rx="18"/>'
-        : '<circle class="unit-halo" r="29"/>';
-      const shape = vehicle
-        ? '<rect class="unit-shape" x="-23" y="-23" width="46" height="46" rx="14"/>'
-        : '<circle class="unit-shape" r="23"/>';
+      let center = { x: baseCenter.x, y: baseCenter.y };
+      if (sharedAir) {
+        center = { x: baseCenter.x + 21, y: baseCenter.y + 20 };
+      }
 
-      let badge = '';
+      let halo;
+      let shape;
+      let charY = -3;
+      let hpY = 15;
+      if (u.airborne && sharedAir) {
+        halo = '<circle class="unit-halo" r="19"/>';
+        shape = '<circle class="unit-shape" r="14"/>';
+        charY = -2;
+        hpY = 8;
+      } else if (u.airborne) {
+        halo = '<circle class="unit-halo" r="25"/>';
+        shape = '<circle class="unit-shape" r="19"/>';
+        charY = -2;
+        hpY = 10;
+      } else if (vehicle) {
+        halo = '<rect class="unit-halo" x="-29" y="-29" width="58" height="58" rx="18"/>';
+        shape = '<rect class="unit-shape" x="-23" y="-23" width="46" height="46" rx="14"/>';
+      } else {
+        halo = '<circle class="unit-halo" r="29"/>';
+        shape = '<circle class="unit-shape" r="23"/>';
+      }
+
+      let badges = '';
+      if (vulnerable.bonus > 0) {
+        const vText = vulnerable.flanked && vulnerable.surrounded ? '夹围'
+          : (vulnerable.surrounded ? '围' : '夹');
+        const vRadius = vText.length > 1 ? 11 : 9;
+        badges += '<g class="unit-badge vuln" transform="translate(-18,-18)">' +
+          '<circle class="unit-badge-bg" r="' + vRadius + '"/>' +
+          '<text class="unit-badge-text" y="0.5">' + vText + '</text>' +
+          '</g>';
+      }
       if (jammed) {
-        badge = '<g class="unit-badge" transform="translate(17,-18)">' +
+        badges += '<g class="unit-badge jam" transform="translate(18,-18)">' +
           '<circle class="unit-badge-bg" r="9"/>' +
           '<text class="unit-badge-text" y="0.5">屏</text>' +
           '</g>';
+      } else if (building) {
+        badges += '<g class="unit-badge build" transform="translate(18,-18)">' +
+          '<circle class="unit-badge-bg" r="9"/>' +
+          '<text class="unit-badge-text" y="0.5">筑</text>' +
+          '</g>';
       }
+      if (u.airborne && !sharedAir) {
+        badges += '<g class="unit-badge air" transform="translate(-18,-18)">' +
+          '<circle class="unit-badge-bg" r="8"/>' +
+          '<text class="unit-badge-text" y="0.5">空</text>' +
+          '</g>';
+      }
+
+      const tooltipBits = [u.name, '耐力 ' + u.sta + '/' + u.maxSta, E.coordLabel(u.r, u.c)];
+      if (u.airborne) tooltipBits.push('空中单位');
+      if (jammed) tooltipBits.push('被屏蔽');
+      if (building) tooltipBits.push('正在准备路障');
+      if (vulnerable.flanked) tooltipBits.push('夹击：受到的伤害 +1');
+      if (vulnerable.surrounded) tooltipBits.push('围攻：受到的伤害 +1');
 
       parts.push(
         '<g class="' + classes.join(' ') + '" data-unit="' + u.id + '" data-hex="' + u.r + ',' + u.c + '" transform="translate(' + center.x.toFixed(1) + ',' + center.y.toFixed(1) + ')">',
-        '<title>' + esc(u.name + ' · 耐力 ' + u.sta + '/' + u.maxSta + ' · ' + E.coordLabel(u.r, u.c) + (jammed ? ' · 被屏蔽' : '')) + '</title>',
+        '<title>' + esc(tooltipBits.join(' · ')) + '</title>',
         halo,
         shape,
-        '<text class="unit-char" y="-3">' + esc(u.short) + '</text>',
-        '<text class="unit-hp" y="15">' + u.sta + '/' + u.maxSta + '</text>',
-        badge,
+        '<text class="unit-char" y="' + charY + '">' + esc(u.short) + '</text>',
+        '<text class="unit-hp" y="' + hpY + '">' + u.sta + '/' + u.maxSta + '</text>',
+        badges,
         '</g>'
       );
     });
@@ -374,33 +456,37 @@
         '<div class="empty-state">' +
           '<p class="empty-title">' + (isPolice ? '警察阶段' : '工人阶段') + '</p>' +
           '<p>' + (isPolice
-            ? '点击一名警员或车辆开始激活。水炮车负责远程压制，屏蔽车压制信息员，工程车负责打开通路。'
-            : '点击一名纠察队员、组织者或信息员开始激活。把信息员留在屏蔽范围之外，舆论就会在回合结束时上升。') + '</p>' +
+            ? '点击一名警员、车辆或无人机开始激活。水炮车负责远程压制，屏蔽车压制信息员，工程车打开通路，无人机提供无遮挡视野。'
+            : '点击一名纠察队员、组织者或信息员开始激活。把信息员留在屏蔽范围之外，舆论就会在回合结束时上升；纠察队员可以设立路障。') + '</p>' +
           '<div class="empty-tip">' + (isPolice
-            ? '目标：在舆论压力满 12 之前，让两名组织者都失去自由。'
-            : '目标：让舆论压力达到 12，或至少撑到第 12 回合结束。') + '</div>' +
+            ? '目标：在舆论压力满 12 之前，让两名组织者都失去自由。你只能看到己方单位视野内的敌人。'
+            : '目标：让舆论压力达到 12，或至少撑到第 12 回合结束。你只能看到己方单位视野内的敌人。') + '</div>' +
         '</div>';
       return;
     }
 
     const def = E.UNIT_TYPES[sel.type];
     const vehicle = isVehicle(sel);
+    const air = !!sel.airborne;
     const jammed = sel.type === 'info' && E.isJammed(game, sel);
     const targets = E.getAttackTargets(game, sel.id);
     const network = sel.type === 'organizer' ? E.getBalanceNetwork(game, sel.id) : [];
     const breachOptions = sel.type === 'engineer' ? E.getBreachOptions(game, sel.id) : [];
     const dismantleOptions = sel.side === 'workers' ? E.getDismantleOptions(game, sel.id) : [];
-    const modeOptions = actionMode === 'breach' ? breachOptions : (actionMode === 'dismantle' ? dismantleOptions : []);
+    const buildOptions = sel.type === 'worker' ? E.getBuildOptions(game, sel.id) : [];
+    const vuln = E.getVulnerability(game, sel.id);
 
     const badges = [];
     badges.push('<span class="badge badge-' + sel.side + '">' + E.getSideName(sel.side) + '</span>');
-    badges.push('<span class="badge">' + esc(def.label) + (vehicle ? ' · 车辆' : '') + '</span>');
+    badges.push('<span class="badge">' + esc(def.label) + (air ? ' · 空中单位' : (vehicle ? ' · 车辆' : '')) + '</span>');
     if (sel.sta <= 0) badges.push('<span class="badge badge-warn">力竭</span>');
     if (sel.boostUsed && !sel.acted) badges.push('<span class="badge badge-good">已强行军 +1</span>');
     if (sel.moved && !sel.acted) badges.push('<span class="badge">已移动</span>');
     if (jammed) badges.push('<span class="badge badge-warn">被屏蔽</span>');
     if (sel.type === 'info' && sel.sta <= 0) badges.push('<span class="badge badge-good">力竭仍发声</span>');
     if (sel.type === 'engineer') badges.push('<span class="badge">破障 ' + game.engineerCharges + '/' + E.BREACH_CHARGES + '</span>');
+    if (vuln.flanked) badges.push('<span class="badge badge-warn">夹击 · 受伤 +1</span>');
+    if (vuln.surrounded) badges.push('<span class="badge badge-warn">围攻 · 受伤 +1</span>');
 
     const pips = [];
     for (let i = 0; i < sel.maxSta; i++) {
@@ -423,12 +509,15 @@
       abilityDynamic.push('当前可攻击目标 ' + targets.length + ' 个。');
     }
     if (sel.side === 'workers') {
+      if (sel.type === 'worker') {
+        abilityDynamic.push('相邻可设立路障 ' + buildOptions.length + ' 处。');
+      }
       abilityDynamic.push('相邻可拆除路障 ' + dismantleOptions.length + ' 处。');
     }
 
     let actionHtml = '';
     if (actionMode) {
-      const modeName = actionMode === 'breach' ? '破障' : '拆除路障';
+      const modeName = actionMode === 'breach' ? '破障' : (actionMode === 'build' ? '设立路障' : '拆除路障');
       actionHtml +=
         '<div class="action-list">' +
           '<button class="btn btn-small btn-warn" type="button" data-action="cancel-mode">取消' + modeName + '选择 <span class="btn-key">Esc</span></button>' +
@@ -450,6 +539,10 @@
         const canBreach = game.engineerCharges > 0 && breachOptions.length > 0;
         buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="breach"' + (canBreach ? '' : ' disabled') + '>破障 <span class="btn-key">剩余 ' + game.engineerCharges + ' / 相邻 ' + breachOptions.length + '</span></button>');
       }
+      if (sel.type === 'worker') {
+        const canBuild = buildOptions.length > 0;
+        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="build"' + (canBuild ? '' : ' disabled') + '>设立路障 <span class="btn-key">相邻 ' + buildOptions.length + ' / 准备 1 回合</span></button>');
+      }
       if (sel.side === 'workers') {
         const canDismantle = dismantleOptions.length > 0;
         buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="dismantle"' + (canDismantle ? '' : ' disabled') + '>拆除路障 <span class="btn-key">相邻 ' + dismantleOptions.length + '</span></button>');
@@ -465,14 +558,15 @@
       }
     }
 
-    els.selectionKicker.textContent = actionMode ? (actionMode === 'breach' ? '选择破障地形' : '选择路障') : '已选中';
+    const modeKicker = actionMode === 'breach' ? '选择破障地形' : (actionMode === 'build' ? '选择路障位置' : '选择路障');
+    els.selectionKicker.textContent = actionMode ? modeKicker : '已选中';
     els.selectionPanel.innerHTML =
       '<div class="unit-card">' +
         '<div class="unit-card-head">' +
-          '<div class="mini-token ' + sel.side + (vehicle ? ' vehicle' : '') + '">' + esc(sel.short) + '</div>' +
+          '<div class="mini-token ' + sel.side + (vehicle ? ' vehicle' : '') + (air ? ' air' : '') + '">' + esc(sel.short) + '</div>' +
           '<div class="unit-card-name">' +
             '<h3>' + esc(sel.name) + '</h3>' +
-            '<p>' + esc(E.coordLabel(sel.r, sel.c)) + ' · ' + (vehicle ? '车辆' : '人员') + ' · 本回合尚未结束激活</p>' +
+            '<p>' + esc(E.coordLabel(sel.r, sel.c)) + ' · ' + (air ? '空中单位' : (vehicle ? '车辆' : '人员')) + ' · 本回合尚未结束激活</p>' +
           '</div>' +
         '</div>' +
         '<div class="badge-row">' + badges.join('') + '</div>' +
@@ -485,6 +579,7 @@
           '<div class="stat-cell"><span>耐力</span><strong>' + sel.sta + '/' + sel.maxSta + '</strong></div>' +
           '<div class="stat-cell"><span>攻击</span><strong>' + (sel.attack > 0 ? sel.attack : '—') + '</strong></div>' +
           '<div class="stat-cell"><span>射程</span><strong>' + (sel.attack > 0 ? sel.range : '—') + '</strong></div>' +
+          '<div class="stat-cell"><span>视野</span><strong>' + sel.vision + '</strong></div>' +
         '</div>' +
         '<div class="ability-box ' + sel.side + '">' +
           '<strong>能力</strong>' +
@@ -516,14 +611,16 @@
       return;
     }
     if (actionMode) {
-      els.hintBar.textContent = (actionMode === 'breach'
-        ? '选择相邻的可破障地形（路障、铁丝网或卷帘门）。'
-        : '选择相邻的路障，将其拆除为缺口。') + ' 按 Esc 取消。';
+      let hint;
+      if (actionMode === 'breach') hint = '选择相邻的可破障地形（路障、铁丝网或卷帘门）。';
+      else if (actionMode === 'build') hint = '选择相邻的空道路、水泥地或草地开始设立路障；下一回合该单位不能激活。';
+      else hint = '选择相邻的路障，将其拆除为缺口。';
+      els.hintBar.textContent = hint + ' 按 Esc 取消。';
       return;
     }
     const sel = selectedUnit();
     if (!sel) {
-      els.hintBar.textContent = '点击己方单位开始激活。绿色格可移动，红色描边可攻击；未行动且未受击的单位回合结束回复 1 点耐力。';
+      els.hintBar.textContent = '点击己方单位开始激活；战争迷雾下只显示当前方视野内的敌人。未行动且未受击的单位回合结束回复 1 点耐力。';
       return;
     }
     if (sel.boostUsed && !sel.moved) {
@@ -634,6 +731,8 @@
       const t = E.getUnit(game, res.targetId);
       if (t && t.alive && t.sta === 0) {
         setToast(t.name + ' 力竭；下一次攻击才会将其移除。');
+      } else if (res.damage > 1) {
+        setToast('易伤生效：本次攻击造成 ' + res.damage + ' 点伤害。');
       }
     }
   }
@@ -681,11 +780,14 @@
   function startMode(mode) {
     if (game.status !== 'playing') return;
     if (!selectedId) return;
-    const options = mode === 'breach'
-      ? E.getBreachOptions(game, selectedId)
-      : E.getDismantleOptions(game, selectedId);
+    let options = [];
+    if (mode === 'breach') options = E.getBreachOptions(game, selectedId);
+    else if (mode === 'build') options = E.getBuildOptions(game, selectedId);
+    else options = E.getDismantleOptions(game, selectedId);
     if (!options.length) {
-      setToast(mode === 'breach' ? '没有相邻的可破障地形，或破障次数已用尽。' : '没有相邻的路障可以拆除。');
+      if (mode === 'breach') setToast('没有相邻的可破障地形，或破障次数已用尽。');
+      else if (mode === 'build') setToast('没有相邻的空道路、水泥地或草地可以设立路障。');
+      else setToast('没有相邻的路障可以拆除。');
       return;
     }
     actionMode = mode;
@@ -693,9 +795,10 @@
   }
 
   function doModeAction(r, c) {
-    const res = actionMode === 'breach'
-      ? E.performBreach(game, selectedId, r, c)
-      : E.performDismantle(game, selectedId, r, c);
+    let res;
+    if (actionMode === 'breach') res = E.performBreach(game, selectedId, r, c);
+    else if (actionMode === 'build') res = E.startBuild(game, selectedId, r, c);
+    else res = E.performDismantle(game, selectedId, r, c);
     if (!res.ok) {
       setToast(res.message);
       return;
@@ -761,9 +864,7 @@
       return;
     }
     if (actionMode) {
-      const options = actionMode === 'breach'
-        ? E.getBreachOptions(game, selectedId)
-        : E.getDismantleOptions(game, selectedId);
+      const options = actionOptionsForSelected();
       const ok = options.some(function (o) { return o.r === r && o.c === c; });
       if (ok) doModeAction(r, c);
       else setToast('请选择高亮的地形格，或按 Esc 取消。');
@@ -798,9 +899,11 @@
     els.resultText.textContent = E.getStatusText(game);
 
     const workersAlive = aliveCount('workers');
-    const workersLost = 8 - workersAlive;
+    const workersTotal = game.units.filter(function (u) { return u.side === 'workers'; }).length;
+    const workersLost = workersTotal - workersAlive;
     const policeAlive = aliveCount('police');
-    const policeLost = 7 - policeAlive;
+    const policeTotal = game.units.filter(function (u) { return u.side === 'police'; }).length;
+    const policeLost = policeTotal - policeAlive;
     const organizersAlive = aliveCount('workers', 'organizer');
     const infosAlive = aliveCount('workers', 'info');
 
@@ -809,8 +912,8 @@
       ['舆论压力', Math.min(game.pressure, E.PRESSURE_MAX) + ' / ' + E.PRESSURE_MAX],
       ['组织者', '未被捕 ' + organizersAlive + ' / 2'],
       ['信息员', '在场 ' + infosAlive + ' / 2'],
-      ['工人损失', '被捕 ' + workersLost + ' / 8'],
-      ['警方损失', '退出 ' + policeLost + ' / 7']
+      ['工人损失', '被捕 ' + workersLost + ' / ' + workersTotal],
+      ['警方损失', '退出 ' + policeLost + ' / ' + policeTotal]
     ];
 
     els.resultStats.innerHTML = stats.map(function (pair) {
@@ -857,6 +960,7 @@
       else if (action === 'undo-boost') doUndoBoost();
       else if (action === 'balance') doBalance();
       else if (action === 'breach') startMode('breach');
+      else if (action === 'build') startMode('build');
       else if (action === 'dismantle') startMode('dismantle');
       else if (action === 'cancel-mode') {
         actionMode = null;

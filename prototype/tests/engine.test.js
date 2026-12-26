@@ -39,19 +39,23 @@ function setupCustom(units) {
   return state;
 }
 
-test('初始局面：8 名工人、7 名警察，警察先手', function () {
+test('初始局面：10 名工人、10 名警察，警察先手', function () {
   const s = E.createGame();
   assert.strictEqual(s.round, 1);
   assert.strictEqual(s.phase, 'police');
   assert.strictEqual(s.pressure, 0);
   assert.strictEqual(s.engineerCharges, 2);
-  assert.strictEqual(s.units.filter(function (u) { return u.side === 'workers'; }).length, 8);
-  assert.strictEqual(s.units.filter(function (u) { return u.side === 'police'; }).length, 7);
+  assert.strictEqual(E.JAM_RADIUS, 3);
+  assert.strictEqual(s.units.filter(function (u) { return u.side === 'workers'; }).length, 10);
+  assert.strictEqual(s.units.filter(function (u) { return u.side === 'police'; }).length, 10);
+  assert.strictEqual(s.units.filter(function (u) { return u.side === 'workers' && u.type === 'worker'; }).length, 6);
+  assert.strictEqual(s.units.filter(function (u) { return u.type === 'officer'; }).length, 6);
   assert.strictEqual(s.units.filter(function (u) { return u.type === 'organizer'; }).length, 2);
   assert.strictEqual(s.units.filter(function (u) { return u.type === 'info'; }).length, 2);
+  assert.strictEqual(s.units.filter(function (u) { return u.type === 'drone'; }).length, 1);
 });
 
-test('版图扩建为 9×8：厂内前三行可通行，第 4 行初始空置，双方各有两个 4 人网络', function () {
+test('版图扩建为 9×8：厂内前三行可通行，第 4 行已有前哨，双方各有两个 5 人网络', function () {
   const s = E.createGame();
   assert.strictEqual(E.ROWS, 8);
   assert.strictEqual(E.COLS, 9);
@@ -61,9 +65,9 @@ test('版图扩建为 9×8：厂内前三行可通行，第 4 行初始空置，
     assert.strictEqual(E.isPassableTerrain(s, 2, c), true);
     assert.strictEqual(E.isPassableTerrain(s, 3, c), true);
   }
-  assert(s.units.every(function (u) { return u.r !== 3; }), '第 4 行初始应完全空置');
-  assert.strictEqual(E.getBalanceNetwork(s, 'w-org-1').length, 4);
-  assert.strictEqual(E.getBalanceNetwork(s, 'w-org-2').length, 4);
+  assert.strictEqual(s.units.filter(function (u) { return u.r === 3; }).length, 2, '第 4 行初始应有两名前沿纠察队员');
+  assert.strictEqual(E.getBalanceNetwork(s, 'w-org-1').length, 5);
+  assert.strictEqual(E.getBalanceNetwork(s, 'w-org-2').length, 5);
 });
 
 test('六边形坐标与距离', function () {
@@ -97,11 +101,11 @@ test('移动与地形消耗：草地需要 2 点移动力', function () {
 
 test('单位不可穿过或停在其他单位所在格', function () {
   const s = E.createGame();
-  // 警员 1 在 C8，右侧 D8 被警员 2 占据，上方 C7 被屏蔽车占据
+  // 警员 1 在 B8，右侧 C8 被警员 2 占据，上方 C7 被屏蔽车占据
   const reach = E.getReachable(s, 'p-officer-1');
-  assert.strictEqual(reach['7,3'], undefined);
+  assert.strictEqual(reach['7,2'], undefined);
   assert.strictEqual(reach['6,2'], undefined);
-  assert(reach['7,1'] !== undefined);
+  assert(reach['7,0'] !== undefined);
 });
 
 test('强行军：消耗 1 点耐力换取 +1 移动力，每回合限一次', function () {
@@ -219,23 +223,26 @@ test('串联平衡：2 格内通过相邻工人单位连通，总耐力守恒', 
   const s = E.createGame();
   s.phase = 'workers';
   const network = E.getBalanceNetwork(s, 'w-org-1').map(function (u) { return u.id; }).sort();
-  assert.deepStrictEqual(network, ['w-info-1', 'w-org-1', 'w-worker-1', 'w-worker-2'].sort());
-  // 调整耐力，使总耐力为 8，平均分配后每人 2
+  assert.deepStrictEqual(network, ['w-info-1', 'w-org-1', 'w-worker-1', 'w-worker-2', 'w-worker-5'].sort());
+  // 调整耐力，使 5 人网络总耐力为 10，平均分配后每人 2
   E.getUnit(s, 'w-org-1').sta = 4;
   E.getUnit(s, 'w-worker-1').sta = 2;
   E.getUnit(s, 'w-info-1').sta = 0;
   E.getUnit(s, 'w-worker-2').sta = 2;
-  const before = ['w-org-1', 'w-worker-1', 'w-info-1', 'w-worker-2']
+  E.getUnit(s, 'w-worker-5').sta = 2;
+  const networkIds = ['w-org-1', 'w-worker-1', 'w-info-1', 'w-worker-2', 'w-worker-5'];
+  const before = networkIds
     .reduce(function (sum, id) { return sum + E.getUnit(s, id).sta; }, 0);
   const res = E.performBalance(s, 'w-org-1');
   assert.strictEqual(res.ok, true);
-  const after = ['w-org-1', 'w-worker-1', 'w-info-1', 'w-worker-2']
+  const after = networkIds
     .reduce(function (sum, id) { return sum + E.getUnit(s, id).sta; }, 0);
   assert.strictEqual(after, before);
   assert.strictEqual(E.getUnit(s, 'w-info-1').sta, 2);
   assert.strictEqual(E.getUnit(s, 'w-org-1').sta, 2);
   assert.strictEqual(E.getUnit(s, 'w-worker-1').sta, 2);
   assert.strictEqual(E.getUnit(s, 'w-worker-2').sta, 2);
+  assert.strictEqual(E.getUnit(s, 'w-worker-5').sta, 2);
 });
 
 test('串联不会跨越 2 格外或穿过非工人单位', function () {
@@ -308,11 +315,12 @@ test('工人拆除路障：只能拆相邻路障，不能拆铁丝网', function
   assert.strictEqual(res2.ok, false);
 });
 
-test('屏蔽车：半径 2 内信息员不增加压力；0 耐力仍屏蔽', function () {
+test('屏蔽车：半径 3 内信息员不增加压力；0 耐力仍屏蔽', function () {
   const s = E.createGame();
   const jammer = E.getUnit(s, 'p-jammer-1');
-  jammer.r = 3;
-  jammer.c = 0; // A4，正好在 A2 的 2 格内
+  jammer.r = 2;
+  jammer.c = 3; // D3，正好在 A2 的 3 格内
+  assert.strictEqual(E.hexDistance(jammer, E.getUnit(s, 'w-info-1')), 3);
   assert.strictEqual(E.isJammed(s, E.getUnit(s, 'w-info-1')), true);
   assert.strictEqual(E.isJammed(s, E.getUnit(s, 'w-info-2')), false);
   jammer.sta = 0;
@@ -568,6 +576,276 @@ test('受击标记在下回合清除，安静一回合后可恢复', function ()
   E.endPhase(s);
   E.endPhase(s);
   assert.strictEqual(target.sta, 2);
+});
+
+test('战争迷雾：单位视野受障碍阻挡，初始视角只显示可见敌方单位', function () {
+  const s = E.createGame();
+  const policeVision = E.getVisionHexes(s, 'police');
+  const workerVision = E.getVisionHexes(s, 'workers');
+  assert.strictEqual(policeVision.has('2,2'), true); // C3 的前沿工人可见
+  assert.strictEqual(policeVision.has('1,6'), false); // G2 在围栏后，被阻挡
+  assert.strictEqual(E.isUnitVisibleToSide(s, E.getUnit(s, 'w-org-2'), 'police'), false);
+  assert.strictEqual(E.isUnitVisibleToSide(s, E.getUnit(s, 'w-worker-2'), 'police'), true);
+  assert.strictEqual(workerVision.has('6,4'), false); // 工人看不到围栏外的水炮车
+  assert.strictEqual(E.isUnitVisibleToSide(s, E.getUnit(s, 'p-water-1'), 'workers'), false);
+});
+
+test('战争迷雾：不可见目标不能被攻击，开门后进入视野', function () {
+  const s = setupCustom([
+    { id: 'p-water-1', r: 5, c: 4 },
+    { id: 'w-org-1', r: 3, c: 4, sta: 4 }
+  ]);
+  s.phase = 'police';
+  assert.strictEqual(E.isUnitVisibleToSide(s, E.getUnit(s, 'w-org-1'), 'police'), false);
+  assert.strictEqual(E.getAttackTargets(s, 'p-water-1').length, 0);
+  s.board[4][4] = 'gate';
+  assert.strictEqual(E.isUnitVisibleToSide(s, E.getUnit(s, 'w-org-1'), 'police'), true);
+  assert.strictEqual(E.getAttackTargets(s, 'p-water-1').length, 1);
+});
+
+test('无人机：视野无视障碍，能越过围栏；地面单位可从其下方通过', function () {
+  const s = E.createGame();
+  const drone = E.getUnit(s, 'p-drone-1');
+  assert.strictEqual(drone.airborne, true);
+  assert.strictEqual(E.unitAt(s, 6, 3), null);
+  assert.strictEqual(E.airUnitAt(s, 6, 3).id, 'p-drone-1');
+  const reach = E.getReachable(s, drone.id);
+  assert(reach['3,2'] !== undefined, '无人机可以飞越围栏到 C4 上空');
+  assert.strictEqual(reach['4,4'], undefined, '无人机不能停在不可通行的围栏上');
+  // 警员 3 在 D8，可以走到无人机正下方的 D7
+  const groundReach = E.getReachable(s, 'p-officer-3');
+  assert(groundReach['6,3'] !== undefined, '地面单位可以进入无人机所在的格子');
+
+  const noDrone = setupCustom([{ id: 'p-water-1', r: 6, c: 4 }]);
+  assert.strictEqual(E.getVisionHexes(noDrone, 'police').has('2,2'), false);
+  const withDrone = setupCustom([
+    { id: 'p-water-1', r: 6, c: 4 },
+    { id: 'p-drone-1', r: 6, c: 3 }
+  ]);
+  assert.strictEqual(E.getVisionHexes(withDrone, 'police').has('2,2'), true);
+});
+
+test('无人机：只能被正下方同一格的单位攻击，且不会被击退', function () {
+  const s = setupCustom([
+    { id: 'p-drone-1', r: 3, c: 4, sta: 1 },
+    { id: 'w-worker-1', r: 3, c: 4 },
+    { id: 'w-worker-2', r: 3, c: 3 }
+  ]);
+  s.phase = 'workers';
+  assert.strictEqual(E.getAttackTargets(s, 'w-worker-1').some(function (t) { return t.id === 'p-drone-1'; }), true);
+  assert.strictEqual(E.getAttackTargets(s, 'w-worker-2').some(function (t) { return t.id === 'p-drone-1'; }), false);
+  const adjacent = E.performAttack(s, 'w-worker-2', 'p-drone-1');
+  assert.strictEqual(adjacent.ok, false);
+  const hit = E.performAttack(s, 'w-worker-1', 'p-drone-1');
+  assert.strictEqual(hit.ok, true);
+  const drone = E.getUnit(s, 'p-drone-1');
+  assert.strictEqual(drone.sta, 0);
+  assert.strictEqual(drone.r, 3);
+  assert.strictEqual(drone.c, 4);
+  assert.strictEqual(hit.pushed, undefined);
+});
+
+test('无人机在 0 耐力时可被正下方攻击击落', function () {
+  const s = setupCustom([
+    { id: 'p-drone-1', r: 3, c: 4, sta: 0 },
+    { id: 'w-worker-1', r: 3, c: 4 }
+  ]);
+  s.phase = 'workers';
+  const res = E.performAttack(s, 'w-worker-1', 'p-drone-1');
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(res.captured, true);
+  assert.strictEqual(E.getUnit(s, 'p-drone-1').alive, false);
+});
+
+test('易伤：两侧敌军形成夹击时伤害 +1', function () {
+  const s = setupCustom([
+    { id: 'w-org-1', r: 3, c: 3, sta: 4 },
+    { id: 'p-officer-1', r: 3, c: 2 },
+    { id: 'p-officer-2', r: 3, c: 4 }
+  ]);
+  const vuln = E.getVulnerability(s, 'w-org-1');
+  assert.strictEqual(vuln.flanked, true);
+  assert.strictEqual(vuln.surrounded, false);
+  assert.strictEqual(vuln.bonus, 1);
+  const res = E.performAttack(s, 'p-officer-1', 'w-org-1');
+  assert.strictEqual(res.damage, 2);
+  assert.strictEqual(E.getUnit(s, 'w-org-1').sta, 2);
+});
+
+test('易伤：三个相邻敌军形成围攻时伤害 +1，不要求夹击', function () {
+  const s = setupCustom([
+    { id: 'w-org-1', r: 3, c: 3, sta: 4 },
+    { id: 'p-officer-1', r: 2, c: 3 },
+    { id: 'p-officer-2', r: 3, c: 4 },
+    { id: 'p-officer-3', r: 4, c: 3 }
+  ]);
+  const vuln = E.getVulnerability(s, 'w-org-1');
+  assert.strictEqual(vuln.flanked, false);
+  assert.strictEqual(vuln.surrounded, true);
+  assert.strictEqual(vuln.bonus, 1);
+  const res = E.performAttack(s, 'p-officer-2', 'w-org-1');
+  assert.strictEqual(res.damage, 2);
+  assert.strictEqual(E.getUnit(s, 'w-org-1').sta, 2);
+});
+
+test('易伤：夹击与围攻同时成立时伤害 +2', function () {
+  const s = setupCustom([
+    { id: 'w-org-1', r: 3, c: 3, sta: 4 },
+    { id: 'p-officer-1', r: 2, c: 3 },
+    { id: 'p-officer-2', r: 3, c: 2 },
+    { id: 'p-officer-3', r: 3, c: 4 },
+    { id: 'p-officer-4', r: 4, c: 4 }
+  ]);
+  const vuln = E.getVulnerability(s, 'w-org-1');
+  assert.strictEqual(vuln.flanked, true);
+  assert.strictEqual(vuln.surrounded, true);
+  assert.strictEqual(vuln.bonus, 2);
+  const res = E.performAttack(s, 'p-officer-1', 'w-org-1');
+  assert.strictEqual(res.damage, 3);
+  assert.strictEqual(E.getUnit(s, 'w-org-1').sta, 1);
+});
+
+test('易伤：无人机不计入地面夹击/围攻，空中单位本身也不易伤', function () {
+  const s = setupCustom([
+    { id: 'w-org-1', r: 3, c: 3, sta: 4 },
+    { id: 'p-officer-1', r: 3, c: 2 },
+    { id: 'p-officer-2', r: 3, c: 4 },
+    { id: 'p-drone-1', r: 2, c: 3 }
+  ]);
+  const vuln = E.getVulnerability(s, 'w-org-1');
+  assert.strictEqual(vuln.flanked, true);
+  assert.strictEqual(vuln.surrounded, false);
+  assert.strictEqual(vuln.adjacentEnemies.length, 2);
+  assert.strictEqual(E.getVulnerability(s, 'p-drone-1').bonus, 0);
+});
+
+test('易伤：水炮车远程攻击也能利用目标的夹击', function () {
+  const s = setupCustom([
+    { id: 'w-org-1', r: 3, c: 3, sta: 4 },
+    { id: 'p-officer-1', r: 3, c: 2 },
+    { id: 'p-officer-2', r: 3, c: 4 },
+    { id: 'p-water-1', r: 3, c: 0 }
+  ]);
+  s.phase = 'police';
+  const res = E.performAttack(s, 'p-water-1', 'w-org-1');
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(res.damage, 2);
+  assert.strictEqual(E.getUnit(s, 'w-org-1').sta, 2);
+});
+
+test('易伤：额外伤害不会跳过“力竭后再挨一击才移除”', function () {
+  const s = setupCustom([
+    { id: 'w-org-1', r: 3, c: 3, sta: 1 },
+    { id: 'p-officer-1', r: 3, c: 2 },
+    { id: 'p-officer-2', r: 3, c: 4 }
+  ]);
+  const first = E.performAttack(s, 'p-officer-1', 'w-org-1');
+  assert.strictEqual(first.ok, true);
+  assert.strictEqual(first.damage, 2);
+  const target = E.getUnit(s, 'w-org-1');
+  assert.strictEqual(target.sta, 0);
+  assert.strictEqual(target.alive, true);
+  assert.strictEqual(s.status, 'playing');
+  const second = E.performAttack(s, 'p-officer-2', 'w-org-1');
+  assert.strictEqual(second.ok, true);
+  assert.strictEqual(second.captured, true);
+  assert.strictEqual(target.alive, false);
+  assert.strictEqual(s.status, 'police_win');
+});
+
+test('只有纠察队员可以开始设立路障', function () {
+  const s = E.createGame();
+  s.phase = 'workers';
+  assert.strictEqual(E.getBuildOptions(s, 'w-org-1').length, 0);
+  assert.strictEqual(E.startBuild(s, 'w-org-1', 2, 1).ok, false);
+  const w = E.getUnit(s, 'w-worker-1');
+  assert.strictEqual(E.startBuild(s, w.id, 1, 1).ok, false); // 当前所在格
+  assert.strictEqual(E.startBuild(s, w.id, 2, 2).ok, false); // 被队友占据
+});
+
+test('工人设立路障：一回合准备，期间不能激活，下一回合结束完成', function () {
+  const s = E.createGame();
+  s.phase = 'workers';
+  const w = E.getUnit(s, 'w-worker-1');
+  assert(E.getBuildOptions(s, w.id).some(function (p) { return p.r === 2 && p.c === 1; }));
+  const started = E.startBuild(s, w.id, 2, 1);
+  assert.strictEqual(started.ok, true);
+  w.sta = 1;
+  assert.strictEqual(s.board[2][1], 'concrete');
+  assert.strictEqual(s.builds.length, 1);
+  assert.strictEqual(w.activated, true);
+  assert.strictEqual(E.canSelectUnit(s, w.id), false);
+  E.endPhase(s); // 结束第 1 回合工人阶段，进入第 2 回合警察阶段
+  E.endPhase(s); // 第 2 回合工人阶段
+  assert.strictEqual(s.phase, 'workers');
+  assert.strictEqual(E.canSelectUnit(s, w.id), false);
+  assert(/准备路障/.test(E.activationError(s, w)));
+  E.endPhase(s); // 第 2 回合结束
+  assert.strictEqual(s.round, 3);
+  assert.strictEqual(s.board[2][1], 'barricade');
+  assert.strictEqual(s.builds.length, 0);
+  assert.strictEqual(w.sta, 1, '施工期间不能靠休整回复耐力');
+  E.endPhase(s); // 第 3 回合工人阶段
+  assert.strictEqual(s.phase, 'workers');
+  assert.strictEqual(E.canSelectUnit(s, w.id), true);
+});
+
+test('工人设立路障：施工者被击退则施工失败', function () {
+  const s = setupCustom([
+    { id: 'w-worker-1', r: 3, c: 3, sta: 1 },
+    { id: 'p-officer-1', r: 3, c: 2 }
+  ]);
+  s.phase = 'workers';
+  const started = E.startBuild(s, 'w-worker-1', 3, 4);
+  assert.strictEqual(started.ok, true);
+  E.endPhase(s); // 进入第 2 回合警察阶段
+  const builder = E.getUnit(s, 'w-worker-1');
+  const hit = E.performAttack(s, 'p-officer-1', 'w-worker-1');
+  assert.strictEqual(hit.ok, true);
+  assert.strictEqual(builder.sta, 0);
+  assert.strictEqual(builder.r, 3);
+  assert.strictEqual(builder.c, 4);
+  assert.strictEqual(s.builds[0].failed, true);
+  assert.strictEqual(s.builds[0].failReason, 'pushed');
+  E.endPhase(s); // 第 2 回合工人阶段
+  E.endPhase(s); // 第 2 回合结束
+  assert.strictEqual(s.board[3][4], 'road');
+  assert.strictEqual(s.builds.length, 0);
+});
+
+test('工人设立路障：施工者受击但未被击退，路障仍可完成', function () {
+  const s = setupCustom([
+    { id: 'w-worker-1', r: 3, c: 3, sta: 3 },
+    { id: 'p-officer-1', r: 3, c: 2 }
+  ]);
+  s.phase = 'workers';
+  E.startBuild(s, 'w-worker-1', 3, 4);
+  E.endPhase(s);
+  const hit = E.performAttack(s, 'p-officer-1', 'w-worker-1');
+  assert.strictEqual(hit.ok, true);
+  assert(hit.damage === 1);
+  assert.strictEqual(s.builds[0].failed, false);
+  E.endPhase(s);
+  E.endPhase(s);
+  assert.strictEqual(s.board[3][4], 'barricade');
+  assert.strictEqual(s.builds.length, 0);
+});
+
+test('工人设立路障：目标格在完工时被占据则失败', function () {
+  const s = setupCustom([
+    { id: 'w-worker-1', r: 3, c: 3 },
+    { id: 'p-officer-1', r: 3, c: 2 }
+  ]);
+  s.phase = 'workers';
+  E.startBuild(s, 'w-worker-1', 3, 4);
+  const officer = E.getUnit(s, 'p-officer-1');
+  officer.r = 3;
+  officer.c = 4; // 直接占据在建目标
+  E.endPhase(s);
+  E.endPhase(s);
+  E.endPhase(s);
+  assert.strictEqual(s.board[3][4], 'road');
+  assert.strictEqual(s.builds.length, 0);
 });
 
 console.log('\n' + passed + ' tests passed.');

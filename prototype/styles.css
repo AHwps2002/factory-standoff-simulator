@@ -495,6 +495,24 @@ body[data-phase="workers"] .board-wrap {
   stroke-dasharray: 3 4;
 }
 
+.hex-overlay.fog {
+  fill: rgba(5, 8, 11, 0.64);
+  stroke: transparent;
+  stroke-width: 0;
+}
+
+.hex-overlay.build {
+  fill: rgba(255, 190, 90, 0.16);
+  stroke: #f2b65d;
+  stroke-width: 2.6;
+  stroke-dasharray: 5 4;
+}
+
+.hex-overlay.build.failed {
+  fill: rgba(235, 101, 87, 0.16);
+  stroke: #ff8d80;
+}
+
 .coord-label {
   fill: #d4dae0;
   opacity: 0.5;
@@ -582,6 +600,33 @@ body[data-phase="workers"] .board-wrap {
 
 .unit.vehicle .unit-char {
   font-size: 18px;
+}
+
+.unit.air .unit-shape {
+  fill: #5e94c8;
+  stroke: #e4f4ff;
+  stroke-width: 2.2;
+  stroke-dasharray: 5 2;
+}
+
+.unit.air.shared .unit-shape {
+  fill: #4777a8;
+}
+
+.unit.air .unit-char {
+  font-size: 17px;
+}
+
+.unit.air.shared .unit-char {
+  font-size: 13px;
+}
+
+.unit.air .unit-hp {
+  font-size: 9px;
+}
+
+.unit.air.shared .unit-hp {
+  font-size: 7px;
 }
 
 .unit.police.type-jammer .unit-shape {
@@ -681,6 +726,34 @@ body[data-phase="workers"] .board-wrap {
   font-weight: 900;
   text-anchor: middle;
   dominant-baseline: central;
+}
+
+.unit-badge.vuln .unit-badge-bg {
+  fill: #32130c;
+  stroke: #ff9663;
+}
+
+.unit-badge.vuln .unit-badge-text {
+  fill: #ffe4d2;
+  font-size: 8px;
+}
+
+.unit-badge.build .unit-badge-bg {
+  fill: #2b2413;
+  stroke: #efb25c;
+}
+
+.unit-badge.build .unit-badge-text {
+  fill: #ffe3b4;
+}
+
+.unit-badge.air .unit-badge-bg {
+  fill: #122a3a;
+  stroke: #8bc7f0;
+}
+
+.unit-badge.air .unit-badge-text {
+  fill: #d8f1ff;
 }
 
 .unit-check {
@@ -835,6 +908,13 @@ body[data-phase="workers"] .board-wrap {
   background: #3e6b99;
 }
 
+.mini-token.air {
+  border-style: dashed;
+  border-color: #d5edff;
+  color: #eff9ff;
+  background: #4b78a6;
+}
+
 .unit-card-name {
   min-width: 0;
 }
@@ -901,8 +981,8 @@ body[data-phase="workers"] .board-wrap {
 
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 7px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
   margin-bottom: 11px;
 }
 
@@ -1242,6 +1322,18 @@ body[data-phase="workers"] .board-wrap {
 .swatch-push {
   border-color: #bda5ff;
   background: rgba(163, 128, 255, 0.34);
+}
+
+.swatch-build {
+  border-width: 2px;
+  border-color: #f2b65d;
+  border-style: dashed;
+  background: rgba(255, 190, 90, 0.32);
+}
+
+.swatch-fog {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(5, 8, 11, 0.64);
 }
 
 .legend-note {

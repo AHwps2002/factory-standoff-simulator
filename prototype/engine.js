@@ -12,9 +12,10 @@
   const COLS = 9;
   const ROUND_LIMIT = 12;
   const PRESSURE_MAX = 12;
-  const JAM_RADIUS = 2;
+  const JAM_RADIUS = 3;
   const BREACH_CHARGES = 2;
   const COL_LABELS = 'ABCDEFGHI';
+  const BUILDABLE_TERRAIN = new Set(['road', 'concrete', 'grass']);
 
   const TERRAIN = {
     building: {
@@ -62,38 +63,43 @@
   const UNIT_TYPES = {
     worker: {
       side: 'workers', label: '纠察队员', short: '工', maxSta: 3, mp: 3,
-      attack: 1, range: 1, ability: 'none',
-      desc: '工人方的基本单位。没有特殊能力，但可以拆除相邻路障。'
+      attack: 1, range: 1, vision: 2, ability: 'build',
+      desc: '工人方的基本单位。可以攻击、拆除路障，也可以用一回合准备设立路障。'
     },
     organizer: {
       side: 'workers', label: '组织者', short: '组', maxSta: 4, mp: 3,
-      attack: 1, range: 1, ability: 'balance',
+      attack: 1, range: 1, vision: 3, ability: 'balance',
       desc: '串联：行动，平衡 2 格内与自己相连的工人单位的耐力。'
     },
     info: {
       side: 'workers', label: '信息员', short: '信', maxSta: 2, mp: 3,
-      attack: 1, range: 1, ability: 'opinion',
+      attack: 1, range: 1, vision: 2, ability: 'opinion',
       desc: '舆论：每回合结束时若未被屏蔽，压力 +1。耐力为 0 仍生效。'
     },
     officer: {
       side: 'police', label: '警员', short: '警', maxSta: 4, mp: 3,
-      attack: 1, range: 1, ability: 'none',
+      attack: 1, range: 1, vision: 3, ability: 'none',
       desc: '警察方的基本单位。近战攻击，承担逮捕任务。'
     },
     water: {
       side: 'police', label: '水炮车', short: '水', maxSta: 5, mp: 3,
-      attack: 1, range: 3, ability: 'water',
+      attack: 1, range: 3, vision: 3, ability: 'water',
       desc: '水炮：射程 1–3，需要视线，造成 1 点耐力伤害。'
     },
     jammer: {
       side: 'police', label: '屏蔽车', short: '屏', maxSta: 5, mp: 3,
-      attack: 0, range: 0, ability: 'jam',
-      desc: '屏蔽：半径 2 内的信息员无法增加压力，不需要视线。'
+      attack: 0, range: 0, vision: 3, ability: 'jam',
+      desc: '屏蔽：半径 3 内的信息员无法增加压力，不需要视线。'
     },
     engineer: {
       side: 'police', label: '工程车', short: '械', maxSta: 5, mp: 3,
-      attack: 0, range: 0, ability: 'breach',
+      attack: 0, range: 0, vision: 2, ability: 'breach',
       desc: '破障：整局 2 次。把相邻的路障/铁丝网变为缺口，或打开卷帘门。'
+    },
+    drone: {
+      side: 'police', label: '无人机', short: '机', maxSta: 3, mp: 4,
+      attack: 0, range: 0, vision: 4, ability: 'recon', airborne: true,
+      desc: '空中单位：视野 4，不受障碍影响；只能被正下方同一格的敌方单位攻击；不阻挡地面移动，也不会被击退。'
     }
   };
 
@@ -117,16 +123,21 @@
     { id: 'w-org-1', type: 'organizer', label: '组织者 1', r: 1, c: 2 },
     { id: 'w-worker-2', type: 'worker', label: '纠察队员 2', r: 2, c: 2 },
     { id: 'w-worker-3', type: 'worker', label: '纠察队员 3', r: 2, c: 6 },
+    { id: 'w-worker-5', type: 'worker', label: '纠察队员 5', r: 3, c: 2 },
+    { id: 'w-worker-6', type: 'worker', label: '纠察队员 6', r: 3, c: 6 },
     { id: 'w-org-2', type: 'organizer', label: '组织者 2', r: 1, c: 6 },
     { id: 'w-worker-4', type: 'worker', label: '纠察队员 4', r: 1, c: 7 },
     { id: 'w-info-2', type: 'info', label: '信息员 B', r: 1, c: 8 },
-    { id: 'p-officer-1', type: 'officer', label: '警员 1', r: 7, c: 2 },
-    { id: 'p-officer-2', type: 'officer', label: '警员 2', r: 7, c: 3 },
-    { id: 'p-officer-3', type: 'officer', label: '警员 3', r: 7, c: 4 },
-    { id: 'p-officer-4', type: 'officer', label: '警员 4', r: 7, c: 5 },
+    { id: 'p-officer-1', type: 'officer', label: '警员 1', r: 7, c: 1 },
+    { id: 'p-officer-2', type: 'officer', label: '警员 2', r: 7, c: 2 },
+    { id: 'p-officer-3', type: 'officer', label: '警员 3', r: 7, c: 3 },
+    { id: 'p-officer-4', type: 'officer', label: '警员 4', r: 7, c: 4 },
+    { id: 'p-officer-5', type: 'officer', label: '警员 5', r: 7, c: 5 },
+    { id: 'p-officer-6', type: 'officer', label: '警员 6', r: 7, c: 7 },
     { id: 'p-jammer-1', type: 'jammer', label: '屏蔽车', r: 6, c: 2 },
     { id: 'p-water-1', type: 'water', label: '水炮车', r: 6, c: 4 },
-    { id: 'p-engineer-1', type: 'engineer', label: '工程车', r: 6, c: 6 }
+    { id: 'p-engineer-1', type: 'engineer', label: '工程车', r: 6, c: 6 },
+    { id: 'p-drone-1', type: 'drone', label: '无人机', r: 6, c: 3 }
   ];
 
   let nextLogId = 1;
@@ -193,6 +204,8 @@
       side: def.side,
       attack: def.attack,
       range: def.range,
+      vision: def.vision,
+      airborne: !!def.airborne,
       ability: def.ability,
       maxSta: def.maxSta,
       sta: def.maxSta,
@@ -224,7 +237,15 @@
   }
 
   function unitAt(state, r, c) {
-    return state.units.find(function (u) { return u.alive && u.r === r && u.c === c; }) || null;
+    return state.units.find(function (u) {
+      return u.alive && !u.airborne && u.r === r && u.c === c;
+    }) || null;
+  }
+
+  function airUnitAt(state, r, c) {
+    return state.units.find(function (u) {
+      return u.alive && u.airborne && u.r === r && u.c === c;
+    }) || null;
   }
 
   function getTerrain(state, r, c) {
@@ -256,10 +277,15 @@
       engineerCharges: BREACH_CHARGES,
       breachesUsed: 0,
       pendingPush: null,
+      builds: [],
       log: []
     };
     addLog(state, '第 1 回合开始。警察方先行动。', 'system');
     return state;
+  }
+
+  function getBuildForUnit(state, unitId) {
+    return state.builds.find(function (b) { return b.builderId === unitId; }) || null;
   }
 
   function activationError(state, unit) {
@@ -268,6 +294,7 @@
     if (!unit.alive) return '该单位已不在场上。';
     if (unit.side !== state.phase) return '现在不是' + SIDE_NAMES[unit.side] + '的阶段。';
     if (unit.sta <= 0) return '耐力为 0 的单位无法激活。';
+    if (getBuildForUnit(state, unit.id)) return '该单位正在准备路障，本回合无法激活。';
     if (unit.activated || unit.acted) return '该单位本回合已经行动过了。';
     if (state.pendingPush) return '请先完成击退方向的选择。';
     return null;
@@ -326,6 +353,23 @@
     const startKey = posKey(u.r, u.c);
     const best = {};
     best[startKey] = 0;
+
+    if (u.airborne) {
+      // 空中单位可以飞越任何地形和地面单位；每格仍消耗 1 点移动力。
+      // 它只能停留在可通行地形上空（以保证正下方存在可站立的单位）。
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          if (!isPassableTerrain(state, r, c)) continue;
+          const d = hexDistance(u, { r: r, c: c });
+          if (d > maxMp) continue;
+          const otherAir = airUnitAt(state, r, c);
+          if (otherAir && otherAir.id !== u.id) continue;
+          best[posKey(r, c)] = d;
+        }
+      }
+      return best;
+    }
+
     const frontier = [{ r: u.r, c: u.c, cost: 0 }];
 
     while (frontier.length) {
@@ -391,6 +435,77 @@
     return false;
   }
 
+  function canUnitSeePosition(state, unit, pos) {
+    if (!unit || !unit.alive) return false;
+    const d = hexDistance(unit, pos);
+    if (d > (unit.vision || 0)) return false;
+    if (d === 0) return true;
+    if (unit.airborne) return true;
+    return hasLineOfSight(state, unit, pos);
+  }
+
+  function getVisionHexes(state, side) {
+    const visible = new Set();
+    state.units.forEach(function (u) {
+      if (!u.alive || u.side !== side) return;
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          if (canUnitSeePosition(state, u, { r: r, c: c })) {
+            visible.add(posKey(r, c));
+          }
+        }
+      }
+    });
+    return visible;
+  }
+
+  function isUnitVisibleToSide(state, unit, side) {
+    if (!unit) return false;
+    if (unit.side === side) return true;
+    if (!unit.alive) return false;
+    return getVisionHexes(state, side).has(posKey(unit.r, unit.c));
+  }
+
+  function cubeDirection(from, to) {
+    const A = offsetToCube(from);
+    const B = offsetToCube(to);
+    return { x: B.x - A.x, y: B.y - A.y, z: B.z - A.z };
+  }
+
+  function directionKey(d) {
+    return d.x + ',' + d.y + ',' + d.z;
+  }
+
+  function vulnerabilityForUnit(state, unit) {
+    const result = {
+      flanked: false,
+      surrounded: false,
+      bonus: 0,
+      adjacentEnemies: []
+    };
+    if (!unit || !unit.alive || unit.airborne) return result;
+    const enemies = state.units.filter(function (u) {
+      return u.alive && !u.airborne && u.side !== unit.side && hexDistance(u, unit) === 1;
+    });
+    result.adjacentEnemies = enemies.map(function (u) { return u.id; });
+    result.surrounded = enemies.length >= 3;
+    const dirs = enemies.map(function (e) { return cubeDirection(unit, e); });
+    const dirSet = new Set(dirs.map(directionKey));
+    for (const d of dirs) {
+      const opposite = { x: -d.x, y: -d.y, z: -d.z };
+      if (dirSet.has(directionKey(opposite))) {
+        result.flanked = true;
+        break;
+      }
+    }
+    result.bonus = (result.flanked ? 1 : 0) + (result.surrounded ? 1 : 0);
+    return result;
+  }
+
+  function getVulnerability(state, unitId) {
+    return vulnerabilityForUnit(state, getUnit(state, unitId));
+  }
+
   function getAttackTargets(state, unitId) {
     const u = getUnit(state, unitId);
     if (!u || !u.alive || u.attack <= 0) return [];
@@ -399,6 +514,13 @@
     const targets = [];
     for (const t of state.units) {
       if (!t.alive || t.side === u.side) continue;
+      if (!isUnitVisibleToSide(state, t, u.side)) continue;
+      if (t.airborne) {
+        // 空中单位只能被正下方同一格的敌方单位攻击。
+        if (u.r !== t.r || u.c !== t.c) continue;
+        targets.push(t);
+        continue;
+      }
       const d = hexDistance(u, t);
       if (d < 1 || d > u.range) continue;
       if (u.type === 'water' && !hasLineOfSight(state, u, t)) continue;
@@ -440,9 +562,25 @@
   }
 
   function removeUnit(state, unit) {
+    const build = getBuildForUnit(state, unit.id);
+    if (build) {
+      state.builds = state.builds.filter(function (b) { return b !== build; });
+      addLog(state, unit.name + ' 被移除，正在准备的路障施工中止。', 'terrain');
+    }
     unit.alive = false;
     unit.sta = 0;
     unit.activated = true;
+  }
+
+  function failBuildForBuilder(state, unit, reason) {
+    const build = getBuildForUnit(state, unit.id);
+    if (!build || build.failed) return null;
+    build.failed = true;
+    build.failReason = reason;
+    if (reason === 'pushed') {
+      addLog(state, unit.name + ' 被击退，正在准备的路障施工失败。', 'terrain');
+    }
+    return build;
   }
 
   function checkOrganizers(state) {
@@ -467,10 +605,20 @@
     if (!target || !target.alive) return { ok: false, message: '目标已不在场上。' };
     if (target.side === attacker.side) return { ok: false, message: '不能攻击友方单位。' };
     if (attacker.attack <= 0) return { ok: false, message: '该单位没有攻击能力。' };
+    if (!isUnitVisibleToSide(state, target, attacker.side)) {
+      return { ok: false, message: '目标不在当前视野内。' };
+    }
     const d = hexDistance(attacker, target);
-    if (d < 1 || d > attacker.range) return { ok: false, message: '目标不在攻击范围内。' };
-    if (attacker.type === 'water' && !hasLineOfSight(state, attacker, target)) {
-      return { ok: false, message: '视线被阻挡。' };
+    if (target.airborne) {
+      // 空中单位只能被正下方同一格的单位攻击；不要求普通射程或视线。
+      if (attacker.r !== target.r || attacker.c !== target.c) {
+        return { ok: false, message: '空中单位只能被正下方的单位攻击。' };
+      }
+    } else {
+      if (d < 1 || d > attacker.range) return { ok: false, message: '目标不在攻击范围内。' };
+      if (attacker.type === 'water' && !hasLineOfSight(state, attacker, target)) {
+        return { ok: false, message: '视线被阻挡。' };
+      }
     }
 
     attacker.acted = true;
@@ -478,8 +626,11 @@
 
     if (target.sta <= 0) {
       const side = target.side;
+      const wasAir = target.airborne;
       removeUnit(state, target);
-      if (side === 'workers') {
+      if (wasAir) {
+        addLog(state, target.name + ' 在力竭状态下遭到正下方攻击，被击落！', 'capture');
+      } else if (side === 'workers') {
         addLog(state, target.name + ' 在力竭状态下遭到攻击，被捕！', 'capture');
       } else {
         addLog(state, target.name + ' 在力竭状态下遭到攻击，退出战斗。', 'capture');
@@ -488,21 +639,31 @@
       return { ok: true, captured: true, targetId: target.id };
     }
 
+    const vuln = vulnerabilityForUnit(state, target);
+    const damage = 1 + vuln.bonus;
     const before = target.sta;
-    target.sta = Math.max(0, before - 1);
+    target.sta = Math.max(0, before - damage);
     target.attacked = true;
-    addLog(state, attacker.name + ' 攻击 ' + target.name + '：耐力 ' + before + '→' + target.sta + '。', 'attack');
+    let bonusText = '';
+    if (vuln.bonus > 0) {
+      const labels = [];
+      if (vuln.flanked) labels.push('夹击 +1');
+      if (vuln.surrounded) labels.push('围攻 +1');
+      bonusText = '（' + labels.join('，') + '）';
+    }
+    addLog(state, attacker.name + ' 攻击 ' + target.name + bonusText + '：耐力 ' + before + '→' + target.sta + '。', 'attack');
 
-    if (before * 2 <= target.maxSta) {
+    if (!target.airborne && before * 2 <= target.maxSta) {
       const options = getPushOptions(state, attacker, target);
       if (options.length === 0) {
         addLog(state, target.name + ' 的击退被阻挡，留在原地。', 'push');
-        return { ok: true, pushed: false, targetId: target.id };
+        return { ok: true, pushed: false, damage: damage, vulnerability: vuln, targetId: target.id };
       }
       if (options.length === 1) {
         pushUnit(state, target, options[0]);
+        failBuildForBuilder(state, target, 'pushed');
         addLog(state, target.name + ' 被击退到 ' + coordLabel(options[0].r, options[0].c) + '。', 'push');
-        return { ok: true, pushed: true, targetId: target.id, pushOptions: options };
+        return { ok: true, pushed: true, damage: damage, vulnerability: vuln, targetId: target.id, pushOptions: options };
       }
       state.pendingPush = {
         attackerId: attacker.id,
@@ -510,10 +671,10 @@
         options: options
       };
       addLog(state, target.name + ' 可以被击退到多个方向，等待攻击方选择。', 'push');
-      return { ok: true, needsPush: true, targetId: target.id, pushOptions: options };
+      return { ok: true, needsPush: true, damage: damage, vulnerability: vuln, targetId: target.id, pushOptions: options };
     }
 
-    return { ok: true, targetId: target.id };
+    return { ok: true, damage: damage, vulnerability: vuln, targetId: target.id };
   }
 
   function choosePush(state, r, c) {
@@ -527,6 +688,7 @@
       return { ok: false, message: '目标已不在场上。' };
     }
     pushUnit(state, target, { r: r, c: c });
+    failBuildForBuilder(state, target, 'pushed');
     state.pendingPush = null;
     addLog(state, target.name + ' 被击退到 ' + coordLabel(r, c) + '。', 'push');
     return { ok: true };
@@ -657,11 +819,59 @@
     return { ok: true };
   }
 
+  function getBuildOptions(state, workerId) {
+    const u = getUnit(state, workerId);
+    if (!u || !u.alive || u.side !== 'workers' || u.type !== 'worker') return [];
+    if (activationError(state, u)) return [];
+    return neighbors(u.r, u.c).filter(function (p) {
+      if (!BUILDABLE_TERRAIN.has(getTerrainId(state, p.r, p.c))) return false;
+      if (!isPassableTerrain(state, p.r, p.c)) return false;
+      if (unitAt(state, p.r, p.c) || airUnitAt(state, p.r, p.c)) return false;
+      return !state.builds.some(function (b) { return b.r === p.r && b.c === p.c; });
+    });
+  }
+
+  function startBuild(state, workerId, r, c) {
+    const u = getUnit(state, workerId);
+    const err = activationError(state, u);
+    if (err) return { ok: false, message: err };
+    if (u.side !== 'workers' || u.type !== 'worker') {
+      return { ok: false, message: '只有纠察队员可以设立路障。' };
+    }
+    if (u.acted) return { ok: false, message: '该单位本回合已经行动过了。' };
+    const adj = neighbors(u.r, u.c).some(function (p) { return p.r === r && p.c === c; });
+    if (!adj) return { ok: false, message: '只能在相邻的空地设立路障。' };
+    if (!BUILDABLE_TERRAIN.has(getTerrainId(state, r, c)) || !isPassableTerrain(state, r, c)) {
+      return { ok: false, message: '只能在自己相邻的道路、水泥地或草地上设立路障。' };
+    }
+    if (unitAt(state, r, c) || airUnitAt(state, r, c)) {
+      return { ok: false, message: '目标格不是空格。' };
+    }
+    if (state.builds.some(function (b) { return b.r === r && b.c === c; })) {
+      return { ok: false, message: '该格已经有一处在建路障。' };
+    }
+    const build = {
+      builderId: u.id,
+      r: r,
+      c: c,
+      startedRound: state.round,
+      completeRound: state.round + 1,
+      failed: false,
+      failReason: null
+    };
+    state.builds.push(build);
+    u.acted = true;
+    u.activated = true;
+    addLog(state, u.name + ' 开始在 ' + coordLabel(r, c) + ' 设立路障。下一回合该单位不能激活；若被击退，施工失败。', 'terrain');
+    return { ok: true, build: build };
+  }
+
   function endActivation(state, unitId) {
     const u = getUnit(state, unitId);
     if (!u) return { ok: false, message: '找不到单位。' };
     if (state.status !== 'playing') return { ok: false, message: '对局已经结束。' };
     if (u.side !== state.phase) return { ok: false, message: '现在不是该单位的阶段。' };
+    if (getBuildForUnit(state, u.id)) return { ok: false, message: '该单位正在准备路障，本回合无法激活。' };
     if (u.activated) return { ok: false, message: '该单位本回合已经结束激活了。' };
     if (state.pendingPush) return { ok: false, message: '请先完成击退方向的选择。' };
     u.activated = true;
@@ -681,10 +891,11 @@
     return state.units.filter(function (u) { return u.alive && isJammed(state, u); });
   }
 
-  function recoverAtRoundEnd(state) {
+  function recoverAtRoundEnd(state, busyBuilderIds) {
     const recovered = [];
     state.units.forEach(function (u) {
       if (!u.alive) return;
+      if (busyBuilderIds && busyBuilderIds.has(u.id)) return;
       if (u.attacked || u.moved || u.acted || u.boostUsed) return;
       if (u.sta >= u.maxSta) return;
       u.sta += 1;
@@ -694,6 +905,37 @@
       addLog(state, '回合结束休整：' + recovered.join('、') + ' 各回复 1 点耐力。', 'rest');
     }
     return recovered.length;
+  }
+
+  function processBuildsAtRoundEnd(state) {
+    const due = state.builds.filter(function (b) { return b.completeRound === state.round; });
+    due.forEach(function (b) {
+      const builder = getUnit(state, b.builderId);
+      let reason = b.failReason;
+      if (!builder || !builder.alive) {
+        reason = 'removed';
+      } else if (!reason) {
+        if (!BUILDABLE_TERRAIN.has(getTerrainId(state, b.r, b.c))) {
+          reason = 'terrain';
+        } else if (unitAt(state, b.r, b.c) || airUnitAt(state, b.r, b.c)) {
+          reason = 'occupied';
+        } else if (!neighbors(builder.r, builder.c).some(function (p) { return p.r === b.r && p.c === b.c; })) {
+          reason = 'displaced';
+        }
+      }
+      if (!reason) {
+        state.board[b.r][b.c] = 'barricade';
+        addLog(state, '路障施工完成：' + coordLabel(b.r, b.c) + ' 变为路障。', 'terrain');
+      } else if (reason === 'occupied') {
+        addLog(state, '路障施工受阻：' + coordLabel(b.r, b.c) + ' 被单位占据，未能成功设立路障。', 'terrain');
+      } else if (reason === 'terrain') {
+        addLog(state, '路障施工失败：' + coordLabel(b.r, b.c) + ' 的地形已经改变。', 'terrain');
+      } else if (reason === 'displaced') {
+        addLog(state, '路障施工失败：' + (builder ? builder.name : '施工者') + ' 已不在目标格旁。', 'terrain');
+      }
+      // 'pushed' 在击退发生时已经写入战报；'removed' 在单位被移除时已中止。
+    });
+    state.builds = state.builds.filter(function (b) { return b.completeRound !== state.round; });
   }
 
   function resolveRoundEnd(state) {
@@ -736,9 +978,11 @@
       return { ok: true, ended: true };
     }
 
-    // 对局继续时先结算休整：本回合没有移动、强行军或主动行动，且没有受到攻击的单位回复 1 点耐力。
-    // “只结束激活、什么都没做”仍视为未行动，可以休整。
-    recoverAtRoundEnd(state);
+    // 对局继续时结算在建路障，然后处理休整：本回合没有移动、强行军或主动行动，
+    // 且没有受到攻击、也没有参与路障施工的单位回复 1 点耐力。
+    const busyBuilderIds = new Set(state.builds.map(function (b) { return b.builderId; }));
+    processBuildsAtRoundEnd(state);
+    recoverAtRoundEnd(state, busyBuilderIds);
 
     state.round += 1;
     state.phase = 'police';
@@ -809,6 +1053,8 @@
     addLog: addLog,
     getUnit: getUnit,
     unitAt: unitAt,
+    airUnitAt: airUnitAt,
+    getBuildForUnit: getBuildForUnit,
     getTerrain: getTerrain,
     getTerrainId: getTerrainId,
     isPassableTerrain: isPassableTerrain,
@@ -817,6 +1063,10 @@
     neighbors: neighbors,
     hexDistance: hexDistance,
     hasLineOfSight: hasLineOfSight,
+    canUnitSeePosition: canUnitSeePosition,
+    getVisionHexes: getVisionHexes,
+    isUnitVisibleToSide: isUnitVisibleToSide,
+    getVulnerability: getVulnerability,
     activationError: activationError,
     canSelectUnit: canSelectUnit,
     canBoost: canBoost,
@@ -834,6 +1084,8 @@
     performBreach: performBreach,
     getDismantleOptions: getDismantleOptions,
     performDismantle: performDismantle,
+    getBuildOptions: getBuildOptions,
+    startBuild: startBuild,
     endActivation: endActivation,
     isJammed: isJammed,
     getJammedUnits: getJammedUnits,

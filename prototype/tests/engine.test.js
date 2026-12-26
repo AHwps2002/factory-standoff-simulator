@@ -45,7 +45,7 @@ test('初始局面：10 名工人、10 名警察，警察先手', function () {
   assert.strictEqual(s.phase, 'police');
   assert.strictEqual(s.pressure, 0);
   assert.strictEqual(s.pressureStarted, false);
-  assert.strictEqual(s.engineerCharges, 2);
+  assert.strictEqual(s.breachesUsed, 0);
   assert.strictEqual(E.JAM_RADIUS, 3);
   assert.strictEqual(s.units.filter(function (u) { return u.side === 'workers'; }).length, 10);
   assert.strictEqual(s.units.filter(function (u) { return u.side === 'police'; }).length, 10);
@@ -263,18 +263,17 @@ test('串联不会跨越 2 格外或穿过非工人单位', function () {
   assert.deepStrictEqual(ids, ['w-org-1', 'w-worker-1', 'w-worker-2'].sort());
 });
 
-test('工程车破障：卷帘门打开、铁丝网变缺口，整局 2 次', function () {
+test('工程车破障：卷帘门打开、铁丝网变缺口，且没有总次数上限', function () {
   const s = E.createGame();
   const eng = E.getUnit(s, 'p-engineer-1');
   eng.r = 5;
   eng.c = 4; // E6，旁边是 E5 卷帘门
-  s.engineerCharges = 2;
   const opts = E.getBreachOptions(s, eng.id);
   assert(opts.some(function (p) { return p.r === 4 && p.c === 4; }));
   const res = E.performBreach(s, eng.id, 4, 4);
   assert.strictEqual(res.ok, true);
   assert.strictEqual(s.board[4][4], 'gate');
-  assert.strictEqual(s.engineerCharges, 1);
+  assert.strictEqual(s.breachesUsed, 1);
   assert.strictEqual(E.getUnit(s, 'p-engineer-1').activated, true);
   // 下回合再破 D5 铁丝网
   s.round = 2;
@@ -288,8 +287,8 @@ test('工程车破障：卷帘门打开、铁丝网变缺口，整局 2 次', fu
   const res2 = E.performBreach(s, eng.id, 4, 3);
   assert.strictEqual(res2.ok, true);
   assert.strictEqual(s.board[4][3], 'gap');
-  assert.strictEqual(s.engineerCharges, 0);
-  // 第三次失败
+  assert.strictEqual(s.breachesUsed, 2);
+  // 第三次仍然可以破障
   s.round = 3;
   s.phase = 'police';
   eng.activated = false;
@@ -298,7 +297,9 @@ test('工程车破障：卷帘门打开、铁丝网变缺口，整局 2 次', fu
   eng.r = 5;
   eng.c = 2;
   const res3 = E.performBreach(s, eng.id, 4, 2);
-  assert.strictEqual(res3.ok, false);
+  assert.strictEqual(res3.ok, true);
+  assert.strictEqual(s.board[4][2], 'gap');
+  assert.strictEqual(s.breachesUsed, 3);
 });
 
 test('工人拆除路障：只能拆相邻路障，不能拆铁丝网', function () {

@@ -13,7 +13,6 @@
   const ROUND_LIMIT = 12;
   const PRESSURE_MAX = 12;
   const JAM_RADIUS = 3;
-  const BREACH_CHARGES = 2;
   const DRONE_ENERGY_MAX = 3;
   const DRONE_CHARGER = { r: 6, c: 5 }; // F7，警察一侧道路上的无人机充电桩
   const COL_LABELS = 'ABCDEFGHI';
@@ -96,7 +95,7 @@
     engineer: {
       side: 'police', label: '工程车', short: '械', maxSta: 5, mp: 3,
       attack: 0, range: 0, vision: 2, ability: 'breach',
-      desc: '破障：整局 2 次。把相邻的路障/铁丝网变为缺口，或打开卷帘门。'
+      desc: '破障：不限制总次数。把相邻的路障/铁丝网变为缺口，或打开卷帘门。'
     },
     drone: {
       side: 'police', label: '无人机', short: '机', maxSta: 3, mp: 4,
@@ -279,7 +278,6 @@
       reason: null,
       board: BOARD_LAYOUT.map(function (row) { return row.slice(); }),
       units: UNIT_SETUP.map(createUnit),
-      engineerCharges: BREACH_CHARGES,
       breachesUsed: 0,
       pendingPush: null,
       builds: [],
@@ -773,7 +771,6 @@
   function getBreachOptions(state, engineerId) {
     const u = getUnit(state, engineerId);
     if (!u || !u.alive || u.type !== 'engineer' || u.attack > 0) return [];
-    if (state.engineerCharges <= 0) return [];
     return neighbors(u.r, u.c).filter(function (p) {
       const t = getTerrain(state, p.r, p.c);
       return !!(t && t.breachTo);
@@ -786,7 +783,6 @@
     if (err) return { ok: false, message: err };
     if (u.acted) return { ok: false, message: '该单位本回合已经行动过了。' };
     if (u.type !== 'engineer') return { ok: false, message: '只有工程车可以破障。' };
-    if (state.engineerCharges <= 0) return { ok: false, message: '破障次数已经用完了。' };
     const adj = neighbors(u.r, u.c).some(function (p) { return p.r === r && p.c === c; });
     if (!adj) return { ok: false, message: '只能对相邻地形破障。' };
     const terrainId = getTerrainId(state, r, c);
@@ -795,12 +791,11 @@
     const targetId = t.breachTo;
     const firstBreach = !state.pressureStarted;
     state.board[r][c] = targetId;
-    state.engineerCharges -= 1;
     state.breachesUsed += 1;
     state.pressureStarted = true;
     u.acted = true;
     u.activated = true;
-    addLog(state, u.name + ' 破障（' + coordLabel(r, c) + '）：' + TERRAIN[terrainId].name + ' → ' + TERRAIN[targetId].name + '。剩余 ' + state.engineerCharges + ' 次。', 'terrain');
+    addLog(state, u.name + ' 破障（' + coordLabel(r, c) + '）：' + TERRAIN[terrainId].name + ' → ' + TERRAIN[targetId].name + '。', 'terrain');
     if (firstBreach) {
       addLog(state, '警方首次破拆障碍物，舆论压力开始被触发：信息员将从本回合结束时开始产生压力。', 'pressure');
     }
@@ -1088,7 +1083,6 @@
     ROUND_LIMIT: ROUND_LIMIT,
     PRESSURE_MAX: PRESSURE_MAX,
     JAM_RADIUS: JAM_RADIUS,
-    BREACH_CHARGES: BREACH_CHARGES,
     DRONE_ENERGY_MAX: DRONE_ENERGY_MAX,
     DRONE_CHARGER: DRONE_CHARGER,
     COL_LABELS: COL_LABELS,

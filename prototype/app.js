@@ -814,7 +814,7 @@
   function renderTopbar() {
     els.roundValue.textContent = game.round + ' / ' + E.ROUND_LIMIT;
     els.phaseValue.textContent = game.status === 'playing' ? E.getPhaseName(game.phase) : '对局结束';
-    els.chargeValue.textContent = game.engineerCharges + ' / ' + E.BREACH_CHARGES;
+    els.chargeValue.textContent = '不限';
     const p = Math.min(game.pressure, E.PRESSURE_MAX);
     els.pressureValue.textContent = game.pressureStarted
       ? p + ' / ' + E.PRESSURE_MAX
@@ -1182,7 +1182,7 @@
     if (sel.moved && !sel.acted) badges.push('<span class="badge">已移动</span>');
     if (jammed) badges.push('<span class="badge badge-warn">被屏蔽</span>');
     if (sel.type === 'info' && sel.sta <= 0 && game.pressureStarted) badges.push('<span class="badge badge-good">力竭仍发声</span>');
-    if (sel.type === 'engineer') badges.push('<span class="badge">破障 ' + game.engineerCharges + '/' + E.BREACH_CHARGES + '</span>');
+    if (sel.type === 'engineer') badges.push('<span class="badge">破障不限</span>');
     if (sel.type === 'drone') badges.push('<span class="badge' + (sel.energy <= 1 ? ' badge-warn' : '') + '">电量 ' + sel.energy + '/' + sel.energyMax + '</span>');
     if (vuln.flanked) badges.push('<span class="badge badge-warn">夹击 · 受伤 +1</span>');
     if (vuln.surrounded) badges.push('<span class="badge badge-warn">围攻 · 受伤 +1</span>');
@@ -1246,8 +1246,8 @@
         buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="balance"' + (canBalance ? '' : ' disabled') + '>串联平衡 <span class="btn-key">' + network.length + ' 人</span></button>');
       }
       if (sel.type === 'engineer') {
-        const canBreach = game.engineerCharges > 0 && breachOptions.length > 0;
-        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="breach"' + (canBreach ? '' : ' disabled') + '>破障 <span class="btn-key">剩余 ' + game.engineerCharges + ' / 相邻 ' + breachOptions.length + '</span></button>');
+        const canBreach = breachOptions.length > 0;
+        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="breach"' + (canBreach ? '' : ' disabled') + '>破障 <span class="btn-key">相邻 ' + breachOptions.length + '</span></button>');
       }
       if (sel.type === 'worker') {
         const canBuild = buildOptions.length > 0;
@@ -1519,7 +1519,7 @@
     else if (mode === 'build') options = E.getBuildOptions(game, selectedId);
     else options = E.getDismantleOptions(game, selectedId);
     if (!options.length) {
-      if (mode === 'breach') setToast('没有相邻的可破障地形，或破障次数已用尽。');
+      if (mode === 'breach') setToast('没有相邻的可破障地形。');
       else if (mode === 'build') setToast('没有相邻的空道路、水泥地或草地可以设立路障。');
       else setToast('没有相邻的路障可以拆除。');
       return;

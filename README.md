@@ -6,11 +6,15 @@
 
 ## 立即游玩
 
-直接用浏览器打开：
+在线试玩：
+
+**[https://ahwps2002.github.io/factory-standoff-simulator/](https://ahwps2002.github.io/factory-standoff-simulator/)**
+
+也可以直接用浏览器打开：
 
 **[prototype/index.html](prototype/index.html)**
 
-不需要安装、构建或联网。原型为双人同屏：两个人轮流控制警察方和工人方，规则由程序判定。
+不需要安装或构建。原型为双人同屏：两个人轮流控制警察方和工人方，规则由程序判定。
 
 ## 这个方案包含什么
 

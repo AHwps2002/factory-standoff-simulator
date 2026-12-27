@@ -309,7 +309,7 @@ test('工人方单位在 0 耐力时被攻击视为被捕；两名组织者尚�
   assert.strictEqual(s.status, 'playing');
 });
 
-test('串联平衡：2 格内通过相邻工人单位连通，总耐力守恒', function () {
+test('串联平衡：2 格内通过相邻工人单位连通，平衡后回复最低者 1 点耐力', function () {
   const s = E.createGame();
   s.phase = 'workers';
   const network = E.getBalanceNetwork(s, 'w-org-1').map(function (u) { return u.id; }).sort();
@@ -327,12 +327,101 @@ test('串联平衡：2 格内通过相邻工人单位连通，总耐力守恒', 
   assert.strictEqual(res.ok, true);
   const after = networkIds
     .reduce(function (sum, id) { return sum + E.getUnit(s, id).sta; }, 0);
-  assert.strictEqual(after, before);
+  assert.strictEqual(after, before + 1);
   assert.strictEqual(E.getUnit(s, 'w-info-1').sta, 2);
-  assert.strictEqual(E.getUnit(s, 'w-org-1').sta, 2);
+  assert.strictEqual(E.getUnit(s, 'w-org-1').sta, 3);
   assert.strictEqual(E.getUnit(s, 'w-worker-1').sta, 2);
   assert.strictEqual(E.getUnit(s, 'w-worker-2').sta, 2);
   assert.strictEqual(E.getUnit(s, 'w-worker-5').sta, 2);
+  assert.strictEqual(res.healId, 'w-org-1');
+});
+
+test('串联回复优先选择组织者或信息员，而不是同耐力的工人', function () {
+  const s = setupCustom([
+    { id: 'w-org-1', r: 1, c: 1 },
+    { id: 'w-info-1', r: 1, c: 0 },
+    { id: 'w-worker-1', r: 1, c: 2 }
+  ]);
+  s.phase = 'workers';
+  E.getUnit(s, 'w-org-1').sta = 4;
+  E.getUnit(s, 'w-info-1').sta = 0;
+  E.getUnit(s, 'w-worker-1').sta = 0;
+  const res = E.performBalance(s, 'w-org-1');
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(E.getUnit(s, 'w-org-1').sta, 2);
+  assert.strictEqual(E.getUnit(s, 'w-worker-1').sta, 1);
+  assert.strictEqual(E.getUnit(s, 'w-info-1').sta, 2);
+  assert.strictEqual(res.healId, 'w-info-1');
+});
+
+test('警方事件卡网络公关：每回合最多 1 次、整局 2 次，降低 2 点压力', function () {
+  const s = E.createGame();
+  s.phase = 'police';
+  s.pressureStarted = true;
+  s.pressure = 5;
+  const first = E.useEventCard(s, 'police');
+  assert.strictEqual(first.ok, true);
+  assert.strictEqual(s.pressure, 3);
+  assert.strictEqual(E.getEventCardStatus(s, 'police').uses, 1);
+  assert.notStrictEqual(E.canUseEventCard(s, 'police'), null, '同一回合不能再次使用');
+  s.round = 2;
+  s.pressure = 4;
+  const second = E.useEventCard(s, 'police');
+  assert.strictEqual(second.ok, true);
+  assert.strictEqual(s.pressure, 2);
+  assert.strictEqual(E.getEventCardStatus(s, 'police').uses, 0);
+  s.round = 3;
+  s.pressure = 2;
+  assert.notStrictEqual(E.canUseEventCard(s, 'police'), null, '整局次数用完后不能再次使用');
+});
+
+test('工人事件卡即兴演讲：所有组织者网络中的受损单位回复 1 点耐力', function () {
+  const s = E.createGame();
+  s.phase = 'workers';
+  const network = E.getEventNetworkUnits(s);
+  network.forEach(function (u) { u.sta = u.maxSta; });
+  const info = E.getUnit(s, 'w-info-1');
+  const worker = E.getUnit(s, 'w-worker-1');
+  info.sta = 0;
+  worker.sta = 1;
+  const res = E.useEventCard(s, 'workers');
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(info.sta, 1);
+  assert.strictEqual(worker.sta, 2);
+  assert.strictEqual(E.getEventCardStatus(s, 'workers').uses, 1);
+  assert.notStrictEqual(E.canUseEventCard(s, 'workers'), null, '同一回合不能再次使用');
+});
+
+test('AI 会在压力接近上限时使用网络公关，并在串联网络受损时使用即兴演讲', function () {
+  const policeState = E.createGame();
+  policeState.phase = 'police';
+  policeState.pressureStarted = true;
+  policeState.pressure = 10;
+  const policeStep = E.aiNextStep(policeState);
+  assert.strictEqual(policeStep.ok, true);
+  assert.strictEqual(policeStep.stepType, 'event');
+  assert.strictEqual(policeState.pressure, 8);
+
+  const workerState = E.createGame();
+  workerState.phase = 'workers';
+  E.getUnit(workerState, 'w-info-1').sta = 0;
+  const workerStep = E.aiNextStep(workerState);
+  assert.strictEqual(workerStep.ok, true);
+  assert.strictEqual(workerStep.stepType, 'event');
+  assert(E.getUnit(workerState, 'w-info-1').sta >= 1);
+});
+
+test('AI 工人会拆除挡路的己方路障主动出击', function () {
+  const s = setupCustom([
+    { id: 'w-org-1', r: 4, c: 3 },
+    { id: 'w-worker-1', r: 4, c: 4 },
+    { id: 'p-officer-1', r: 4, c: 6 }
+  ]);
+  s.phase = 'workers';
+  s.board[4][5] = 'barricade';
+  E.aiTakeTurn(s);
+  assert.strictEqual(s.board[4][5], 'gap');
+  assert(s.log.some(function (entry) { return entry.text.indexOf('拆除路障') >= 0; }));
 });
 
 test('串联不会跨越 2 格外或穿过非工人单位', function () {

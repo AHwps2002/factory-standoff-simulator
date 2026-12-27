@@ -2329,6 +2329,86 @@ body[data-phase="workers"] .board-wrap {
   font-size: 11px;
 }
 
+.event-cards {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px 12px;
+}
+
+.event-card {
+  padding: 9px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-left: 3px solid #536272;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.event-card.police {
+  border-left-color: #6da8df;
+}
+
+.event-card.workers {
+  border-left-color: #e3a352;
+}
+
+.event-card.available {
+  background: rgba(123, 180, 235, 0.07);
+}
+
+.event-card.workers.available {
+  background: rgba(226, 162, 82, 0.07);
+}
+
+.event-card.depleted {
+  opacity: 0.55;
+}
+
+.event-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.event-card-head strong {
+  color: #e6dfd3;
+  font-size: 12px;
+}
+
+.event-card-uses {
+  color: #aebcc9;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 10.5px;
+}
+
+.event-card-desc {
+  margin: 4px 0 8px;
+  color: #9aa8b5;
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+.event-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+
+.event-card-foot .btn {
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: 10.5px;
+}
+
+.event-card-status {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: #83919e;
+  font-size: 10px;
+  line-height: 1.3;
+}
+
 .attack-preview {
   position: absolute;
   z-index: 9;
@@ -2564,6 +2644,12 @@ body[data-phase="workers"] .board-wrap {
 .fx-label {
   fill: #f3dfbf;
   font-size: 14px;
+}
+
+.fx-heal {
+  fill: #b9ffd0;
+  font-size: 17px;
+  font-weight: 900;
 }
 
 .fx-jam-label {

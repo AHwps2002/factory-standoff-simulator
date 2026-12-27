@@ -13,6 +13,11 @@
   const ROUND_LIMIT = 12;
   const PRESSURE_MAX = 12;
   const JAM_RADIUS = 3;
+  const EVENT_CARD_USES = 2;
+  const EVENT_CARD_DEFS = {
+    police: { name: '网络公关', amount: 2, desc: '降低 2 点舆论压力。' },
+    workers: { name: '即兴演讲', amount: 1, desc: '所有被组织者串联的单位恢复 1 点耐力。' }
+  };
   const DRONE_ENERGY_MAX = 3;
   const DRONE_CHARGER = { r: 6, c: 5 }; // F7，警察一侧道路上的无人机充电桩
   const COL_LABELS = 'ABCDEFGHI';
@@ -70,7 +75,7 @@
     organizer: {
       side: 'workers', label: '组织者', short: '组', maxSta: 4, mp: 3,
       attack: 1, range: 1, vision: 3, ability: 'balance',
-      desc: '串联：行动，平衡 2 格内与自己相连的工人单位的耐力。'
+      desc: '串联：行动，平衡 2 格内与自己相连的工人单位的耐力；随后回复网络中耐力最低者 1 点（优先组织者/信息员）。'
     },
     info: {
       side: 'workers', label: '信息员', short: '信', maxSta: 2, mp: 3,
@@ -920,6 +925,43 @@
     return startBuild(state, unit.id, best.r, best.c).ok;
   }
 
+  function aiWorkerDismantle(state, unit, allies) {
+    const options = getDismantleOptions(state, unit.id).filter(function (p) {
+      return getTerrainId(state, p.r, p.c) === 'barricade';
+    });
+    if (!options.length) return false;
+    let best = null;
+    let bestScore = -Infinity;
+    options.forEach(function (pos) {
+      if (allies.some(function (ally) { return hexDistance(pos, ally) <= 1; })) return;
+      let nearest = null;
+      let nearestDistance = Infinity;
+      state.units.forEach(function (enemy) {
+        if (!enemy.alive || !enemy.placed || enemy.side === 'workers' || enemy.airborne) return;
+        const d = hexDistance(pos, enemy);
+        if (d < nearestDistance) {
+          nearestDistance = d;
+          nearest = enemy;
+        }
+      });
+      if (!nearest || nearestDistance > 4) return;
+      let score = (5 - nearestDistance) * 20;
+      if (nearest.type === 'jammer') {
+        const threatenedInfo = allies.some(function (ally) {
+          return ally.type === 'info' && (isJammed(state, ally) || hexDistance(ally, nearest) <= JAM_RADIUS + 2);
+        });
+        if (threatenedInfo) score += 80;
+      }
+      if (hexDistance(pos, nearest) < hexDistance(unit, nearest)) score += 15;
+      if (score > bestScore) {
+        bestScore = score;
+        best = pos;
+      }
+    });
+    if (!best || bestScore < 40) return false;
+    return performDismantle(state, unit.id, best.r, best.c).ok;
+  }
+
   function aiWorkerActivate(state, unit) {
     const allies = aiProtectedAllies(state, unit.side);
     const bonusFn = aiWorkerTargetBonus(state, unit);
@@ -932,6 +974,7 @@
     }
 
     if (aiAttack(state, unit, bonusFn)) return true;
+    if (aiWorkerDismantle(state, unit, allies)) return true;
 
     const jammerThreats = state.units.filter(function (j) {
       if (!j.alive || !j.placed || j.type !== 'jammer' || j.side === unit.side) return false;
@@ -1133,6 +1176,28 @@
     return 3;
   }
 
+  function aiEventCardChoice(state) {
+    if (state.stage !== 'play') return null;
+    const side = state.phase;
+    if (canUseEventCard(state, side)) return null;
+    if (side === 'police') {
+      const threshold = Math.max(3, state.pressureMax - 4);
+      if (state.pressureStarted && state.pressure >= threshold) return { side: side };
+      return null;
+    }
+    const network = getEventNetworkUnits(state);
+    let deficit = 0;
+    let leaderHurt = false;
+    network.forEach(function (u) {
+      const missing = u.maxSta - u.sta;
+      if (missing <= 0) return;
+      deficit += missing;
+      if (u.type === 'organizer' || u.type === 'info') leaderHurt = true;
+    });
+    if (deficit >= 2 || leaderHurt) return { side: side };
+    return null;
+  }
+
   function aiNextStep(state) {
     if (!state || state.status !== 'playing') return { ok: false, message: '对局已经结束。' };
 
@@ -1159,6 +1224,20 @@
     }
 
     const side = state.phase;
+    const cardChoice = aiEventCardChoice(state);
+    if (cardChoice) {
+      const used = useEventCard(state, cardChoice.side);
+      if (used.ok) {
+        return {
+          ok: true,
+          stepType: 'event',
+          side: cardChoice.side,
+          card: used.card,
+          cardName: used.name,
+          uses: used.uses
+        };
+      }
+    }
     const eligibleUnits = state.units.filter(function (u) {
       return u.alive && u.placed && u.side === side && activationError(state, u) === null;
     });
@@ -1258,6 +1337,149 @@
     return !!t && t.passable;
   }
 
+  function createEventCardState() {
+    return {
+      police: { uses: EVENT_CARD_USES, maxUses: EVENT_CARD_USES, lastUsedKey: '' },
+      workers: { uses: EVENT_CARD_USES, maxUses: EVENT_CARD_USES, lastUsedKey: '' }
+    };
+  }
+
+  function ensureEventCards(state) {
+    if (!state) return null;
+    if (!state.eventCards || !state.eventCards.police || !state.eventCards.workers) {
+      state.eventCards = createEventCardState();
+    }
+    ['police', 'workers'].forEach(function (side) {
+      const card = state.eventCards[side];
+      if (!Number.isFinite(card.uses)) card.uses = EVENT_CARD_USES;
+      if (!Number.isFinite(card.maxUses)) card.maxUses = EVENT_CARD_USES;
+      if (typeof card.lastUsedKey !== 'string') card.lastUsedKey = '';
+    });
+    return state.eventCards;
+  }
+
+  function eventPhaseKey(state) {
+    return state.round + ':' + state.phase;
+  }
+
+  function getEventNetworkUnits(state) {
+    const byId = new Map();
+    state.units.forEach(function (u) {
+      if (!u.alive || !u.placed || u.type !== 'organizer') return;
+      getBalanceNetwork(state, u.id).forEach(function (member) {
+        byId.set(member.id, member);
+      });
+    });
+    return state.units.filter(function (u) { return byId.has(u.id); });
+  }
+
+  function canUseEventCard(state, side) {
+    if (!state || state.status !== 'playing') return '对局已经结束。';
+    if (state.stage !== 'play') return '部署阶段不能使用事件卡。';
+    if (state.pendingPush) return '请先完成击退选择。';
+    if (state.phase !== side) return '只能在自己阵营阶段使用事件卡。';
+    if (!EVENT_CARD_DEFS[side]) return '没有这张事件卡。';
+    const cards = ensureEventCards(state);
+    const card = cards[side];
+    if (card.uses <= 0) return '本局次数已经用完。';
+    if (card.lastUsedKey === eventPhaseKey(state)) return '本回合已经使用过事件卡。';
+    if (side === 'police') {
+      if (!state.pressureStarted) return '舆论压力尚未开始累积。';
+      if (state.pressure <= 0) return '当前没有可降低的舆论压力。';
+    } else {
+      const network = getEventNetworkUnits(state);
+      if (!network.length) return '场上没有组织者网络。';
+      if (!network.some(function (u) { return u.sta < u.maxSta; })) return '串联网络中的单位耐力已满。';
+    }
+    return null;
+  }
+
+  function getEventCardStatus(state, side) {
+    const cards = ensureEventCards(state);
+    const card = cards[side];
+    const error = canUseEventCard(state, side);
+    return {
+      side: side,
+      name: EVENT_CARD_DEFS[side].name,
+      desc: EVENT_CARD_DEFS[side].desc,
+      amount: EVENT_CARD_DEFS[side].amount,
+      uses: card.uses,
+      maxUses: card.maxUses,
+      available: error === null,
+      error: error
+    };
+  }
+
+  function useEventCard(state, side) {
+    const error = canUseEventCard(state, side);
+    if (error) return { ok: false, message: error };
+    const cards = ensureEventCards(state);
+    const card = cards[side];
+    const def = EVENT_CARD_DEFS[side];
+    card.uses -= 1;
+    card.lastUsedKey = eventPhaseKey(state);
+
+    if (side === 'police') {
+      const before = state.pressure;
+      const after = Math.max(0, before - def.amount);
+      state.pressure = after;
+      addLog(state, '警方使用事件卡「' + def.name + '」：舆论压力 ' + before + '→' + after + '。', 'ability');
+      emitEffect(state, {
+        type: 'event',
+        card: 'network-pr',
+        cardName: def.name,
+        side: side,
+        amount: before - after,
+        pressureBefore: before,
+        pressureAfter: after
+      });
+      return {
+        ok: true,
+        side: side,
+        card: 'network-pr',
+        name: def.name,
+        amount: before - after,
+        pressure: after,
+        uses: card.uses
+      };
+    }
+
+    const network = getEventNetworkUnits(state);
+    const healed = [];
+    network.forEach(function (u) {
+      if (u.sta >= u.maxSta) return;
+      const before = u.sta;
+      u.sta += 1;
+      healed.push({
+        id: u.id,
+        type: u.type,
+        pos: { r: u.r, c: u.c },
+        before: before,
+        after: u.sta,
+        maxSta: u.maxSta
+      });
+    });
+    addLog(state, '工人方使用事件卡「' + def.name + '」：' + healed.length + ' 名串联单位恢复 1 点耐力。', 'ability');
+    emitEffect(state, {
+      type: 'event',
+      card: 'rally',
+      cardName: def.name,
+      side: side,
+      heals: healed,
+      network: network.map(function (u) {
+        return { id: u.id, type: u.type, pos: { r: u.r, c: u.c }, sta: u.sta, maxSta: u.maxSta };
+      })
+    });
+    return {
+      ok: true,
+      side: side,
+      card: 'rally',
+      name: def.name,
+      healed: healed.map(function (h) { return h.id; }),
+      uses: card.uses
+    };
+  }
+
   function createGame(options) {
     options = options || {};
     nextLogId = 1;
@@ -1292,6 +1514,7 @@
       droneCharger: clonePos(scenario.droneCharger),
       breachesUsed: 0,
       pendingPush: null,
+      eventCards: createEventCardState(),
       builds: [],
       effects: [],
       fxSeq: 0,
@@ -1989,14 +2212,38 @@
       pool -= 1;
     }
 
+    let healTarget = null;
+    const minAfter = Math.min.apply(null, network.map(function (u) { return u.sta; }));
+    const lowest = network.filter(function (u) { return u.sta === minAfter && u.sta < u.maxSta; });
+    if (lowest.length) {
+      lowest.sort(function (a, b) {
+        const ap = a.type === 'organizer' ? 0 : (a.type === 'info' ? 1 : 2);
+        const bp = b.type === 'organizer' ? 0 : (b.type === 'info' ? 1 : 2);
+        if (ap !== bp) return ap - bp;
+        return unitOrder(state, a) - unitOrder(state, b);
+      });
+      healTarget = lowest[0];
+      healTarget.sta += 1;
+    }
+
     org.acted = true;
     org.activated = true;
     const summary = network.map(function (u) { return u.name + ' ' + u.sta + '/' + u.maxSta; }).join('，');
-    addLog(state, org.name + ' 发动串联平衡（' + network.length + ' 人，总耐力 ' + total + '）：' + summary + '。', 'ability');
+    const healText = healTarget ? '；回复最低者 ' + healTarget.name + ' 1 点耐力' : '';
+    addLog(state, org.name + ' 发动串联平衡（' + network.length + ' 人，总耐力 ' + total + '）：' + summary + healText + '。', 'ability');
+    const healEffect = healTarget ? {
+      id: healTarget.id,
+      type: healTarget.type,
+      pos: { r: healTarget.r, c: healTarget.c },
+      before: healTarget.sta - 1,
+      after: healTarget.sta,
+      amount: 1
+    } : null;
     emitEffect(state, {
       type: 'balance',
       organizerId: org.id,
       organizerPos: { r: org.r, c: org.c },
+      heal: healEffect,
       network: network.map(function (u) {
         return {
           id: u.id,
@@ -2009,7 +2256,13 @@
         };
       })
     });
-    return { ok: true, network: network.map(function (u) { return u.id; }), total: total };
+    return {
+      ok: true,
+      network: network.map(function (u) { return u.id; }),
+      total: total,
+      healId: healTarget ? healTarget.id : null,
+      healAmount: healTarget ? 1 : 0
+    };
   }
 
   function getBreachOptions(state, engineerId) {
@@ -2451,6 +2704,14 @@
     performAttack: performAttack,
     choosePush: choosePush,
     effectsSince: effectsSince,
+    EVENT_CARD_DEFS: EVENT_CARD_DEFS,
+    EVENT_CARD_USES: EVENT_CARD_USES,
+    createEventCardState: createEventCardState,
+    ensureEventCards: ensureEventCards,
+    getEventNetworkUnits: getEventNetworkUnits,
+    canUseEventCard: canUseEventCard,
+    getEventCardStatus: getEventCardStatus,
+    useEventCard: useEventCard,
     getBalanceNetwork: getBalanceNetwork,
     performBalance: performBalance,
     getBreachOptions: getBreachOptions,

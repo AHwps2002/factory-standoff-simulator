@@ -109,6 +109,37 @@
           <div class="log-list" id="logList" aria-live="polite"></div>
         </section>
 
+        <section class="panel event-panel" id="eventPanel">
+          <div class="panel-title">
+            <h2>事件卡</h2>
+            <span class="panel-kicker">每方 2 次 · 每回合 1 次</span>
+          </div>
+          <div class="event-cards">
+            <div class="event-card police" id="eventCardPolice">
+              <div class="event-card-head">
+                <strong>网络公关</strong>
+                <span class="event-card-uses" id="eventPoliceUses">2 / 2</span>
+              </div>
+              <p class="event-card-desc">降低 2 点舆论压力。仅在警方阶段可用。</p>
+              <div class="event-card-foot">
+                <button class="btn btn-small btn-ghost" id="eventPoliceBtn" type="button">使用</button>
+                <span class="event-card-status" id="eventPoliceStatus"></span>
+              </div>
+            </div>
+            <div class="event-card workers" id="eventCardWorkers">
+              <div class="event-card-head">
+                <strong>即兴演讲</strong>
+                <span class="event-card-uses" id="eventWorkersUses">2 / 2</span>
+              </div>
+              <p class="event-card-desc">所有被组织者串联的单位回复 1 点耐力。仅在工人阶段可用。</p>
+              <div class="event-card-foot">
+                <button class="btn btn-small btn-ghost" id="eventWorkersBtn" type="button">使用</button>
+                <span class="event-card-status" id="eventWorkersStatus"></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <section class="panel terrain-panel" id="terrainPanel">
           <div class="panel-title">
             <h2>地形</h2>
@@ -198,12 +229,19 @@
 
       <h3>能力</h3>
       <ul>
-        <li><strong>组织者 · 串联：</strong>行动。选择自己与 2 格内通过相邻工人单位连通的网络（至少 2 个单位），把这些单位的总耐力重新尽量平均分配；总耐力不变。余数优先给耐力上限更高者，再优先组织者。</li>
+        <li><strong>组织者 · 串联：</strong>行动。选择自己与 2 格内通过相邻工人单位连通的网络（至少 2 个单位），把这些单位的总耐力重新尽量平均分配；余数优先给耐力上限更高者，再优先组织者。平衡后再回复网络中耐力最低的一个单位 1 点耐力，同耐力时优先组织者、信息员。</li>
         <li><strong>信息员 · 舆论：</strong>警方首次破拆障碍物后，每回合结束时，若信息员仍在地图上且未被屏蔽，压力 +1。即使耐力为 0 也会发声。</li>
         <li><strong>屏蔽车 · 屏蔽：</strong>半径 3 内的信息员无法增加压力，不需要视线。屏蔽车耐力为 0 时光环仍在，直到它被移除。</li>
         <li><strong>工程车 · 破障：</strong>总次数不限，但每次破障消耗 1 个行动。对相邻的卷帘门、铁丝网或路障使用：卷帘门变成开启的厂门，路障/铁丝网变成缺口。</li>
         <li><strong>罢工工人 · 设立路障：</strong>用 1 个行动选择相邻的空道路、水泥地或草地。目标格进入“在建路障”；下一整个回合施工者不能激活，施工在下一回合结束时完成。施工者被击退、被移除，或目标格在完工时被占据，则路障设立失败。</li>
         <li><strong>工人 / 警员 · 拆除路障：</strong>任何工人方单位或警员都可以用行动拆除相邻的木制路障，变成缺口。铁丝网和卷帘门不能通过这种方式拆除。</li>
+      </ul>
+
+      <h3>事件卡</h3>
+      <ul>
+        <li>双方各有 2 次事件卡，每方每回合最多使用 1 次；只能在各自阵营阶段使用，不消耗单位激活。事件卡不能替代单位的移动、攻击或行动。</li>
+        <li><strong>警方 · 网络公关：</strong>降低 2 点舆论压力。只能在舆论压力已经触发且高于 0 时使用。</li>
+        <li><strong>工人 · 即兴演讲：</strong>所有被组织者串联的单位（多个组织者网络取并集）回复 1 点耐力，不超过各自耐力上限。只能在至少有一个串联单位受损时使用。</li>
       </ul>
 
       <h3>力竭、休整与视线</h3>

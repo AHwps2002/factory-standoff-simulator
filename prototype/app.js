@@ -44,9 +44,10 @@
       <path d="M24.2 9.8c2.4 3 3.6 6.2 3.6 9.7s-1.2 6.7-3.6 9.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
     `,
     info: `
-      <rect x="8" y="5" width="16" height="22" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.4"/>
-      <path d="M12 10h8M12 14h8M12 18h5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
-      <path d="M19 5l5 5h-5z" fill="currentColor"/>
+      <rect x="4" y="7" width="10" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2.2"/>
+      <path d="M7.5 10h3M7.5 19h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <rect x="16" y="10" width="12" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="2.2"/>
+      <path d="M12.5 22h18.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
     `,
     officer: `
       <path d="M16 4l10 4v8.5c0 5.8-4.2 9.7-10 11.5-5.8-1.8-10-5.7-10-11.5V8z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
@@ -140,6 +141,14 @@
     els.importReplayBtn = document.getElementById('importReplayBtn');
     els.replayFileInput = document.getElementById('replayFileInput');
     els.unitLegend = document.getElementById('unitLegend');
+    els.eventCardPolice = document.getElementById('eventCardPolice');
+    els.eventCardWorkers = document.getElementById('eventCardWorkers');
+    els.eventPoliceUses = document.getElementById('eventPoliceUses');
+    els.eventWorkersUses = document.getElementById('eventWorkersUses');
+    els.eventPoliceBtn = document.getElementById('eventPoliceBtn');
+    els.eventWorkersBtn = document.getElementById('eventWorkersBtn');
+    els.eventPoliceStatus = document.getElementById('eventPoliceStatus');
+    els.eventWorkersStatus = document.getElementById('eventWorkersStatus');
     els.selectionPanel = document.getElementById('selectionPanel');
     els.selectionKicker = document.getElementById('selectionKicker');
     els.logList = document.getElementById('logList');
@@ -510,6 +519,8 @@
       const unit = res.unitId ? E.getUnit(game, res.unitId) : null;
       if (res.stepType === 'deploy') {
         aiStepLabel = unit ? 'AI 正在部署 ' + unit.name : 'AI 正在部署';
+      } else if (res.stepType === 'event') {
+        aiStepLabel = 'AI 使用事件卡：' + (res.cardName || '事件卡');
       } else if (res.stepType === 'unit') {
         aiStepLabel = unit ? 'AI 正在行动：' + unit.name : 'AI 正在行动';
       } else if (res.stepType === 'endDeployment') {
@@ -549,6 +560,7 @@
       droneCharger: Object.assign({}, game.droneCharger),
       breachesUsed: game.breachesUsed,
       pendingPush: game.pendingPush ? JSON.parse(JSON.stringify(game.pendingPush)) : null,
+      eventCards: game.eventCards ? JSON.parse(JSON.stringify(game.eventCards)) : E.createEventCardState(),
       builds: game.builds.map(function (build) { return Object.assign({}, build); }),
       logCount: game.log.length
     };
@@ -741,6 +753,7 @@
     state.log = (replay.record.log || []).slice(0, snapshot.state.logCount || 0);
     state.effects = [];
     state.fxSeq = 0;
+    E.ensureEventCards(state);
     game = state;
     replay.index = safeIndex;
     selectedId = null;
@@ -2036,6 +2049,7 @@
     consumeEffects();
     renderSelection();
     renderLog();
+    renderEventCards();
     renderHint();
     updateOnlineUi();
     updateAttackPreview();
@@ -2740,6 +2754,27 @@
       fxLine(layer, center, pos, 'fx-balance-line', '#69e5d2');
       fxRing(layer, pos, 24, '#9cf5e8', 90 + index * 40);
     });
+    if (effect.heal && fxPosVisible(vis, effect.heal.pos)) {
+      const healPos = centerFor(effect.heal.pos.r, effect.heal.pos.c);
+      fxRing(layer, healPos, 30, '#8df5ad', 170);
+      fxText(layer, healPos, '+1', 'fx-heal', -40);
+    }
+  }
+
+  function playEventEffect(layer, effect, vis) {
+    if (effect.side === 'police') {
+      const center = centerFor(Math.floor(game.rows / 2), Math.floor(game.cols / 2));
+      fxRing(layer, center, 120, '#8fd0ff');
+      fxRing(layer, center, 190, '#8fd0ff', 100);
+      fxText(layer, center, '网络公关 · 压力 -' + effect.amount, 'fx-label', -82);
+      return;
+    }
+    (effect.heals || []).forEach(function (heal, index) {
+      if (!fxPosVisible(vis, heal.pos)) return;
+      const pos = centerFor(heal.pos.r, heal.pos.c);
+      fxRing(layer, pos, 28, '#8df5ad', 60 + index * 45);
+      fxText(layer, pos, '+1', 'fx-heal', -38);
+    });
   }
 
   function playTerrainEffect(layer, effect, vis, kind) {
@@ -2807,6 +2842,7 @@
       else if (effect.type === 'attack') playAttackEffect(layer, effect, vis);
       else if (effect.type === 'push') playPushEffect(layer, effect, vis);
       else if (effect.type === 'balance') playBalanceEffect(layer, effect, vis);
+      else if (effect.type === 'event') playEventEffect(layer, effect, vis);
       else if (effect.type === 'breach') playTerrainEffect(layer, effect, vis, 'breach');
       else if (effect.type === 'dismantle') playTerrainEffect(layer, effect, vis, 'dismantle');
       else if (effect.type === 'buildStart') playTerrainEffect(layer, effect, vis, 'buildStart');
@@ -3106,6 +3142,59 @@
     }).join('');
   }
 
+  function renderEventCards() {
+    if (!game || !els.eventCardPolice) return;
+    E.ensureEventCards(game);
+    ['police', 'workers'].forEach(function (side) {
+      const status = E.getEventCardStatus(game, side);
+      const cardEl = side === 'police' ? els.eventCardPolice : els.eventCardWorkers;
+      const usesEl = side === 'police' ? els.eventPoliceUses : els.eventWorkersUses;
+      const btn = side === 'police' ? els.eventPoliceBtn : els.eventWorkersBtn;
+      const statusEl = side === 'police' ? els.eventPoliceStatus : els.eventWorkersStatus;
+      const canClick = !replay && canLocalAct() && !status.error;
+      let statusText = status.error || (canLocalAct() ? '可用' : '等待当前行动方');
+      if (replay) {
+        statusText = '复盘模式';
+      } else if (!status.error && !canLocalAct()) {
+        if (online && online.started) statusText = online.role === 'spectator' ? '观战中' : '等待你的阶段';
+        else if (isAISide(game.phase)) statusText = 'AI 行动中';
+        else if (game.status !== 'playing') statusText = '对局结束';
+        else statusText = '当前不可操作';
+      }
+      cardEl.classList.toggle('depleted', status.uses <= 0);
+      cardEl.classList.toggle('available', canClick);
+      usesEl.textContent = status.uses + ' / ' + status.maxUses;
+      btn.disabled = !canClick;
+      btn.title = canClick ? status.desc : (status.error || statusText);
+      statusEl.textContent = statusText;
+    });
+  }
+
+  function handleUseEventCard(side) {
+    if (replay) {
+      setToast('复盘模式下不能使用事件卡。');
+      return;
+    }
+    if (!canLocalAct()) {
+      setToast('现在不是你的行动阶段。');
+      return;
+    }
+    const res = E.useEventCard(game, side);
+    if (!res.ok) {
+      setToast(res.message);
+      return;
+    }
+    actionMode = null;
+    hoverAttackId = null;
+    sendOnlineState();
+    render();
+    if (side === 'police') {
+      setToast('网络公关：舆论压力降低 ' + res.amount + ' 点。');
+    } else {
+      setToast('即兴演讲：' + res.healed.length + ' 名串联单位回复 1 点耐力。');
+    }
+  }
+
   function renderHint() {
     if (replay) {
       els.hintBar.textContent = '战报复盘：使用棋盘上方工具栏切换步骤；点击“退出复盘”返回当前对局。';
@@ -3316,7 +3405,9 @@
     actionMode = null;
     sendOnlineState();
     render();
-    setToast('串联完成：' + res.network.length + ' 名工人的耐力已重新分配。');
+    const healedUnit = res.healId ? E.getUnit(game, res.healId) : null;
+    setToast('串联完成：' + res.network.length + ' 名工人的耐力已重新分配' +
+      (healedUnit ? '，' + healedUnit.name + ' 回复 1 点耐力。' : '。'));
   }
 
   function startMode(mode) {
@@ -3606,6 +3697,8 @@
 
     els.endPhaseBtn.addEventListener('click', handleEndPhase);
     if (els.skipAiBtn) els.skipAiBtn.addEventListener('click', skipAI);
+    if (els.eventPoliceBtn) els.eventPoliceBtn.addEventListener('click', function () { handleUseEventCard('police'); });
+    if (els.eventWorkersBtn) els.eventWorkersBtn.addEventListener('click', function () { handleUseEventCard('workers'); });
     if (els.exportReportBtn) els.exportReportBtn.addEventListener('click', exportBattleReport);
     if (els.importReplayBtn) els.importReplayBtn.addEventListener('click', function () {
       if (online && online.started) {

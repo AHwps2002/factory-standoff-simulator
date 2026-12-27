@@ -17,7 +17,7 @@ Open:
 
 The distribution zip is:
 
-`webview2/dist/Factory-Standoff-Simulator-0.16.0-win32-x64.zip`
+`webview2/dist/Factory-Standoff-Simulator-0.16.1-win32-x64.zip`
 
 The executable is currently unsigned. Windows SmartScreen may show a warning until a code-signing certificate is configured.
 

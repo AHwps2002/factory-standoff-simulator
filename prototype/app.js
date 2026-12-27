@@ -48,7 +48,18 @@
     { zh: '政治的第一步，是承认冲突真实存在。', en: 'The first step of politics is to admit that conflict is real.', sourceZh: '市议会听证记录', sourceEn: 'City Council hearing record' },
     { zh: '警察和工人之间，不该只剩下盾牌与路障。', en: 'Between police and workers, there should be more than shields and barricades.', sourceZh: '匿名巡警', sourceEn: 'Anonymous patrol officer' },
     { zh: '和平不是没有冲突，而是冲突不必用暴力收场。', en: 'Peace is not the absence of conflict, but conflict that does not have to end in violence.', sourceZh: '地方教堂调解会记录', sourceEn: 'Local church mediation record' },
-    { zh: '权力需要边界，诉求需要出口。', en: 'Power needs limits; grievances need an exit.', sourceZh: '独立观察员报告', sourceEn: 'Independent observer report' }
+    { zh: '权力需要边界，诉求需要出口。', en: 'Power needs limits; grievances need an exit.', sourceZh: '独立观察员报告', sourceEn: 'Independent observer report' },
+    { zh: '至今一切社会的历史都是阶级斗争的历史。', en: 'The history of all hitherto existing society is the history of class struggles.', sourceZh: '马克思、恩格斯《共产党宣言》（1848）', sourceEn: 'Karl Marx and Friedrich Engels, The Communist Manifesto (1848)', fictional: false },
+    { zh: '全世界无产者，联合起来！', en: 'Workers of the world, unite!', sourceZh: '马克思、恩格斯《共产党宣言》（1848）', sourceEn: 'Karl Marx and Friedrich Engels, The Communist Manifesto (1848)', fictional: false },
+    { zh: '工人阶级的解放必须由工人阶级自己来争取。', en: 'The emancipation of the working classes must be conquered by the working classes themselves.', sourceZh: '马克思《国际工人协会共同章程》（1864）', sourceEn: 'Karl Marx, General Rules of the International Working Men\'s Association (1864)', fictional: false },
+    { zh: '哲学家们只是用不同的方式解释世界，而问题在于改变世界。', en: 'The philosophers have only interpreted the world in various ways; the point is to change it.', sourceZh: '马克思《关于费尔巴哈的提纲》（1845）', sourceEn: 'Karl Marx, Theses on Feuerbach (1845)', fictional: false },
+    { zh: '各尽所能，按需分配。', en: 'From each according to his ability, to each according to his needs.', sourceZh: '马克思《哥达纲领批判》（1875）', sourceEn: 'Karl Marx, Critique of the Gotha Programme (1875)', fictional: false },
+    { zh: '无产者在这个革命中失去的只是锁链。他们获得的将是整个世界。', en: 'The proletarians have nothing to lose but their chains. They have a world to win.', sourceZh: '马克思、恩格斯《共产党宣言》（1848）', sourceEn: 'Karl Marx and Friedrich Engels, The Communist Manifesto (1848)', fictional: false },
+    { zh: '自由始终是不同思想者的自由。', en: 'Freedom is always the freedom of the one who thinks differently.', sourceZh: '罗莎·卢森堡《俄国革命》（1918）', sourceEn: 'Rosa Luxemburg, The Russian Revolution (1918)', fictional: false },
+    { zh: '只要还有下层阶级，我就在其中；只要还有罪犯，我就是其中之一；只要还有灵魂被关在监狱里，我就不是自由的。', en: 'While there is a lower class, I am in it; while there is a criminal element, I am of it; while there is a soul in prison, I am not free.', sourceZh: '尤金·V·德布斯，1918年坎顿演讲', sourceEn: 'Eugene V. Debs, speech in Canton, Ohio (1918)', fictional: false },
+    { zh: '权力不会在没有要求的情况下让步。过去不会，将来也不会。', en: 'Power concedes nothing without a demand. It never did and it never will.', sourceZh: '弗雷德里克·道格拉斯，1857年西印度群岛解放演讲', sourceEn: 'Frederick Douglass, West India Emancipation speech (1857)', fictional: false },
+    { zh: '警察就是公众，公众就是警察。', en: 'The police are the public and the public are the police.', sourceZh: '罗伯特·皮尔《皮尔原则》（传统归属）', sourceEn: 'Sir Robert Peel, Peelian Principles (attributed)', fictional: false },
+    { zh: '没有力量的正义是软弱的；没有正义的力量是暴政。', en: 'Justice without force is powerless; force without justice is tyrannical.', sourceZh: '布莱兹·帕斯卡《思想录》（1670）', sourceEn: 'Blaise Pascal, Pensées (1670)', fictional: false }
   ];
   let currentQuoteIndex = Math.floor(Math.random() * START_QUOTES.length);
 
@@ -580,8 +591,11 @@
     const quote = START_QUOTES[currentQuoteIndex % START_QUOTES.length];
     const lang = currentLanguage();
     const source = lang === 'en' ? quote.sourceEn : quote.sourceZh;
+    const sourcePrefix = quote.fictional === false
+      ? ''
+      : (lang === 'en' ? 'Fictional in-game document · ' : '游戏内虚构文献 · ');
     els.startQuote.textContent = '“' + (quote[lang] || quote.zh) + '”';
-    if (els.startQuoteSource) els.startQuoteSource.textContent = source ? '— ' + source : '';
+    if (els.startQuoteSource) els.startQuoteSource.textContent = source ? '— ' + sourcePrefix + source : '';
   }
 
   function syncLanguageSelects() {

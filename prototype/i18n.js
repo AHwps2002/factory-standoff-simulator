@@ -30,7 +30,7 @@
     '组织者、信息员和屏蔽车': 'Organizer, Info Officer and Jammer',
     '导出视角战报': 'Export View Report',
     '导出全局战报': 'Export Global Report',
-    '政治格言 · 游戏内档案': 'POLITICAL MAXIM · IN-GAME ARCHIVE',
+    '政治格言 · 随机摘录': 'POLITICAL MAXIM · RANDOM EXCERPT',
     '本回合尚未结束激活': 'Activation not ended this round',
     '−1 耐力 / +1 移动': '−1 Stamina / +1 Movement',
     '准备 1 回合': '1 round to prepare',

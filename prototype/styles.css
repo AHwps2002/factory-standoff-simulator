@@ -787,6 +787,23 @@ body[data-phase="workers"] .board-wrap {
   fill: #e9edf1;
 }
 
+.unit-icon {
+  color: #f4f9ff;
+  pointer-events: none;
+}
+
+.unit.workers .unit-icon {
+  color: #231608;
+}
+
+.unit.police .unit-icon {
+  color: #f4f9ff;
+}
+
+.unit.exhausted .unit-icon {
+  color: #e9edf1;
+}
+
 .unit.exhausted .unit-hp {
   fill: #e6eaee;
 }
@@ -1391,6 +1408,42 @@ body[data-phase="workers"] .board-wrap {
   color: #c9d2da;
   background: rgba(0, 0, 0, 0.18);
   font-size: 10.5px;
+}
+
+.unit-legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+  padding: 2px 16px 9px;
+}
+
+.legend-unit-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: #bdc8d2;
+  font-size: 11px;
+}
+
+.legend-unit-icon {
+  width: 21px;
+  height: 21px;
+  flex: 0 0 auto;
+  padding: 2px;
+  border-radius: 50%;
+  background: #27313a;
+  color: #f4f9ff;
+}
+
+.legend-unit-icon.workers {
+  background: #e6a04a;
+  color: #231608;
+}
+
+.legend-unit-icon.police {
+  background: #3f6f9e;
+  color: #f4f9ff;
 }
 
 .legend-grid {

@@ -1179,6 +1179,38 @@ test('交互特效：记录水炮攻击、破障与移动事件', function () {
   assert.strictEqual(moveState.effects[moveState.effects.length - 1].type, 'move');
 });
 
+test('组织者和信息员可以穿过友方单位，但不能停在友方单位上', function () {
+  const orgState = setupCustom([
+    { id: 'w-org-1', r: 1, c: 3 },
+    { id: 'w-worker-1', r: 1, c: 4 }
+  ]);
+  orgState.phase = 'workers';
+  const orgReach = E.getReachable(orgState, 'w-org-1');
+  assert.strictEqual(orgReach['1,4'], undefined, '友方单位所在格不能作为终点');
+  assert.notStrictEqual(orgReach['1,5'], undefined, '可以穿过友方单位到达后方');
+  assert.strictEqual(E.moveUnit(orgState, 'w-org-1', 1, 4).ok, false);
+  assert.strictEqual(E.moveUnit(orgState, 'w-org-1', 1, 5).ok, true);
+
+  const infoState = setupCustom([
+    { id: 'w-info-1', r: 1, c: 3 },
+    { id: 'w-worker-1', r: 1, c: 4 }
+  ]);
+  infoState.phase = 'workers';
+  const infoReach = E.getReachable(infoState, 'w-info-1');
+  assert.strictEqual(infoReach['1,4'], undefined);
+  assert.notStrictEqual(infoReach['1,5'], undefined);
+
+  const workerState = setupCustom([
+    { id: 'w-worker-1', r: 1, c: 3 },
+    { id: 'w-worker-2', r: 1, c: 4 }
+  ]);
+  workerState.phase = 'workers';
+  E.getUnit(workerState, 'w-worker-1').mp = 2;
+  const workerReach = E.getReachable(workerState, 'w-worker-1');
+  assert.strictEqual(workerReach['1,4'], undefined);
+  assert.strictEqual(workerReach['1,5'], undefined);
+});
+
 test('AI 分步执行：每次只推进一个单位或一次部署', function () {
   const deployState = E.createGame({ scenario: 'compact-7x6', deployment: true });
   const deployStep = E.aiNextStep(deployState);

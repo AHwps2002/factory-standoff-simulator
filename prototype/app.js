@@ -31,6 +31,52 @@
   };
 
   const VEHICLE_TYPES = { water: true, jammer: true, engineer: true };
+  const UNIT_ICON_SHAPES = {
+    worker: `
+      <path d="M5 21.5h22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+      <path d="M8 20.5c0-6.5 2.9-11 8-11s8 4.5 8 11z" fill="currentColor"/>
+      <path d="M14.5 10V7.5h3V10" fill="currentColor"/>
+    `,
+    organizer: `
+      <path d="M5.5 13.5L17 8v16L5.5 18.5z" fill="currentColor"/>
+      <path d="M8.5 18v6.5H14V20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>
+      <path d="M20.5 12.5c1.7 2.2 2.6 4.4 2.6 7s-.9 4.8-2.6 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M24.2 9.8c2.4 3 3.6 6.2 3.6 9.7s-1.2 6.7-3.6 9.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+    `,
+    info: `
+      <rect x="8" y="5" width="16" height="22" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.4"/>
+      <path d="M12 10h8M12 14h8M12 18h5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M19 5l5 5h-5z" fill="currentColor"/>
+    `,
+    officer: `
+      <path d="M16 4l10 4v8.5c0 5.8-4.2 9.7-10 11.5-5.8-1.8-10-5.7-10-11.5V8z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M16 9l2 4.2 4.6.6-3.4 3.2.8 4.6-4-2.2-4 2.2.8-4.6-3.4-3.2 4.6-.6z" fill="currentColor"/>
+    `,
+    water: `
+      <path d="M16 4.5c4.8 6 7.6 9.7 7.6 13.8a7.6 7.6 0 0 1-15.2 0c0-4.1 2.8-7.8 7.6-13.8z" fill="currentColor"/>
+      <circle cx="7" cy="14" r="2" fill="currentColor"/>
+      <circle cx="25" cy="12.5" r="2" fill="currentColor"/>
+      <circle cx="24.5" cy="23" r="1.6" fill="currentColor"/>
+    `,
+    jammer: `
+      <circle cx="16" cy="22" r="2.6" fill="currentColor"/>
+      <path d="M10.5 16.5c3.2-3.2 7.8-3.2 11 0M6.5 12.5c5.2-5.2 13.8-5.2 19 0M2.5 8.5c7.2-7.2 19.8-7.2 27 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M5 27L27 5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+    `,
+    engineer: `
+      <circle cx="16" cy="16" r="7.2" fill="none" stroke="currentColor" stroke-width="4"/>
+      <circle cx="16" cy="16" r="2.2" fill="currentColor"/>
+      <path d="M16 2.5v4.5M16 25v4.5M2.5 16H7M25 16h4.5M6.5 6.5l3.2 3.2M22.3 22.3l3.2 3.2M25.5 6.5l-3.2 3.2M9.7 22.3l-3.2 3.2" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+    `,
+    drone: `
+      <path d="M9.5 9.5l13 13M22.5 9.5l-13 13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+      <circle cx="8" cy="8" r="3.2" fill="currentColor"/>
+      <circle cx="24" cy="8" r="3.2" fill="currentColor"/>
+      <circle cx="8" cy="24" r="3.2" fill="currentColor"/>
+      <circle cx="24" cy="24" r="3.2" fill="currentColor"/>
+      <circle cx="16" cy="16" r="3" fill="currentColor"/>
+    `
+  };
   const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const ROOM_LENGTH = 5;
   const SAVED_MAPS_KEY = 'factory-standoff-maps-v1';
@@ -93,6 +139,7 @@
     els.exportReportBtn = document.getElementById('exportReportBtn');
     els.importReplayBtn = document.getElementById('importReplayBtn');
     els.replayFileInput = document.getElementById('replayFileInput');
+    els.unitLegend = document.getElementById('unitLegend');
     els.selectionPanel = document.getElementById('selectionPanel');
     els.selectionKicker = document.getElementById('selectionKicker');
     els.logList = document.getElementById('logList');
@@ -215,6 +262,34 @@
 
   function isVehicle(u) {
     return !!VEHICLE_TYPES[u.type];
+  }
+
+  function unitIconGroup(type, scale, yOffset) {
+    const shapes = UNIT_ICON_SHAPES[type] || UNIT_ICON_SHAPES.worker;
+    return '<g class="unit-icon" aria-hidden="true" transform="translate(0,' + (yOffset || 0) + ') scale(' + scale + ')">' +
+      '<g transform="translate(-16,-16)">' + shapes + '</g>' +
+    '</g>';
+  }
+
+  function unitLegendIcon(type, side) {
+    const shapes = UNIT_ICON_SHAPES[type] || UNIT_ICON_SHAPES.worker;
+    return '<svg class="legend-unit-icon ' + side + '" viewBox="0 0 32 32" aria-hidden="true">' + shapes + '</svg>';
+  }
+
+  function renderUnitLegend() {
+    if (!els.unitLegend) return;
+    const entries = [];
+    ['workers', 'police'].forEach(function (side) {
+      E.UNIT_TYPE_ORDER[side].forEach(function (type) {
+        entries.push(
+          '<span class="legend-unit-item">' +
+            unitLegendIcon(type, side) +
+            '<span>' + esc(E.UNIT_TYPES[type].label) + '</span>' +
+          '</span>'
+        );
+      });
+    });
+    els.unitLegend.innerHTML = entries.join('');
   }
 
   function isPristine(u) {
@@ -2310,6 +2385,7 @@
           '</g>';
       }
 
+      const iconScale = u.airborne && sharedAir ? 0.5 : (u.airborne ? 0.68 : (vehicle ? 0.86 : 0.8));
       const tooltipBits = [u.name, '耐力 ' + u.sta + '/' + u.maxSta, E.coordLabel(u.r, u.c)];
       if (u.airborne) tooltipBits.push('空中单位');
       if (u.type === 'drone') tooltipBits.push('电量 ' + u.energy + '/' + u.energyMax + '，充电桩 ' + E.coordLabel(E.DRONE_CHARGER.r, E.DRONE_CHARGER.c));
@@ -2323,7 +2399,7 @@
         '<title>' + esc(tooltipBits.join(' · ')) + '</title>',
         halo,
         shape,
-        '<text class="unit-char" y="' + charY + '">' + esc(u.short) + '</text>',
+        unitIconGroup(u.type, iconScale, charY),
         '<text class="unit-hp" y="' + hpY + '">' + u.sta + '/' + u.maxSta + '</text>',
         badges,
         '</g>'
@@ -3683,6 +3759,7 @@
 
   function init() {
     cacheEls();
+    renderUnitLegend();
     currentScenario = E.normalizeScenario(currentScenario || currentSetup.scenarioId);
     game = E.createGame({ scenario: currentScenario, deployment: currentSetup.deployment });
     beginBattleRecord(currentSetup.mode || 'hotseat');

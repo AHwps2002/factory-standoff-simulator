@@ -1459,6 +1459,7 @@
       return best;
     }
 
+    const canPassFriendly = u.type === 'organizer' || u.type === 'info';
     const frontier = [{ r: u.r, c: u.c, cost: 0 }];
 
     while (frontier.length) {
@@ -1473,7 +1474,9 @@
         const t = getTerrain(state, n.r, n.c);
         if (!t || !t.passable) continue;
         const occ = unitAt(state, n.r, n.c);
-        if (occ && occ.id !== u.id) continue;
+        if (occ && occ.id !== u.id) {
+          if (!canPassFriendly || occ.side !== u.side) continue;
+        }
         const nextCost = cur.cost + t.cost;
         if (nextCost > maxMp) continue;
         const k = posKey(n.r, n.c);
@@ -1482,6 +1485,15 @@
           frontier.push({ r: n.r, c: n.c, cost: nextCost });
         }
       }
+    }
+
+    if (canPassFriendly) {
+      Object.keys(best).forEach(function (key) {
+        if (key === startKey) return;
+        const parts = key.split(',');
+        const occ = unitAt(state, Number(parts[0]), Number(parts[1]));
+        if (occ && occ.id !== u.id) delete best[key];
+      });
     }
     return best;
   }

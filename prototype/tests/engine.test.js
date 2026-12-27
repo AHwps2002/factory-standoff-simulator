@@ -1245,7 +1245,7 @@ test('AI 组织者会在网络受损时使用串联', function () {
   assert(s.effects.some(function (effect) { return effect.type === 'balance'; }));
 });
 
-test('AI 工人会在组织者/信息员旁设立路障', function () {
+test('AI 工人会在围栏通道和敌方接近路线上设立路障', function () {
   const s = setupCustom([
     { id: 'w-worker-1', r: 1, c: 0 },
     { id: 'w-org-1', r: 1, c: 1 },
@@ -1258,8 +1258,16 @@ test('AI 工人会在组织者/信息员旁设立路障', function () {
   const info = E.getUnit(s, 'w-info-1');
   E.aiTakeTurn(s);
   assert(s.builds.length >= 2);
-  assert(s.builds.some(function (b) { return E.hexDistance({ r: b.r, c: b.c }, organizer) <= 1; }));
-  assert(s.builds.some(function (b) { return E.hexDistance({ r: b.r, c: b.c }, info) <= 1; }));
+  const fenceOpenings = new Set(['gate', 'gap', 'shutter', 'wire', 'barricade']);
+  assert(s.builds.some(function (b) {
+    return E.neighbors(s, b.r, b.c).some(function (p) {
+      return fenceOpenings.has(E.getTerrainId(s, p.r, p.c));
+    });
+  }));
+  assert(s.builds.some(function (b) {
+    return E.hexDistance({ r: b.r, c: b.c }, organizer) > 1 &&
+      E.hexDistance({ r: b.r, c: b.c }, info) > 1;
+  }));
 });
 
 test('AI 工人会在信息员被屏蔽时追击并攻击屏蔽车', function () {
@@ -1313,6 +1321,58 @@ test('AI 工人会同时分出护卫靠近组织者和信息员', function () {
   const workers = s.units.filter(function (u) { return u.alive && u.type === 'worker'; });
   assert(workers.some(function (w) { return E.hexDistance(w, organizer) <= 1; }));
   assert(workers.some(function (w) { return E.hexDistance(w, info) <= 1; }));
+});
+
+test('AI 信息员即使未被屏蔽也会主动向工人靠拢', function () {
+  const s = setupCustom([
+    { id: 'w-info-1', r: 1, c: 6 },
+    { id: 'w-worker-1', r: 1, c: 3 }
+  ]);
+  s.phase = 'workers';
+  E.getUnit(s, 'w-worker-1').activated = true;
+  const info = E.getUnit(s, 'w-info-1');
+  const worker = E.getUnit(s, 'w-worker-1');
+  const before = E.hexDistance(info, worker);
+  E.aiTakeTurn(s);
+  assert(E.hexDistance(info, worker) < before);
+});
+
+test('AI 组织者会向工人靠拢并离开暴露位置', function () {
+  const s = setupCustom([
+    { id: 'w-org-1', r: 1, c: 6 },
+    { id: 'w-worker-2', r: 1, c: 3 },
+    { id: 'p-officer-1', r: 7, c: 0 }
+  ]);
+  s.phase = 'workers';
+  E.getUnit(s, 'w-worker-2').activated = true;
+  const organizer = E.getUnit(s, 'w-org-1');
+  const worker = E.getUnit(s, 'w-worker-2');
+  const before = E.hexDistance(organizer, worker);
+  E.aiTakeTurn(s);
+  assert(E.hexDistance(organizer, worker) < before);
+});
+
+test('AI 工人不会被左侧佯攻全部调走，右侧仍留有护卫', function () {
+  const s = setupCustom([
+    { id: 'w-org-1', r: 1, c: 0 },
+    { id: 'w-info-1', r: 1, c: 1 },
+    { id: 'w-org-2', r: 1, c: 7 },
+    { id: 'w-info-2', r: 1, c: 8 },
+    { id: 'w-worker-1', r: 1, c: 2 },
+    { id: 'w-worker-2', r: 2, c: 0 },
+    { id: 'w-worker-3', r: 2, c: 2 },
+    { id: 'w-worker-4', r: 1, c: 6 },
+    { id: 'w-worker-5', r: 2, c: 6 },
+    { id: 'w-worker-6', r: 2, c: 8 },
+    { id: 'p-officer-1', r: 3, c: 2 }
+  ]);
+  s.phase = 'workers';
+  const rightOrganizer = E.getUnit(s, 'w-org-2');
+  const rightInfo = E.getUnit(s, 'w-info-2');
+  E.aiTakeTurn(s);
+  const workers = s.units.filter(function (u) { return u.alive && u.side === 'workers' && u.type === 'worker'; });
+  assert(workers.some(function (w) { return E.hexDistance(w, rightOrganizer) <= 1; }));
+  assert(workers.some(function (w) { return E.hexDistance(w, rightInfo) <= 1; }));
 });
 
 console.log('\n' + passed + ' tests passed.');

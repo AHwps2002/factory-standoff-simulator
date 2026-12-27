@@ -659,48 +659,94 @@
     return { unit: best, distance: bestDistance };
   }
 
-  function aiInfoPositionScore(state, unit, jammers, pos) {
-    let jammed = false;
-    let minJammer = 9;
-    jammers.forEach(function (j) {
-      const d = hexDistance(j, pos);
-      if (d <= JAM_RADIUS) jammed = true;
-      if (d < minJammer) minJammer = d;
-    });
+  function aiLeaderPositionScore(state, unit, pos) {
+    const isInfo = unit.type === 'info';
+    let score = 0;
 
-    let nearestOrganizer = 9;
-    let nearestAlly = 9;
-    let nearestEnemy = 9;
+    if (isInfo) {
+      let jammed = false;
+      state.units.forEach(function (u) {
+        if (u.alive && u.placed && u.type === 'jammer' && u.side !== unit.side &&
+          hexDistance(u, pos) <= JAM_RADIUS) {
+          jammed = true;
+        }
+      });
+      score += jammed ? -900 : 420;
+    }
+
+    let nearestEnemy = null;
+    let nearestEnemyDistance = 99;
+    let nearestWorkerDistance = 99;
+    let adjacentWorkers = 0;
+    let nearWorkers = 0;
+    let nearestOrganizerDistance = 99;
     state.units.forEach(function (u) {
       if (!u.alive || !u.placed || u.id === unit.id) return;
       const d = hexDistance(u, pos);
-      if (u.side === unit.side) {
-        if (u.type === 'organizer' && d < nearestOrganizer) nearestOrganizer = d;
-        if (d < nearestAlly) nearestAlly = d;
-      } else if (d < nearestEnemy) {
-        nearestEnemy = d;
+      if (u.side !== unit.side) {
+        if (d < nearestEnemyDistance) {
+          nearestEnemyDistance = d;
+          nearestEnemy = u;
+        }
+      } else if (u.type === 'worker') {
+        if (d < nearestWorkerDistance) nearestWorkerDistance = d;
+        if (d === 1) adjacentWorkers++;
+        if (d <= 2) nearWorkers++;
+      } else if (isInfo && u.type === 'organizer' && d < nearestOrganizerDistance) {
+        nearestOrganizerDistance = d;
       }
     });
 
-    let score = jammed ? -700 : 460;
-    score += Math.min(minJammer, 8) * 30;
-    if (nearestOrganizer <= 2) score += 50;
-    else score -= Math.min(nearestOrganizer - 2, 6) * 7;
-    if (nearestAlly <= 1) score += 18;
-    score += Math.min(nearestEnemy, 6) * 7;
+    score += Math.min(adjacentWorkers, 2) * 120;
+    score += Math.min(nearWorkers, 3) * 35;
+    if (nearestWorkerDistance <= 2) score += 50;
+    if (isInfo) {
+      if (nearestOrganizerDistance <= 2) score += 90;
+      else score -= Math.min(nearestOrganizerDistance - 2, 6) * 8;
+    } else {
+      score += Math.min(nearWorkers, 4) * 18;
+    }
+
+    if (nearestEnemy) {
+      let screenBonus = 0;
+      state.units.forEach(function (w) {
+        if (!w.alive || !w.placed || w.side !== unit.side || w.type !== 'worker') return;
+        if (hexDistance(w, pos) <= 2 && hexDistance(w, nearestEnemy) < nearestEnemyDistance) {
+          screenBonus = Math.max(screenBonus, 85);
+        }
+      });
+      score += screenBonus;
+      if (nearestEnemyDistance <= 1) score -= 520;
+      else if (nearestEnemyDistance <= 2) score -= 230;
+      else if (nearestEnemyDistance <= 3) score -= 90;
+      else if (nearestEnemyDistance <= 4) score -= 30;
+    }
+
+    state.units.forEach(function (e) {
+      if (!e.alive || !e.placed || e.side === unit.side || e.type !== 'water') return;
+      const d = hexDistance(e, pos);
+      if (d <= e.range && hasLineOfSight(state, e, pos)) score -= 280;
+      else if (d <= 6 && !hasLineOfSight(state, e, pos)) score += 45;
+    });
+
+    let coverTiles = 0;
+    neighbors(state, pos.r, pos.c).forEach(function (p) {
+      const t = getTerrain(state, p.r, p.c);
+      if (t && !t.passable) coverTiles++;
+    });
+    score += Math.min(coverTiles, 2) * 14;
     return score;
   }
 
+  function aiLeaderMove(state, unit, minGain) {
+    return aiMoveToBest(state, unit, function (pos) {
+      return aiLeaderPositionScore(state, unit, pos);
+    }, minGain);
+  }
+
   function aiInfoActivate(state, unit) {
-    const jammers = state.units.filter(function (u) {
-      return u.alive && u.placed && u.type === 'jammer' && u.side !== unit.side;
-    });
-    if (jammers.length) {
-      const currentlyJammed = isJammed(state, unit);
-      aiMoveToBest(state, unit, function (pos) {
-        return aiInfoPositionScore(state, unit, jammers, pos);
-      }, currentlyJammed ? 0 : 180);
-    }
+    const jammed = isJammed(state, unit);
+    aiLeaderMove(state, unit, jammed ? 0 : 95);
     return aiAttack(state, unit);
   }
 
@@ -727,15 +773,49 @@
     }).length;
   }
 
-  function aiWorkerBuild(state, unit, ward, threat) {
-    if (!ward) return false;
-    if (hexDistance(unit, ward) > 1) return false;
-    const alreadyProtected = neighbors(state, ward.r, ward.c).some(function (p) {
+  function aiAllyHasProtection(state, ally) {
+    return neighbors(state, ally.r, ally.c).some(function (p) {
       if (getTerrainId(state, p.r, p.c) === 'barricade') return true;
       return state.builds.some(function (b) { return b.r === p.r && b.c === p.c; });
     });
-    if (alreadyProtected) return false;
+  }
 
+  function aiBuildStrategicSiteValue(state, pos, protectedAllies) {
+    const terrain = getTerrainId(state, pos.r, pos.c);
+    let score = 0;
+    if (terrain === 'road' || terrain === 'concrete') score += 15;
+    if (terrain === 'grass') score -= 5;
+
+    const around = neighbors(state, pos.r, pos.c);
+    const fenceAdjacent = around.some(function (p) {
+      const id = getTerrainId(state, p.r, p.c);
+      return id === 'gate' || id === 'gap' || id === 'shutter' || id === 'wire' || id === 'barricade';
+    });
+    if (fenceAdjacent) score += 60;
+
+    const passableNeighbors = around.filter(function (p) {
+      return isPassableTerrain(state, p.r, p.c);
+    }).length;
+    if (passableNeighbors <= 2) score += 45;
+    else if (passableNeighbors === 3) score += 25;
+
+    protectedAllies.forEach(function (ally) {
+      const threat = aiNearestThreat(state, 'workers', ally);
+      if (!threat.unit) return;
+      const distanceToAlly = hexDistance(pos, ally);
+      const distanceToThreat = hexDistance(pos, threat.unit);
+      const allyThreatDistance = hexDistance(ally, threat.unit);
+      if (distanceToAlly <= 4 && distanceToThreat < allyThreatDistance && distanceToThreat < distanceToAlly) {
+        score += 40;
+      }
+    });
+    return score;
+  }
+
+  function aiWorkerBuild(state, unit, ward, threat) {
+    if (!ward) return false;
+    const protectedAllies = aiProtectedAllies(state, unit.side);
+    const wardHasProtection = aiAllyHasProtection(state, ward);
     const options = getBuildOptions(state, unit.id);
     if (!options.length) return false;
     let best = null;
@@ -744,15 +824,21 @@
       const terrain = getTerrainId(state, p.r, p.c);
       const dWard = hexDistance(p, ward);
       let score = 0;
-      if (dWard === 1) score += 80;
-      else if (dWard === 2) score += 15;
-      else score -= 30;
+      if (dWard === 1) score += 50;
+      else if (dWard === 2) score += 10;
+      else score -= 20;
+      if (!wardHasProtection && dWard === 1) score += 30;
       if (threat && threat.unit) {
         const dThreat = hexDistance(p, threat.unit);
         const wardThreat = hexDistance(ward, threat.unit);
-        if (dThreat < wardThreat) score += 60;
+        if (dThreat < wardThreat) score += 45;
         score -= Math.min(dThreat, 4) * 3;
       }
+      const coversProtectedAlly = protectedAllies.some(function (ally) {
+        return hexDistance(p, ally) <= 1 && aiAllyHasProtection(state, ally);
+      });
+      if (coversProtectedAlly) score -= 180;
+      score += aiBuildStrategicSiteValue(state, p, protectedAllies);
       if (terrain === 'road' || terrain === 'concrete') score += 15;
       if (terrain === 'grass') score -= 5;
       if (score > bestScore) {
@@ -760,7 +846,7 @@
         best = p;
       }
     });
-    if (!best || bestScore < 65) return false;
+    if (!best || bestScore < 80) return false;
     return startBuild(state, unit.id, best.r, best.c).ok;
   }
 
@@ -795,9 +881,15 @@
         }
       });
       if (nearestJammer && nearestJammerDistance <= 7) {
-        const moved = aiMoveToward(state, unit, nearestJammer);
-        if (aiAttack(state, unit, bonusFn)) return true;
-        if (moved) return true;
+        const closerWorkers = state.units.filter(function (w) {
+          return w.alive && w.placed && w.id !== unit.id && w.side === unit.side && w.type === 'worker' &&
+            hexDistance(w, nearestJammer) < nearestJammerDistance;
+        }).length;
+        if (closerWorkers < 2) {
+          const moved = aiMoveToward(state, unit, nearestJammer);
+          if (aiAttack(state, unit, bonusFn)) return true;
+          if (moved) return true;
+        }
       }
     }
 
@@ -808,12 +900,12 @@
       const threat = aiNearestThreat(state, unit.side, ally);
       const ownDistance = hexDistance(unit, ally);
       const guards = aiWorkerGuardCount(state, unit, ally);
-      let score = -ownDistance * 10 - threat.distance * 8;
+      let score = -ownDistance * 14 - threat.distance * 8;
       if (ally.type === 'organizer') score += 45;
       if (ally.type === 'info') score += 42;
-      if (guards === 0) score += 125;
-      else if (guards === 1) score += 35;
-      else score -= 55;
+      if (guards === 0) score += 180;
+      else if (guards === 1) score += 70;
+      else score -= 320;
       if (ally.type === 'info' && isJammed(state, ally)) score += 160;
       if (score > bestWardScore) {
         bestWardScore = score;
@@ -888,6 +980,20 @@
     }
 
     if (unit.type === 'organizer') {
+      const networkBefore = getBalanceNetwork(state, unit.id);
+      const maxBefore = networkBefore.reduce(function (sum, u) { return sum + u.maxSta; }, 0);
+      const currentBefore = networkBefore.reduce(function (sum, u) { return sum + u.sta; }, 0);
+      const hasDeficit = networkBefore.length >= 2 && currentBefore < maxBefore;
+      const threat = aiNearestThreat(state, unit.side, unit);
+      const guarded = state.units.some(function (w) {
+        return w.alive && w.placed && w.side === unit.side && w.type === 'worker' &&
+          hexDistance(w, unit) <= 1;
+      });
+      const inDanger = threat.distance <= 3 || !guarded;
+      if (!hasDeficit || inDanger) {
+        aiLeaderMove(state, unit, hasDeficit ? 0 : 110);
+      }
+
       const network = getBalanceNetwork(state, unit.id);
       if (network.length >= 2) {
         const max = network.reduce(function (sum, u) { return sum + u.maxSta; }, 0);

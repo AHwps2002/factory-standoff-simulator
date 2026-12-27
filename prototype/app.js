@@ -346,7 +346,7 @@
   }
 
   function viewingSide() {
-    if (replay) return null;
+    if (replay) return replay.viewerSide || null;
     if (online) {
       if (online.role === 'spectator') return null;
       return online.mySide || game.phase;
@@ -354,6 +354,26 @@
     if (localMode === 'watch') return null;
     if (localMode === 'ai') return humanSide;
     return game.phase;
+  }
+
+  function logVisibleToSide(entry, side) {
+    if (!side) return true;
+    return !entry.sides || entry.sides.indexOf(side) >= 0;
+  }
+
+  function filterLogEntriesForSide(entries, side) {
+    if (!side) return entries.slice();
+    return entries.filter(function (entry) { return logVisibleToSide(entry, side); });
+  }
+
+  function snapshotForSide(snapshotState, side) {
+    const copy = JSON.parse(JSON.stringify(snapshotState));
+    if (side) {
+      copy.units = copy.units.filter(function (u) {
+        return u.side === side || E.isUnitVisibleToSide(snapshotState, u, side);
+      });
+    }
+    return copy;
   }
 
   function canLocalAct() {
@@ -646,13 +666,26 @@
     }
     const record = replay ? replay.record : battleRecord;
     if (!record || !record.snapshots.length) return null;
-    const log = replay ? (record.log || []) : game.log.slice();
-    const lastSnapshot = record.snapshots[record.snapshots.length - 1].state;
+    const viewerSide = replay ? (replay.viewerSide || null) : viewingSide();
+    const fullLog = replay ? (record.log || []) : game.log.slice();
+    const log = filterLogEntriesForSide(fullLog, viewerSide);
+    const snapshots = record.snapshots.map(function (snapshot) {
+      const originalCount = snapshot.state.logCount || 0;
+      const state = snapshotForSide(snapshot.state, viewerSide);
+      state.logCount = filterLogEntriesForSide(fullLog.slice(0, originalCount), viewerSide).length;
+      return {
+        index: snapshot.index,
+        label: snapshot.label,
+        state: state
+      };
+    });
+    const lastSnapshot = snapshots[snapshots.length - 1].state;
     const now = new Date();
     const lines = [
       '工厂对峙模拟器 · 战报',
       '地图：' + record.scenarioName + '（' + record.cols + '×' + record.rows + '）',
       '模式：' + battleSourceLabel(record.source),
+      '视角：' + (viewerSide ? E.getSideName(viewerSide) + '视野' : '全局'),
       '结果：' + battleResultLabel(lastSnapshot),
       '回合：' + lastSnapshot.round + ' / ' + lastSnapshot.roundLimit + ' · 压力：' + lastSnapshot.pressure + ' / ' + lastSnapshot.pressureMax,
       '',
@@ -669,6 +702,7 @@
       source: record.source || 'hotseat',
       sourceLabel: battleSourceLabel(record.source),
       humanSide: record.humanSide || null,
+      viewerSide: viewerSide,
       scenario: {
         id: record.scenarioId,
         name: record.scenarioName,
@@ -688,7 +722,7 @@
       },
       reportText: lines.join('\n'),
       log: log,
-      snapshots: record.snapshots
+      snapshots: snapshots
     };
   }
 
@@ -758,6 +792,11 @@
     state.log = (replay.record.log || []).slice(0, snapshot.state.logCount || 0);
     state.effects = [];
     state.fxSeq = 0;
+    if (replay.viewerSide) {
+      state.units = state.units.filter(function (u) {
+        return u.side === replay.viewerSide || E.isUnitVisibleToSide(snapshot.state, u, replay.viewerSide);
+      });
+    }
     E.ensureEventCards(state);
     game = state;
     replay.index = safeIndex;
@@ -798,6 +837,7 @@
       index: 0,
       playing: false,
       timer: null,
+      viewerSide: record.viewerSide || null,
       saved: saved
     };
     stopReplayPlayback();
@@ -3138,7 +3178,7 @@
   }
 
   function renderLog() {
-    const all = game.log;
+    const all = filterLogEntriesForSide(game.log, viewingSide());
     const shown = all.slice(-90).reverse();
     els.logCount.textContent = all.length + ' 条';
     els.logList.innerHTML = shown.map(function (entry) {

@@ -1285,16 +1285,35 @@
     return { ok: true };
   }
 
-  function addLog(state, text, kind) {
+  function otherSide(side) {
+    return side === 'workers' ? 'police' : (side === 'police' ? 'workers' : null);
+  }
+
+  function actorLogSides(state, actor, extraUnits) {
+    if (!actor) return null;
+    const sides = [actor.side];
+    const other = otherSide(actor.side);
+    const visibleUnits = [actor].concat(extraUnits || []);
+    if (other && visibleUnits.every(function (u) {
+      return !u || u.side === other || isUnitVisibleToSide(state, u, other);
+    })) {
+      sides.push(other);
+    }
+    return sides;
+  }
+
+  function addLog(state, text, kind, sides) {
     if (!state) return;
-    state.log.push({
+    const entry = {
       id: nextLogId++,
       round: state.round,
       phase: state.phase,
       stage: state.stage || 'play',
       kind: kind || 'info',
       text: text
-    });
+    };
+    if (Array.isArray(sides) && sides.length) entry.sides = sides.slice();
+    state.log.push(entry);
   }
 
   function emitEffect(state, effect) {
@@ -1473,7 +1492,7 @@
         maxSta: u.maxSta
       });
     });
-    addLog(state, '工人方使用事件卡「' + def.name + '」：' + healed.length + ' 名串联单位恢复 1 点耐力。', 'ability');
+    addLog(state, '工人方使用事件卡「' + def.name + '」：所有被串联单位回复 1 点耐力。', 'ability');
     emitEffect(state, {
       type: 'event',
       card: 'rally',
@@ -1650,7 +1669,7 @@
     const before = u.sta;
     u.sta -= 1;
     u.boostUsed = true;
-    addLog(state, u.name + ' 强行军：耐力 ' + before + '→' + u.sta + '，本回合移动力 +1。', 'move');
+    addLog(state, u.name + ' 强行军：耐力 ' + before + '→' + u.sta + '，本回合移动力 +1。', 'move', actorLogSides(state, u));
     return { ok: true };
   }
 
@@ -1669,7 +1688,7 @@
     if (u.moved || u.acted) return { ok: false, message: '移动或行动之后不能撤销强行军。' };
     u.sta = Math.min(u.maxSta, u.sta + 1);
     u.boostUsed = false;
-    addLog(state, u.name + ' 撤销强行军：耐力恢复为 ' + u.sta + '。', 'move');
+    addLog(state, u.name + ' 撤销强行军：耐力恢复为 ' + u.sta + '。', 'move', actorLogSides(state, u));
     return { ok: true };
   }
 
@@ -1748,7 +1767,7 @@
     u.r = r;
     u.c = c;
     u.moved = true;
-    addLog(state, u.name + ' 移动到 ' + coordLabel(r, c) + '。', 'move');
+    addLog(state, u.name + ' 移动到 ' + coordLabel(r, c) + '。', 'move', actorLogSides(state, u));
     emitEffect(state, {
       type: 'move',
       unitId: u.id,
@@ -1923,7 +1942,7 @@
     const build = getBuildForUnit(state, unit.id);
     if (build) {
       state.builds = state.builds.filter(function (b) { return b !== build; });
-      addLog(state, unit.name + ' 被移除，正在准备的路障施工中止。', 'terrain');
+      addLog(state, unit.name + ' 被移除，正在准备的路障施工中止。', 'terrain', actorLogSides(state, unit));
     }
     unit.alive = false;
     unit.sta = 0;
@@ -1936,7 +1955,7 @@
     build.failed = true;
     build.failReason = reason;
     if (reason === 'pushed') {
-      addLog(state, unit.name + ' 被击退，正在准备的路障施工失败。', 'terrain');
+      addLog(state, unit.name + ' 被击退，正在准备的路障施工失败。', 'terrain', actorLogSides(state, unit));
     }
     return build;
   }
@@ -2056,11 +2075,11 @@
       });
       removeUnit(state, target);
       if (wasAir) {
-        addLog(state, target.name + ' 在力竭状态下遭到正下方攻击，被击落！', 'capture');
+        addLog(state, target.name + ' 在力竭状态下遭到正下方攻击，被击落！', 'capture', actorLogSides(state, attacker, [target]));
       } else if (side === 'workers') {
-        addLog(state, target.name + ' 在力竭状态下遭到近战攻击，被捕！', 'capture');
+        addLog(state, target.name + ' 在力竭状态下遭到近战攻击，被捕！', 'capture', actorLogSides(state, attacker, [target]));
       } else {
-        addLog(state, target.name + ' 在力竭状态下遭到近战攻击，退出战斗。', 'capture');
+        addLog(state, target.name + ' 在力竭状态下遭到近战攻击，退出战斗。', 'capture', actorLogSides(state, attacker, [target]));
       }
       checkOrganizers(state);
       return { ok: true, captured: true, targetId: target.id };
@@ -2078,7 +2097,7 @@
       if (vuln.surrounded) labels.push('围攻 +1');
       bonusText = '（' + labels.join('，') + '）';
     }
-    addLog(state, attacker.name + ' 攻击 ' + target.name + bonusText + '：耐力 ' + before + '→' + target.sta + '。', 'attack');
+    addLog(state, attacker.name + ' 攻击 ' + target.name + bonusText + '：耐力 ' + before + '→' + target.sta + '。', 'attack', actorLogSides(state, attacker, [target]));
     emitEffect(state, {
       type: 'attack',
       attackerId: attacker.id,
@@ -2245,7 +2264,7 @@
     org.activated = true;
     const summary = network.map(function (u) { return u.name + ' ' + u.sta + '/' + u.maxSta; }).join('，');
     const healText = healTarget ? '；回复最低者 ' + healTarget.name + ' 1 点耐力' : '';
-    addLog(state, org.name + ' 发动串联平衡（' + network.length + ' 人，总耐力 ' + total + '）：' + summary + healText + '。', 'ability');
+    addLog(state, org.name + ' 发动串联平衡（' + network.length + ' 人，总耐力 ' + total + '）：' + summary + healText + '。', 'ability', actorLogSides(state, org, network));
     const healEffect = healTarget ? {
       id: healTarget.id,
       type: healTarget.type,
@@ -2307,7 +2326,7 @@
     state.pressureStarted = true;
     u.acted = true;
     u.activated = true;
-    addLog(state, u.name + ' 破障（' + coordLabel(r, c) + '）：' + TERRAIN[terrainId].name + ' → ' + TERRAIN[targetId].name + '。', 'terrain');
+    addLog(state, u.name + ' 破障（' + coordLabel(r, c) + '）：' + TERRAIN[terrainId].name + ' → ' + TERRAIN[targetId].name + '。', 'terrain', actorLogSides(state, u));
     emitEffect(state, {
       type: 'breach',
       unitId: u.id,
@@ -2349,7 +2368,7 @@
     state.board[r][c] = 'gap';
     u.acted = true;
     u.activated = true;
-    addLog(state, u.name + ' 拆除路障（' + coordLabel(r, c) + '），形成缺口。', 'terrain');
+    addLog(state, u.name + ' 拆除路障（' + coordLabel(r, c) + '），形成缺口。', 'terrain', actorLogSides(state, u));
     emitEffect(state, {
       type: 'dismantle',
       unitId: u.id,
@@ -2406,7 +2425,7 @@
     state.builds.push(build);
     u.acted = true;
     u.activated = true;
-    addLog(state, u.name + ' 开始在 ' + coordLabel(r, c) + ' 设立路障。下一回合该单位不能激活；若被击退，施工失败。', 'terrain');
+    addLog(state, u.name + ' 开始在 ' + coordLabel(r, c) + ' 设立路障。下一回合该单位不能激活；若被击退，施工失败。', 'terrain', actorLogSides(state, u));
     emitEffect(state, {
       type: 'buildStart',
       unitId: u.id,
@@ -2427,7 +2446,7 @@
     if (u.activated) return { ok: false, message: '该单位本回合已经结束激活了。' };
     if (state.pendingPush) return { ok: false, message: '请先完成击退方向的选择。' };
     u.activated = true;
-    addLog(state, u.name + ' 结束激活。', 'system');
+    addLog(state, u.name + ' 结束激活。', 'system', actorLogSides(state, u));
     return { ok: true };
   }
 
@@ -2469,11 +2488,14 @@
       if (u.attacked || u.moved || u.acted || u.boostUsed) return;
       if (u.sta >= u.maxSta) return;
       u.sta += 1;
-      recovered.push(u.name + '（' + u.sta + '/' + u.maxSta + '）');
+      recovered.push({ side: u.side, text: u.name + '（' + u.sta + '/' + u.maxSta + '）' });
     });
-    if (recovered.length) {
-      addLog(state, '回合结束休整：' + recovered.join('、') + ' 各回复 1 点耐力。', 'rest');
-    }
+    ['workers', 'police'].forEach(function (side) {
+      const names = recovered.filter(function (r) { return r.side === side; }).map(function (r) { return r.text; });
+      if (names.length) {
+        addLog(state, '回合结束休整：' + names.join('、') + ' 各回复 1 点耐力。', 'rest', [side]);
+      }
+    });
     return recovered.length;
   }
 
@@ -2502,7 +2524,7 @@
       } else if (reason === 'terrain') {
         addLog(state, '路障施工失败：' + coordLabel(b.r, b.c) + ' 的地形已经改变。', 'terrain');
       } else if (reason === 'displaced') {
-        addLog(state, '路障施工失败：' + (builder ? builder.name : '施工者') + ' 已不在目标格旁。', 'terrain');
+        addLog(state, '路障施工失败：' + (builder ? builder.name : '施工者') + ' 已不在目标格旁。', 'terrain', builder ? actorLogSides(state, builder) : null);
       }
       // 'pushed' 在击退发生时已经写入战报；'removed' 在单位被移除时已中止。
       emitEffect(state, {
@@ -2528,16 +2550,16 @@
       if (u.r === charger.r && u.c === charger.c) {
         if (u.energy < u.energyMax) {
           u.energy = u.energyMax;
-          addLog(state, u.name + ' 在充电桩充电，电量恢复至 ' + u.energy + '/' + u.energyMax + '。', 'system');
+          addLog(state, u.name + ' 在充电桩充电，电量恢复至 ' + u.energy + '/' + u.energyMax + '。', 'system', actorLogSides(state, u));
         }
         return;
       }
       u.energy = Math.max(0, u.energy - 1);
       if (u.energy <= 0) {
         removeUnit(state, u);
-        addLog(state, u.name + ' 电量耗尽，坠毁。', 'system');
+        addLog(state, u.name + ' 电量耗尽，坠毁。', 'system', actorLogSides(state, u));
       } else {
-        addLog(state, u.name + ' 电量下降至 ' + u.energy + '/' + u.energyMax + '。', 'system');
+        addLog(state, u.name + ' 电量下降至 ' + u.energy + '/' + u.energyMax + '。', 'system', actorLogSides(state, u));
       }
     });
   }
@@ -2554,7 +2576,7 @@
       infos.forEach(function (u) {
         if (isJammed(state, u)) {
           jammed++;
-          addLog(state, u.name + ' 处于屏蔽范围内，未增加舆论压力。', 'pressure');
+          addLog(state, u.name + ' 处于屏蔽范围内，未增加舆论压力。', 'pressure', actorLogSides(state, u));
           const jammers = getJammersForInfo(state, u);
           emitEffect(state, {
             type: 'jamBlock',

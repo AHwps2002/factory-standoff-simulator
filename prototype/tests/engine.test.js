@@ -1259,6 +1259,27 @@ test('攻击预览：伤害、力竭、击退与逮捕信息不修改局面', fu
   assert.strictEqual(E.getUnit(s2, 'w-worker-1').alive, true);
 });
 
+test('战报日志按视野过滤：隐藏单位行动不暴露给另一方', function () {
+  const hidden = setupCustom([
+    { id: 'w-worker-1', r: 2, c: 1 },
+    { id: 'p-officer-1', r: 7, c: 4 }
+  ]);
+  hidden.phase = 'workers';
+  assert.strictEqual(E.moveUnit(hidden, 'w-worker-1', 2, 2).ok, true);
+  const hiddenEntry = hidden.log[hidden.log.length - 1];
+  assert.deepStrictEqual(hiddenEntry.sides, ['workers']);
+
+  const visible = setupCustom([
+    { id: 'w-worker-1', r: 3, c: 1 },
+    { id: 'p-officer-1', r: 3, c: 3 }
+  ]);
+  visible.phase = 'workers';
+  assert.strictEqual(E.moveUnit(visible, 'w-worker-1', 3, 2).ok, true);
+  const visibleEntry = visible.log[visible.log.length - 1];
+  assert(visibleEntry.sides.includes('workers'));
+  assert(visibleEntry.sides.includes('police'));
+});
+
 test('交互特效：记录水炮攻击、破障与移动事件', function () {
   const attackState = setupCustom([
     { id: 'w-worker-1', r: 3, c: 2, sta: 3 },

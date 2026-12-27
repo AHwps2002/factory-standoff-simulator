@@ -745,8 +745,78 @@
   }
 
   function aiInfoActivate(state, unit) {
-    const jammed = isJammed(state, unit);
-    aiLeaderMove(state, unit, jammed ? 0 : 95);
+    if (isJammed(state, unit)) {
+      const reachable = getReachable(state, unit.id);
+      const positions = Object.keys(reachable).map(function (key) {
+        const parts = key.split(',');
+        return { r: Number(parts[0]), c: Number(parts[1]) };
+      });
+      const safePositions = positions.filter(function (pos) {
+        return !isPositionJammed(state, pos);
+      });
+      if (safePositions.length) {
+        let best = null;
+        let bestScore = -Infinity;
+        safePositions.forEach(function (pos) {
+          const score = aiLeaderPositionScore(state, unit, pos);
+          if (score > bestScore) {
+            bestScore = score;
+            best = pos;
+          }
+        });
+        if (best && (best.r !== unit.r || best.c !== unit.c)) {
+          moveUnit(state, unit.id, best.r, best.c);
+        }
+        return aiAttack(state, unit);
+      }
+
+      if (canBoost(state, unit.id)) {
+        const originalBoost = unit.boostUsed;
+        unit.boostUsed = true;
+        const boostedReach = getReachable(state, unit.id);
+        unit.boostUsed = originalBoost;
+        const boostedSafe = Object.keys(boostedReach).map(function (key) {
+          const parts = key.split(',');
+          return { r: Number(parts[0]), c: Number(parts[1]) };
+        }).filter(function (pos) {
+          return !isPositionJammed(state, pos);
+        });
+        if (boostedSafe.length) {
+          const boosted = forceMarch(state, unit.id);
+          if (boosted.ok) {
+            let best = null;
+            let bestScore = -Infinity;
+            boostedSafe.forEach(function (pos) {
+              const score = aiLeaderPositionScore(state, unit, pos);
+              if (score > bestScore) {
+                bestScore = score;
+                best = pos;
+              }
+            });
+            if (best && (best.r !== unit.r || best.c !== unit.c)) {
+              moveUnit(state, unit.id, best.r, best.c);
+            }
+            return aiAttack(state, unit);
+          }
+        }
+      }
+
+      let best = null;
+      let bestScore = -Infinity;
+      positions.forEach(function (pos) {
+        const jammerDistance = minJammerDistance(state, pos);
+        const score = jammerDistance * 100 + aiLeaderPositionScore(state, unit, pos);
+        if (score > bestScore) {
+          bestScore = score;
+          best = pos;
+        }
+      });
+      if (best && (best.r !== unit.r || best.c !== unit.c) && minJammerDistance(state, best) > minJammerDistance(state, unit)) {
+        moveUnit(state, unit.id, best.r, best.c);
+      }
+      return aiAttack(state, unit);
+    }
+    aiLeaderMove(state, unit, 95);
     return aiAttack(state, unit);
   }
 
@@ -1056,6 +1126,13 @@
     return false;
   }
 
+  function aiUnitStepPriority(state, unit) {
+    if (unit.type === 'info' && isJammed(state, unit)) return 0;
+    if (unit.type === 'info') return 1;
+    if (unit.type === 'organizer') return 2;
+    return 3;
+  }
+
   function aiNextStep(state) {
     if (!state || state.status !== 'playing') return { ok: false, message: '对局已经结束。' };
 
@@ -1082,9 +1159,13 @@
     }
 
     const side = state.phase;
-    const eligible = state.units.find(function (u) {
+    const eligibleUnits = state.units.filter(function (u) {
       return u.alive && u.placed && u.side === side && activationError(state, u) === null;
     });
+    eligibleUnits.sort(function (a, b) {
+      return aiUnitStepPriority(state, a) - aiUnitStepPriority(state, b);
+    });
+    const eligible = eligibleUnits[0];
     if (!eligible) {
       const end = endPhase(state);
       if (!end.ok) return end;
@@ -2076,6 +2157,20 @@
       return j.alive && j.type === 'jammer' && j.side === 'police' &&
         hexDistance(j, unit) <= JAM_RADIUS;
     });
+  }
+
+  function minJammerDistance(state, pos) {
+    let best = 99;
+    state.units.forEach(function (u) {
+      if (!u.alive || !u.placed || u.type !== 'jammer' || u.side !== 'police') return;
+      const d = hexDistance(u, pos);
+      if (d < best) best = d;
+    });
+    return best;
+  }
+
+  function isPositionJammed(state, pos) {
+    return minJammerDistance(state, pos) <= JAM_RADIUS;
   }
 
   function isJammed(state, unit) {

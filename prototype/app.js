@@ -57,6 +57,10 @@
   };
   let aiTimer = null;
   let aiStepLabel = '';
+  let battleRecord = null;
+  let battleRecordSignature = '';
+  let replay = null;
+  let replayTimer = null;
   let lastEffectId = 0;
   let hoverAttackId = null;
   let fxTimers = [];
@@ -79,6 +83,16 @@
     els.endPhaseBtn = document.getElementById('endPhaseBtn');
     els.skipAiBtn = document.getElementById('skipAiBtn');
     els.attackPreview = document.getElementById('attackPreview');
+    els.replayBar = document.getElementById('replayBar');
+    els.replayInfo = document.getElementById('replayInfo');
+    els.replaySlider = document.getElementById('replaySlider');
+    els.replayPrevBtn = document.getElementById('replayPrevBtn');
+    els.replayPlayBtn = document.getElementById('replayPlayBtn');
+    els.replayNextBtn = document.getElementById('replayNextBtn');
+    els.replayCloseBtn = document.getElementById('replayCloseBtn');
+    els.exportReportBtn = document.getElementById('exportReportBtn');
+    els.importReplayBtn = document.getElementById('importReplayBtn');
+    els.replayFileInput = document.getElementById('replayFileInput');
     els.selectionPanel = document.getElementById('selectionPanel');
     els.selectionKicker = document.getElementById('selectionKicker');
     els.logList = document.getElementById('logList');
@@ -238,6 +252,7 @@
   }
 
   function isAISide(side) {
+    if (replay) return false;
     if (online) return false;
     if (localMode === 'watch') return true;
     if (localMode === 'ai') return side !== humanSide;
@@ -245,6 +260,7 @@
   }
 
   function viewingSide() {
+    if (replay) return null;
     if (online) {
       if (online.role === 'spectator') return null;
       return online.mySide || game.phase;
@@ -255,6 +271,7 @@
   }
 
   function canLocalAct() {
+    if (replay) return false;
     if (online) return !!(online.started && online.connected && online.mySide === game.phase);
     return !isAISide(game.phase);
   }
@@ -432,6 +449,335 @@
     }, AI_STEP_DELAY);
   }
 
+  function replaySnapshotState() {
+    return {
+      round: game.round,
+      phase: game.phase,
+      stage: game.stage,
+      pressure: game.pressure,
+      pressureMax: game.pressureMax,
+      pressureStarted: game.pressureStarted,
+      roundLimit: game.roundLimit,
+      rows: game.rows,
+      cols: game.cols,
+      scenarioId: game.scenarioId,
+      scenarioName: game.scenarioName,
+      status: game.status,
+      winner: game.winner,
+      reason: game.reason,
+      board: game.board.map(function (row) { return row.slice(); }),
+      units: game.units.map(function (unit) { return Object.assign({}, unit); }),
+      deployZones: {
+        workers: (game.deployZones && game.deployZones.workers || []).map(function (p) { return Object.assign({}, p); }),
+        police: (game.deployZones && game.deployZones.police || []).map(function (p) { return Object.assign({}, p); })
+      },
+      droneCharger: Object.assign({}, game.droneCharger),
+      breachesUsed: game.breachesUsed,
+      pendingPush: game.pendingPush ? JSON.parse(JSON.stringify(game.pendingPush)) : null,
+      builds: game.builds.map(function (build) { return Object.assign({}, build); }),
+      logCount: game.log.length
+    };
+  }
+
+  function battleSourceLabel(source) {
+    if (source === 'online') return '联机对战';
+    if (source === 'watch') return '本地 AI 观战';
+    if (source === 'ai') return '人机对战';
+    return '双人同屏';
+  }
+
+  function battleResultLabel(state) {
+    if (state.status === 'workers_win') return '工人方获胜';
+    if (state.status === 'police_win') return '警察方获胜';
+    if (state.status === 'compromise') return '双方妥协';
+    return '进行中';
+  }
+
+  function beginBattleRecord(source) {
+    if (!game) return;
+    battleRecord = {
+      format: 'factory-standoff-replay',
+      version: 1,
+      createdAt: new Date().toISOString(),
+      source: source || (online ? 'online' : localMode),
+      humanSide: online ? (online.role === 'spectator' ? null : (online.mySide || null)) : (localMode === 'ai' ? humanSide : null),
+      scenarioId: game.scenarioId,
+      scenarioName: game.scenarioName,
+      rows: game.rows,
+      cols: game.cols,
+      pressureMax: game.pressureMax,
+      roundLimit: game.roundLimit,
+      snapshots: []
+    };
+    battleRecordSignature = '';
+    recordBattleSnapshot('开局');
+  }
+
+  function recordBattleSnapshot(label) {
+    if (!battleRecord || !game || replay) return;
+    const signature = [
+      game.fxSeq || 0,
+      game.log.length,
+      game.round,
+      game.phase,
+      game.stage,
+      game.status,
+      game.pressure,
+      game.pressureStarted
+    ].join('|');
+    if (signature === battleRecordSignature) return;
+    battleRecordSignature = signature;
+    const lastLog = game.log.length ? game.log[game.log.length - 1].text : '';
+    battleRecord.snapshots.push({
+      index: battleRecord.snapshots.length,
+      label: label || aiStepLabel || lastLog || '进行中',
+      state: replaySnapshotState()
+    });
+  }
+
+  function downloadJsonFile(filename, data) {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function buildBattleReportData() {
+    if (!game) return null;
+    if (!replay) {
+      if (!battleRecord) beginBattleRecord();
+      recordBattleSnapshot('导出');
+    }
+    const record = replay ? replay.record : battleRecord;
+    if (!record || !record.snapshots.length) return null;
+    const log = replay ? (record.log || []) : game.log.slice();
+    const lastSnapshot = record.snapshots[record.snapshots.length - 1].state;
+    const now = new Date();
+    const lines = [
+      '工厂对峙模拟器 · 战报',
+      '地图：' + record.scenarioName + '（' + record.cols + '×' + record.rows + '）',
+      '模式：' + battleSourceLabel(record.source),
+      '结果：' + battleResultLabel(lastSnapshot),
+      '回合：' + lastSnapshot.round + ' / ' + lastSnapshot.roundLimit + ' · 压力：' + lastSnapshot.pressure + ' / ' + lastSnapshot.pressureMax,
+      '',
+      '--- 战报 ---'
+    ];
+    log.forEach(function (entry) {
+      lines.push('R' + entry.round + ' ' + E.getPhaseName(entry.phase, { stage: entry.stage }) + ' · ' + entry.text);
+    });
+    return {
+      format: 'factory-standoff-replay',
+      version: 1,
+      exportedAt: now.toISOString(),
+      createdAt: record.createdAt || null,
+      source: record.source || 'hotseat',
+      sourceLabel: battleSourceLabel(record.source),
+      humanSide: record.humanSide || null,
+      scenario: {
+        id: record.scenarioId,
+        name: record.scenarioName,
+        rows: record.rows,
+        cols: record.cols,
+        pressureMax: record.pressureMax,
+        roundLimit: record.roundLimit
+      },
+      final: {
+        status: lastSnapshot.status,
+        winner: lastSnapshot.winner,
+        reason: lastSnapshot.reason,
+        round: lastSnapshot.round,
+        pressure: lastSnapshot.pressure,
+        pressureMax: lastSnapshot.pressureMax
+      },
+      reportText: lines.join('\n'),
+      log: log,
+      snapshots: record.snapshots
+    };
+  }
+
+  function exportBattleReport() {
+    const data = buildBattleReportData();
+    if (!data) {
+      setToast('当前没有可导出的战报。');
+      return;
+    }
+    const now = new Date();
+    function pad(value) { return String(value).padStart(2, '0'); }
+    const filename = 'factory-standoff-report-' +
+      now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + '-' +
+      pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds()) + '.json';
+    downloadJsonFile(filename, data);
+    setToast('战报已导出（含文字战报与复盘步骤）。');
+  }
+
+  function validateReplayRecord(record) {
+    if (!record || record.format !== 'factory-standoff-replay') return '不是工厂对峙战报文件。';
+    if (!Array.isArray(record.snapshots) || !record.snapshots.length) return '战报中没有复盘步骤。';
+    if (!Array.isArray(record.log)) return '战报中没有文字战报。';
+    for (let i = 0; i < record.snapshots.length; i++) {
+      const snapshot = record.snapshots[i];
+      if (!snapshot || !snapshot.state || !Array.isArray(snapshot.state.board) || !Array.isArray(snapshot.state.units)) {
+        return '战报复盘步骤格式错误。';
+      }
+    }
+    return null;
+  }
+
+  function stopReplayPlayback() {
+    if (replayTimer) {
+      window.clearInterval(replayTimer);
+      replayTimer = null;
+    }
+    if (replay) replay.playing = false;
+  }
+
+  function updateReplayUi() {
+    if (!els.replayBar) return;
+    if (!replay) {
+      els.replayBar.hidden = true;
+      return;
+    }
+    const total = replay.record.snapshots.length;
+    const snapshot = replay.record.snapshots[replay.index];
+    els.replayBar.hidden = false;
+    els.replayInfo.textContent = '战报复盘 · ' + (replay.index + 1) + ' / ' + total + ' · ' +
+      (snapshot.label || '进行中') + ' · R' + snapshot.state.round + ' ' +
+      E.getPhaseName(snapshot.state.phase, { stage: snapshot.state.stage });
+    els.replaySlider.max = String(Math.max(0, total - 1));
+    els.replaySlider.value = String(replay.index);
+    els.replaySlider.disabled = total <= 1;
+    els.replayPrevBtn.disabled = replay.index <= 0;
+    els.replayNextBtn.disabled = replay.index >= total - 1;
+    els.replayPlayBtn.disabled = total <= 1;
+    els.replayPlayBtn.textContent = replay.playing ? '暂停' : '播放';
+  }
+
+  function applyReplayIndex(index) {
+    if (!replay) return;
+    const total = replay.record.snapshots.length;
+    const safeIndex = Math.max(0, Math.min(total - 1, index));
+    const snapshot = replay.record.snapshots[safeIndex];
+    const state = JSON.parse(JSON.stringify(snapshot.state));
+    state.log = (replay.record.log || []).slice(0, snapshot.state.logCount || 0);
+    state.effects = [];
+    state.fxSeq = 0;
+    game = state;
+    replay.index = safeIndex;
+    selectedId = null;
+    actionMode = null;
+    hoverAttackId = null;
+    aiStepLabel = '';
+    lastEffectId = 0;
+    render();
+  }
+
+  function startReplay(record) {
+    const error = validateReplayRecord(record);
+    if (error) {
+      setToast(error);
+      return;
+    }
+    if (online && online.started) {
+      setToast('联机对局进行中，结束或离开房间后再复盘战报。');
+      return;
+    }
+    if (replay) exitReplay();
+    clearAITimer();
+    clearFx();
+    window.clearTimeout(resultTimer);
+    const saved = {
+      game: game,
+      selectedId: selectedId,
+      actionMode: actionMode,
+      lastEffectId: lastEffectId,
+      aiStepLabel: aiStepLabel,
+      resultOpen: els.resultDialog.open
+    };
+    if (els.resultDialog.open) els.resultDialog.close();
+    resultShown = false;
+    replay = {
+      record: record,
+      index: 0,
+      playing: false,
+      timer: null,
+      saved: saved
+    };
+    stopReplayPlayback();
+    lastEffectId = 0;
+    applyReplayIndex(0);
+    setToast('已进入战报复盘，可用上方工具栏逐步查看。');
+  }
+
+  function exitReplay() {
+    if (!replay) return;
+    const saved = replay.saved;
+    stopReplayPlayback();
+    replay = null;
+    clearFx();
+    game = saved.game;
+    selectedId = saved.selectedId;
+    actionMode = saved.actionMode;
+    lastEffectId = saved.lastEffectId;
+    aiStepLabel = saved.aiStepLabel;
+    hoverAttackId = null;
+    if (els.replayBar) els.replayBar.hidden = true;
+    render();
+    if (saved.resultOpen && !els.resultDialog.open) showResult();
+    setToast('已退出复盘，返回当前对局。');
+  }
+
+  function toggleReplayPlay() {
+    if (!replay) return;
+    if (replay.playing) {
+      stopReplayPlayback();
+      updateReplayUi();
+      return;
+    }
+    const total = replay.record.snapshots.length;
+    if (total <= 1) return;
+    if (replay.index >= total - 1) applyReplayIndex(0);
+    replay.playing = true;
+    updateReplayUi();
+    replayTimer = window.setInterval(function () {
+      if (!replay) return;
+      if (replay.index >= replay.record.snapshots.length - 1) {
+        stopReplayPlayback();
+        updateReplayUi();
+        return;
+      }
+      applyReplayIndex(replay.index + 1);
+    }, 1100);
+  }
+
+  function importReplayFile(file) {
+    if (!file) return;
+    if (online && online.started) {
+      setToast('联机对局进行中，结束或离开房间后再复盘战报。');
+      els.replayFileInput.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = function () {
+      try {
+        const record = JSON.parse(String(reader.result || ''));
+        startReplay(record);
+      } catch (err) {
+        setToast('战报文件无法读取：' + (err && err.message ? err.message : '格式错误'));
+      }
+      els.replayFileInput.value = '';
+    };
+    reader.onerror = function () {
+      setToast('战报文件读取失败。');
+      els.replayFileInput.value = '';
+    };
+    reader.readAsText(file);
+  }
+
   function readSavedMaps() {
     try {
       const raw = window.localStorage.getItem(SAVED_MAPS_KEY);
@@ -542,6 +888,7 @@
   }
 
   function startLocalGame(setup) {
+    if (replay) exitReplay();
     clearAITimer();
     let scenario;
     try {
@@ -565,6 +912,7 @@
     aiStepLabel = '';
     hoverAttackId = null;
     clearFx();
+    beginBattleRecord(localMode);
     selectedId = null;
     actionMode = null;
     resultShown = false;
@@ -1133,6 +1481,7 @@
       lastEffectId = state.fxSeq || 0;
       clearFx();
     }
+    if (options && options.resetRecord) beginBattleRecord('online');
     session.started = true;
     clearAITimer();
     if (session.role === 'host') {
@@ -1173,7 +1522,7 @@
       session.status = 'playing';
       session.message = '';
       if (data.type === 'resume' && !session.connected) session.connected = true;
-      applyRemoteState(session, data.state, { skipEffects: true });
+      applyRemoteState(session, data.state, { skipEffects: true, resetRecord: true });
       if (els.onlineDialog.open) els.onlineDialog.close();
       setToast(session.role === 'spectator'
         ? (data.type === 'resume' ? '已进入观战，当前对局已同步。' : '观战开始。')
@@ -1437,6 +1786,7 @@
   }
 
   function startOnlineGame(skipConfirm, setup) {
+    if (replay) exitReplay();
     if (!online || online.role !== 'host') return;
     if (!online.connected) {
       setToast('等待对手加入房间。');
@@ -1473,6 +1823,7 @@
     aiStepLabel = '';
     hoverAttackId = null;
     clearFx();
+    beginBattleRecord('online');
     currentScenario = scenario;
     selectedId = null;
     actionMode = null;
@@ -1592,6 +1943,10 @@
   function render() {
     document.body.dataset.phase = game.phase;
     document.body.dataset.online = online ? (online.role + (online.connected ? '-on' : '-off')) : '';
+    if (!replay) {
+      if (!battleRecord) beginBattleRecord();
+      recordBattleSnapshot();
+    }
     if (!canLocalAct() && selectedId) {
       selectedId = null;
       actionMode = null;
@@ -1609,7 +1964,8 @@
     renderHint();
     updateOnlineUi();
     updateAttackPreview();
-    if (game.status !== 'playing') beginResultTimer();
+    updateReplayUi();
+    if (!replay && game.status !== 'playing') beginResultTimer();
     scheduleAIIfNeeded();
   }
 
@@ -1652,7 +2008,10 @@
       seg.className = cls;
     });
 
-    if (game.status !== 'playing') {
+    if (replay) {
+      els.endPhaseBtn.textContent = '复盘模式';
+      els.endPhaseBtn.disabled = true;
+    } else if (game.status !== 'playing') {
       els.endPhaseBtn.textContent = '对局结束';
       els.endPhaseBtn.disabled = true;
     } else {
@@ -2448,6 +2807,19 @@
   function renderSelection() {
     const sel = selectedUnit();
 
+    if (replay) {
+      const snapshot = replay.record.snapshots[replay.index];
+      els.selectionKicker.textContent = '战报复盘';
+      els.selectionPanel.innerHTML =
+        '<div class="empty-state">' +
+          '<p class="empty-title">第 ' + (replay.index + 1) + ' / ' + replay.record.snapshots.length + ' 步</p>' +
+          '<p>' + esc(snapshot.label || '进行中') + '</p>' +
+          '<p>' + esc(E.getStatusText(game)) + '</p>' +
+          '<div class="empty-tip">使用棋盘上方的复盘工具栏切换步骤、播放或退出复盘。复盘模式下不能操作单位。</div>' +
+        '</div>';
+      return;
+    }
+
     if (game.status !== 'playing') {
       els.selectionKicker.textContent = '对局结束';
       els.selectionPanel.innerHTML =
@@ -2659,6 +3031,10 @@
   }
 
   function renderHint() {
+    if (replay) {
+      els.hintBar.textContent = '战报复盘：使用棋盘上方工具栏切换步骤；点击“退出复盘”返回当前对局。';
+      return;
+    }
     if (game.status !== 'playing') {
       els.hintBar.textContent = E.getStatusText(game);
       return;
@@ -3154,6 +3530,34 @@
 
     els.endPhaseBtn.addEventListener('click', handleEndPhase);
     if (els.skipAiBtn) els.skipAiBtn.addEventListener('click', skipAI);
+    if (els.exportReportBtn) els.exportReportBtn.addEventListener('click', exportBattleReport);
+    if (els.importReplayBtn) els.importReplayBtn.addEventListener('click', function () {
+      if (online && online.started) {
+        setToast('联机对局进行中，结束或离开房间后再复盘战报。');
+        return;
+      }
+      if (els.replayFileInput) els.replayFileInput.click();
+    });
+    if (els.replayFileInput) els.replayFileInput.addEventListener('change', function () {
+      importReplayFile(els.replayFileInput.files && els.replayFileInput.files[0]);
+    });
+    if (els.replayPrevBtn) els.replayPrevBtn.addEventListener('click', function () {
+      if (!replay) return;
+      stopReplayPlayback();
+      applyReplayIndex(replay.index - 1);
+    });
+    if (els.replayNextBtn) els.replayNextBtn.addEventListener('click', function () {
+      if (!replay) return;
+      stopReplayPlayback();
+      applyReplayIndex(replay.index + 1);
+    });
+    if (els.replayPlayBtn) els.replayPlayBtn.addEventListener('click', toggleReplayPlay);
+    if (els.replayCloseBtn) els.replayCloseBtn.addEventListener('click', exitReplay);
+    if (els.replaySlider) els.replaySlider.addEventListener('input', function () {
+      if (!replay) return;
+      stopReplayPlayback();
+      applyReplayIndex(Number(els.replaySlider.value));
+    });
     els.rulesBtn.addEventListener('click', openRules);
     els.closeRulesBtn.addEventListener('click', function () { els.rulesDialog.close(); });
     els.closeRulesX.addEventListener('click', function () { els.rulesDialog.close(); });
@@ -3281,6 +3685,7 @@
     cacheEls();
     currentScenario = E.normalizeScenario(currentScenario || currentSetup.scenarioId);
     game = E.createGame({ scenario: currentScenario, deployment: currentSetup.deployment });
+    beginBattleRecord(currentSetup.mode || 'hotseat');
     ensurePressureBar();
     els.board.setAttribute('viewBox', '0 0 ' + boardViewWidth(game.cols) + ' ' + boardViewHeight(game.rows));
     bindEvents();
@@ -3300,6 +3705,12 @@
       getOnline: function () { return online; },
       getScenario: function () { return currentScenario; },
       getLocalMode: function () { return localMode; },
+      getBattleRecord: function () { return battleRecord; },
+      buildBattleReportData: buildBattleReportData,
+      getReplay: function () { return replay; },
+      startReplay: startReplay,
+      applyReplayIndex: applyReplayIndex,
+      exitReplay: exitReplay,
       openEditor: openEditorDialog,
       openSetup: function () { openSetupDialog(online ? 'online' : 'local'); },
       restart: function () { restartGame(true); },

@@ -1201,6 +1201,20 @@ test('AI 分步执行：每次只推进一个单位或一次部署', function ()
   assert.strictEqual(playState.units.filter(function (u) { return u.alive && u.side === 'workers' && u.activated; }).length, 1);
 });
 
+test('AI 分步时优先处理被屏蔽的信息员', function () {
+  const s = setupCustom([
+    { id: 'w-info-1', r: 1, c: 0 },
+    { id: 'w-worker-1', r: 2, c: 1 },
+    { id: 'p-jammer-1', r: 2, c: 0 }
+  ]);
+  s.phase = 'workers';
+  assert.strictEqual(E.isJammed(s, E.getUnit(s, 'w-info-1')), true);
+  const step = E.aiNextStep(s);
+  assert.strictEqual(step.ok, true);
+  assert.strictEqual(step.unitId, 'w-info-1');
+  assert.strictEqual(E.isJammed(s, E.getUnit(s, 'w-info-1')), false);
+});
+
 test('AI 信息员被屏蔽后会移动到屏蔽范围外', function () {
   const s = setupCustom([
     { id: 'w-info-1', r: 1, c: 0 },

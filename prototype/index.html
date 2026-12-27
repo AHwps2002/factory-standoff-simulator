@@ -65,6 +65,17 @@
             <button class="btn btn-small btn-warn" id="onlineBarLeaveBtn" type="button">离开</button>
           </div>
         </div>
+        <div class="replay-bar" id="replayBar" hidden>
+          <span class="replay-dot" aria-hidden="true"></span>
+          <span class="replay-text" id="replayInfo">战报复盘</span>
+          <input class="replay-slider" id="replaySlider" type="range" min="0" max="0" value="0" aria-label="复盘步骤">
+          <div class="replay-actions">
+            <button class="btn btn-small btn-ghost" id="replayPrevBtn" type="button">上一步</button>
+            <button class="btn btn-small btn-primary" id="replayPlayBtn" type="button">播放</button>
+            <button class="btn btn-small btn-ghost" id="replayNextBtn" type="button">下一步</button>
+            <button class="btn btn-small btn-warn" id="replayCloseBtn" type="button">退出复盘</button>
+          </div>
+        </div>
         <div class="board-wrap">
           <svg id="board" viewBox="0 0 880 642" role="img" aria-label="工厂对峙模拟器六边形棋盘"></svg>
           <div class="attack-preview" id="attackPreview" hidden aria-live="polite"></div>
@@ -89,6 +100,11 @@
           <div class="panel-title">
             <h2>战报</h2>
             <span class="panel-kicker" id="logCount">0 条</span>
+          </div>
+          <div class="log-tools">
+            <button class="btn btn-small btn-ghost" id="exportReportBtn" type="button" title="导出包含完整战报和复盘步骤的 JSON 文件">导出战报</button>
+            <button class="btn btn-small btn-ghost" id="importReplayBtn" type="button" title="读取导出的战报 JSON 并逐步复盘">复盘战报</button>
+            <input id="replayFileInput" type="file" accept=".json,application/json" hidden>
           </div>
           <div class="log-list" id="logList" aria-live="polite"></div>
         </section>

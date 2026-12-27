@@ -2,6 +2,14 @@
 
 一款以美国工厂工人与警察对峙为背景的**非对称、零随机、回合制六边形兵棋**设计草案。工人方要让舆论压力满格，警察方要在那之前逮捕所有组织者。
 
+![游戏启动界面](prototype/preview-start.png)
+
+*启动界面：快速开始、新手教程、联机对战和规则速览。*
+
+![新手教程](prototype/preview-tutorial.png)
+
+*新手教程：7 步讲解目标、视野、移动、攻击、串联、路障、事件卡和联机；最后可直接开始人机练习。*
+
 ![新对局设置](prototype/preview-setup.png)
 
 *新对局：选择双人同屏、人机对战或 AI 观战，选择地图与是否自由部署。*
@@ -44,7 +52,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 输出位于 `desktop/webview2/dist/`：
 
 - `Factory Standoff Simulator/Factory Standoff Simulator.exe`
-- `Factory-Standoff-Simulator-0.13.0-win32-x64.zip`
+- `Factory-Standoff-Simulator-0.14.0-win32-x64.zip`
 
 桌面版需要 Windows 10/11、.NET Framework 4.8 和 Microsoft Edge WebView2 Runtime（Windows 11 通常已内置）。本地地图保存在 WebView2 用户数据目录；地图导出使用系统保存对话框；桌面房主复制的邀请链接会使用公开网页地址，网页玩家也能加入。当前可执行程序未签名，SmartScreen 可能提示；签名和 Steamworks 集成属于后续发布步骤。详见 [desktop/README.md](desktop/README.md)。
 
@@ -69,6 +77,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 | [desktop/](desktop/) | Windows WebView2 桌面包装、打包脚本与桌面版说明 |
 | [prototype/vendor/peerjs.min.js](prototype/vendor/peerjs.min.js) | 本地 vendored 的 PeerJS 1.5.4 浏览器客户端 |
 | [prototype/vendor/peerjs.LICENSE.txt](prototype/vendor/peerjs.LICENSE.txt) | PeerJS 的 MIT 许可证 |
+| [prototype/preview-start.png](prototype/preview-start.png) | 启动界面截图 |
+| [prototype/preview-tutorial.png](prototype/preview-tutorial.png) | 新手教程截图 |
 | [prototype/preview-setup.png](prototype/preview-setup.png) | 新对局设置截图 |
 | [prototype/preview-deploy.png](prototype/preview-deploy.png) | 自由部署阶段截图 |
 | [prototype/preview-editor.png](prototype/preview-editor.png) | 地图工坊截图 |

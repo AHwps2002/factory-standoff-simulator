@@ -105,6 +105,7 @@
   let aiTimer = null;
   let aiStepLabel = '';
   let battleRecord = null;
+  let tutorialIndex = 0;
   let battleRecordSignature = '';
   let replay = null;
   let replayTimer = null;
@@ -117,6 +118,22 @@
   let pendingEditorScenario = null;
 
   function cacheEls() {
+    els.startScreen = document.getElementById('startScreen');
+    els.startLocalBtn = document.getElementById('startLocalBtn');
+    els.startTutorialBtn = document.getElementById('startTutorialBtn');
+    els.startOnlineBtn = document.getElementById('startOnlineBtn');
+    els.startRulesBtn = document.getElementById('startRulesBtn');
+    els.startQuickBtn = document.getElementById('startQuickBtn');
+    els.startUnitStrip = document.getElementById('startUnitStrip');
+    els.tutorialBtn = document.getElementById('tutorialBtn');
+    els.tutorialDialog = document.getElementById('tutorialDialog');
+    els.closeTutorialX = document.getElementById('closeTutorialX');
+    els.tutorialCloseBtn = document.getElementById('tutorialCloseBtn');
+    els.tutorialPrevBtn = document.getElementById('tutorialPrevBtn');
+    els.tutorialNextBtn = document.getElementById('tutorialNextBtn');
+    els.tutorialPracticeBtn = document.getElementById('tutorialPracticeBtn');
+    els.tutorialProgress = document.getElementById('tutorialProgress');
+    els.tutorialContent = document.getElementById('tutorialContent');
     els.board = document.getElementById('board');
     els.visionSide = document.getElementById('visionSide');
     els.boardTitle = document.getElementById('boardTitle');
@@ -301,6 +318,153 @@
       });
     });
     els.unitLegend.innerHTML = entries.join('');
+  }
+
+  function renderStartUnitStrip() {
+    if (!els.startUnitStrip) return;
+    const entries = [];
+    ['workers', 'police'].forEach(function (side) {
+      E.UNIT_TYPE_ORDER[side].forEach(function (type) {
+        entries.push('<span title="' + esc(E.UNIT_TYPES[type].label) + '">' + unitLegendIcon(type, side) + '</span>');
+      });
+    });
+    els.startUnitStrip.innerHTML = entries.join('');
+  }
+
+  function tutorialUnit(type, side) {
+    return '<span class="tutorial-unit" title="' + esc(E.UNIT_TYPES[type].label) + '">' + unitLegendIcon(type, side) + '</span>';
+  }
+
+  function tutorialSteps() {
+    return [
+      {
+        kicker: '01 / 目标',
+        title: '先确认双方要争什么',
+        body:
+          '<p class="tutorial-text">这是一场<strong>警察方 vs 工人方</strong>的六边形回合制对峙。警察方先行动，然后工人方行动。</p>' +
+          '<div class="tutorial-card-grid">' +
+            '<div class="tutorial-card"><h4>警察方</h4><p>逮捕两名组织者。警员、水炮车和工程车要打开入口、压缩空间，并在目标力竭后完成近战逮捕。</p></div>' +
+            '<div class="tutorial-card"><h4>工人方</h4><p>保护组织者和信息员，让舆论压力达到上限。第一次破拆障碍物会开始累积压力。</p></div>' +
+          '</div>' +
+          '<div class="tutorial-icon-row">' +
+            tutorialUnit('organizer', 'workers') + tutorialUnit('info', 'workers') +
+            tutorialUnit('officer', 'police') + tutorialUnit('water', 'police') +
+          '</div>' +
+          '<p class="tutorial-tip">每回合每个单位通常只能激活一次。行动顺序和耐力管理比单次伤害更重要。</p>'
+      },
+      {
+        kicker: '02 / 棋盘',
+        title: '棋盘、地形和战争迷雾',
+        body:
+          '<p class="tutorial-text">棋盘由六边形组成，厂内和厂外被围栏分开。卷帘门、缺口和铁丝网会改变通行路线。</p>' +
+          '<div class="tutorial-callout">战争迷雾只隐藏敌方单位，不隐藏地形。看不到的单位不能选为攻击目标。</div>' +
+          '<p class="tutorial-text">选中单位后，绿色格子表示本回合能到达的位置；把鼠标移到敌人身上，可以看到攻击预览。</p>' +
+          '<p class="tutorial-tip">路障和施工标记是公开信息，真正需要侦察的是单位的位置、耐力和组织者网络。</p>'
+      },
+      {
+        kicker: '03 / 移动',
+        title: '激活、移动和强行军',
+        body:
+          '<p class="tutorial-text">点击己方单位，再点击绿色格子移动。移动后可以继续攻击或使用能力；如果不再行动，点击“结束激活”。</p>' +
+          '<p class="tutorial-text">草地、缺口和特殊地形会消耗更多移动力。道路、水泥地和开启的厂门更容易通过。</p>' +
+          '<div class="tutorial-callout">强行军会消耗 1 点耐力换取 +1 移动力，每回合一次，并且至少保留 1 点耐力。</div>' +
+          '<p class="tutorial-tip">不要一开始就把所有单位推到前排。先用移动力占住入口，再让组织者或水炮车跟上。</p>'
+      },
+      {
+        kicker: '04 / 攻击',
+        title: '攻击预览、夹击和逮捕',
+        body:
+          '<p class="tutorial-text">选中攻击者，再点击视野内的敌人。警员需要相邻近战，水炮车和无人机可以在一定距离外攻击。</p>' +
+          '<p class="tutorial-text">目标被夹击或围攻时会受到额外伤害。目标耐力降到 0 后，还需要再来一次近战攻击才能将其逮捕或击落。</p>' +
+          '<div class="tutorial-callout">水炮车不能攻击已经力竭的目标，所以最后一击通常要交给警员。</div>' +
+          '<p class="tutorial-tip">把目标打到 0 只是第一步。留一个近战单位完成最后一下，否则对方会用串联平衡把它救回来。</p>'
+      },
+      {
+        kicker: '05 / 关键单位',
+        title: '组织者、信息员和屏蔽车',
+        body:
+          '<p class="tutorial-text">组织者可以连接 2 格内通过相邻工人单位连通的组织者网络，发动串联平衡：重新分配网络耐力，并回复最低单位 1 点耐力。</p>' +
+          '<p class="tutorial-text">信息员在未被屏蔽时，会在回合结束时增加舆论压力。屏蔽车可以压制附近的信息员。</p>' +
+          '<div class="tutorial-callout">组织者和信息员可以穿过友方单位，但不能停在友方单位所在的格子。</div>' +
+          '<p class="tutorial-tip">警察方优先寻找组织者；工人方则要让组织者留在能互相支援的网络里。</p>'
+      },
+      {
+        kicker: '06 / 地形与卡牌',
+        title: '路障、破障和事件卡',
+        body:
+          '<p class="tutorial-text">工人可以设立路障。施工者下一回合不能激活，如果被击退，施工会失败。工程车可以破除障碍，警员可以拆除木质路障。</p>' +
+          '<p class="tutorial-text">第一次警方破拆障碍物会触发舆论压力。事件卡则提供一次性的战术选择，标准预设每方 1 次，每个阶段最多使用 1 张。</p>' +
+          '<div class="tutorial-icon-row">' +
+            tutorialUnit('engineer', 'police') + tutorialUnit('jammer', 'police') +
+            tutorialUnit('worker', 'workers') + tutorialUnit('info', 'workers') +
+          '</div>' +
+          '<p class="tutorial-tip">路障不只是障碍，也会成为攻防的掩体。破拆前先想清楚：打开这条路，是否也把敌人放进来了？</p>'
+      },
+      {
+        kicker: '07 / 开始',
+        title: '联机、战报和你的第一局',
+        body:
+          '<p class="tutorial-text">主菜单和顶栏都可以进入<strong>联机对战</strong>。房主创建房间，对手用房码加入，也可以把观战链接发给朋友。</p>' +
+          '<p class="tutorial-text">战报按你的当前视角过滤，不会显示视野外敌方单位的行动。导出 JSON 后，可以随时回看每一步。</p>' +
+          '<div class="tutorial-callout">准备开始练习：点击下方“开始人机练习”，你会以警察方进入标准地图，对手由 AI 控制。</div>' +
+          '<p class="tutorial-tip">想换边、改地图或调整部署规则，请关闭教程后选择“开始对局”。</p>'
+      }
+    ];
+  }
+
+  function renderTutorial() {
+    const steps = tutorialSteps();
+    tutorialIndex = Math.max(0, Math.min(tutorialIndex, steps.length - 1));
+    const step = steps[tutorialIndex];
+    els.tutorialProgress.innerHTML = steps.map(function (_, index) {
+      return '<button class="tutorial-progress-dot' + (index === tutorialIndex ? ' active' : '') +
+        '" type="button" data-tutorial-step="' + index + '" aria-label="第 ' + (index + 1) + ' 步"></button>';
+    }).join('') + '<span class="tutorial-progress-label">' + (tutorialIndex + 1) + ' / ' + steps.length + '</span>';
+    els.tutorialContent.innerHTML =
+      '<p class="tutorial-kicker">' + step.kicker + '</p>' +
+      '<h3 class="tutorial-title">' + step.title + '</h3>' +
+      step.body;
+    els.tutorialPrevBtn.disabled = tutorialIndex === 0;
+    els.tutorialNextBtn.hidden = tutorialIndex === steps.length - 1;
+    els.tutorialPracticeBtn.hidden = tutorialIndex !== steps.length - 1;
+  }
+
+  function openTutorial() {
+    tutorialIndex = 0;
+    renderTutorial();
+    if (!els.tutorialDialog.open) els.tutorialDialog.showModal();
+  }
+
+  function closeTutorial() {
+    if (els.tutorialDialog && els.tutorialDialog.open) els.tutorialDialog.close();
+  }
+
+  function startTutorialPractice() {
+    if (online && (online.started || online.connected)) {
+      setToast('请先离开联机房间，再开始人机练习。');
+      return;
+    }
+    if (game && game.status === 'playing' && game.log.length > 1) {
+      if (!window.confirm('开始人机练习？当前棋盘进度会丢失。')) return;
+    }
+    closeTutorial();
+    hideStartScreen();
+    startLocalGame({
+      mode: 'ai',
+      humanSide: 'police',
+      deployment: false,
+      scenarioId: E.DEFAULT_SCENARIO_ID
+    });
+  }
+
+  function showStartScreen() {
+    if (els.startScreen) els.startScreen.hidden = false;
+    document.body.classList.add('start-screen-open');
+  }
+
+  function hideStartScreen() {
+    if (els.startScreen) els.startScreen.hidden = true;
+    document.body.classList.remove('start-screen-open');
   }
 
   function isPristine(u) {
@@ -1021,6 +1185,7 @@
   }
 
   function startLocalGame(setup) {
+    hideStartScreen();
     if (replay) exitReplay();
     clearAITimer();
     let scenario;
@@ -1607,6 +1772,7 @@
   function applyRemoteState(session, state, options) {
     if (online !== session) return;
     if (!state || !Array.isArray(state.units) || !state.board) return;
+    hideStartScreen();
     const skipEffects = !!(options && options.skipEffects);
     game = state;
     selectedId = null;
@@ -1921,6 +2087,7 @@
   }
 
   function startOnlineGame(skipConfirm, setup) {
+    hideStartScreen();
     if (replay) exitReplay();
     if (!online || online.role !== 'host') return;
     if (!online.connected) {
@@ -3783,6 +3950,33 @@
     els.rulesDialog.addEventListener('click', function (event) {
       if (event.target === els.rulesDialog) els.rulesDialog.close();
     });
+
+    els.startLocalBtn.addEventListener('click', function () { openSetupDialog('local'); });
+    els.startTutorialBtn.addEventListener('click', openTutorial);
+    els.startOnlineBtn.addEventListener('click', function () { openOnlineDialog('create'); });
+    els.startRulesBtn.addEventListener('click', openRules);
+    els.startQuickBtn.addEventListener('click', hideStartScreen);
+    els.tutorialBtn.addEventListener('click', openTutorial);
+    els.closeTutorialX.addEventListener('click', closeTutorial);
+    els.tutorialCloseBtn.addEventListener('click', closeTutorial);
+    els.tutorialPrevBtn.addEventListener('click', function () {
+      tutorialIndex -= 1;
+      renderTutorial();
+    });
+    els.tutorialNextBtn.addEventListener('click', function () {
+      tutorialIndex += 1;
+      renderTutorial();
+    });
+    els.tutorialPracticeBtn.addEventListener('click', startTutorialPractice);
+    els.tutorialProgress.addEventListener('click', function (event) {
+      const dot = event.target.closest('[data-tutorial-step]');
+      if (!dot) return;
+      tutorialIndex = Number(dot.getAttribute('data-tutorial-step')) || 0;
+      renderTutorial();
+    });
+    els.tutorialDialog.addEventListener('click', function (event) {
+      if (event.target === els.tutorialDialog) closeTutorial();
+    });
     els.restartBtn.addEventListener('click', function () { openSetupDialog(online ? 'online' : 'local'); });
     els.setupMode.addEventListener('change', updateSetupModeFields);
     els.setupHumanSide.addEventListener('change', updateSetupModeFields);
@@ -3903,6 +4097,7 @@
   function init() {
     cacheEls();
     renderUnitLegend();
+    renderStartUnitStrip();
     currentScenario = E.normalizeScenario(currentScenario || currentSetup.scenarioId);
     game = E.createGame({ scenario: currentScenario, deployment: currentSetup.deployment });
     beginBattleRecord(currentSetup.mode || 'hotseat');
@@ -3911,6 +4106,7 @@
     bindEvents();
     render();
     showTerrain(1, 4);
+    showStartScreen();
     const params = new URLSearchParams(window.location.search);
     const roomParam = params.get('room');
     if (roomParam) {

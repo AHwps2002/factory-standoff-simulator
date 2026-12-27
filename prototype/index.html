@@ -41,6 +41,7 @@
 
       <div class="top-actions">
         <button class="btn btn-ghost" id="onlineBtn" type="button">联机对战</button>
+        <button class="btn btn-ghost" id="tutorialBtn" type="button">教程</button>
         <button class="btn btn-ghost" id="rulesBtn" type="button">规则速览</button>
         <button class="btn btn-ghost" id="restartBtn" type="button">新对局</button>
         <button class="btn btn-warn" id="skipAiBtn" type="button" hidden title="立即完成 AI 本阶段剩余操作">跳过 AI</button>
@@ -172,6 +173,69 @@
       </aside>
     </main>
   </div>
+
+  <section class="start-screen" id="startScreen" hidden>
+    <div class="start-grid" aria-hidden="true"></div>
+    <div class="start-content">
+      <p class="start-kicker">FACTORY STANDOFF SIMULATOR · HEX WARGAME</p>
+      <div class="start-brand">
+        <span class="start-mark" aria-hidden="true">FS</span>
+        <div>
+          <h1>工厂对峙模拟器</h1>
+          <p class="start-subtitle">六边形回合制对峙兵棋</p>
+        </div>
+      </div>
+      <p class="start-lead">守住组织者，或者让舆论压力抵达临界点。每一步移动、每一次攻击和每一张事件卡，都会改变工厂门口的力量平衡。</p>
+      <div class="start-unit-strip" id="startUnitStrip" aria-hidden="true"></div>
+      <div class="start-actions">
+        <button class="btn btn-primary start-action-primary" id="startLocalBtn" type="button">
+          <span>开始对局</span>
+          <span class="start-action-note">选择地图、模式与部署规则</span>
+        </button>
+        <button class="btn btn-ghost start-action" id="startTutorialBtn" type="button">
+          <span>新手教程</span>
+          <span class="start-action-note">7 步了解核心规则</span>
+        </button>
+        <button class="btn btn-ghost start-action" id="startOnlineBtn" type="button">
+          <span>联机对战</span>
+          <span class="start-action-note">房间码、好友对局与观战</span>
+        </button>
+      </div>
+      <div class="start-links">
+        <button class="start-link" id="startRulesBtn" type="button">规则速览</button>
+        <button class="start-link" id="startQuickBtn" type="button">直接进入默认棋盘</button>
+      </div>
+      <div class="start-feature-row">
+        <span>双人同屏</span>
+        <span>人机对战</span>
+        <span>AI 观战</span>
+        <span>P2P 联机</span>
+        <span>地图工坊</span>
+        <span>战报复盘</span>
+      </div>
+      <p class="start-foot">回合制 · 战争迷雾 · 组织者串联 · 舆论压力</p>
+    </div>
+  </section>
+
+  <dialog class="modal tutorial-modal" id="tutorialDialog">
+    <div class="modal-head">
+      <div>
+        <p class="modal-eyebrow">HOW TO PLAY</p>
+        <h2>新手教程</h2>
+      </div>
+      <button class="icon-btn" id="closeTutorialX" type="button" aria-label="关闭教程">×</button>
+    </div>
+    <div class="modal-body tutorial-body">
+      <div class="tutorial-progress" id="tutorialProgress"></div>
+      <div class="tutorial-content" id="tutorialContent"></div>
+    </div>
+    <div class="modal-foot tutorial-foot">
+      <button class="btn btn-ghost" id="tutorialPrevBtn" type="button">上一步</button>
+      <button class="btn btn-ghost" id="tutorialCloseBtn" type="button">关闭</button>
+      <button class="btn btn-primary" id="tutorialPracticeBtn" type="button">开始人机练习</button>
+      <button class="btn btn-primary" id="tutorialNextBtn" type="button">下一步</button>
+    </div>
+  </dialog>
 
   <dialog class="modal rules-modal" id="rulesDialog">
     <div class="modal-head">

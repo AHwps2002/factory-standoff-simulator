@@ -141,10 +141,116 @@
     { id: 'p-drone-1', type: 'drone', label: '无人机', r: 6, c: 3 }
   ];
 
+  const UNIT_TYPE_ORDER = {
+    workers: ['worker', 'organizer', 'info'],
+    police: ['officer', 'water', 'jammer', 'engineer', 'drone']
+  };
+
+  const DEFAULT_UNIT_COUNTS = {
+    workers: { worker: 6, organizer: 2, info: 2 },
+    police: { officer: 6, water: 1, jammer: 1, engineer: 1, drone: 1 }
+  };
+
+  const COMPACT_BOARD = [
+    ['building', 'building', 'building', 'building', 'building', 'building', 'building'],
+    ['concrete', 'road', 'road', 'road', 'road', 'road', 'concrete'],
+    ['concrete', 'concrete', 'concrete', 'road', 'concrete', 'concrete', 'concrete'],
+    ['wall', 'barricade', 'wire', 'shutter', 'wire', 'barricade', 'wall'],
+    ['road', 'road', 'road', 'road', 'road', 'road', 'road'],
+    ['grass', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'grass']
+  ];
+
+  const WIDE_BOARD = [
+    ['building', 'building', 'building', 'building', 'building', 'building', 'building', 'building', 'building', 'building', 'building'],
+    ['concrete', 'concrete', 'road', 'road', 'road', 'road', 'road', 'concrete', 'concrete', 'concrete', 'concrete'],
+    ['concrete', 'concrete', 'concrete', 'road', 'road', 'road', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete'],
+    ['concrete', 'concrete', 'road', 'road', 'road', 'road', 'road', 'concrete', 'concrete', 'concrete', 'concrete'],
+    ['wall', 'barricade', 'wire', 'wire', 'wire', 'shutter', 'wire', 'wire', 'wire', 'barricade', 'wall'],
+    ['road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road'],
+    ['grass', 'grass', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'grass', 'grass'],
+    ['road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road'],
+    ['grass', 'grass', 'grass', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'grass', 'grass', 'grass']
+  ];
+
+  const GRAND_BOARD = [
+    ['building', 'building', 'building', 'building', 'building', 'building', 'building', 'building', 'building', 'building', 'building', 'building', 'building'],
+    ['concrete', 'concrete', 'concrete', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'concrete', 'concrete', 'concrete'],
+    ['concrete', 'concrete', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'concrete', 'concrete', 'concrete', 'concrete'],
+    ['concrete', 'concrete', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'concrete', 'concrete', 'concrete', 'concrete'],
+    ['concrete', 'concrete', 'concrete', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'concrete', 'concrete', 'concrete'],
+    ['wall', 'barricade', 'barricade', 'wire', 'wire', 'wire', 'shutter', 'wire', 'wire', 'wire', 'barricade', 'barricade', 'wall'],
+    ['road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road'],
+    ['grass', 'grass', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'grass', 'grass'],
+    ['road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road'],
+    ['grass', 'grass', 'grass', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'grass', 'grass', 'grass']
+  ];
+
+  const SCENARIOS = [
+    {
+      id: 'standard-9x8',
+      name: '标准厂区（9×8）',
+      rows: 8,
+      cols: 9,
+      pressureMax: 12,
+      roundLimit: 12,
+      board: BOARD_LAYOUT,
+      unitCounts: DEFAULT_UNIT_COUNTS,
+      droneCharger: { r: 6, c: 5 },
+      description: '经典工厂对峙。9×8 棋盘，12 回合，双方各 10 个单位。'
+    },
+    {
+      id: 'compact-7x6',
+      name: '紧凑厂区（7×6）',
+      rows: 6,
+      cols: 7,
+      pressureMax: 10,
+      roundLimit: 10,
+      board: COMPACT_BOARD,
+      unitCounts: {
+        workers: { worker: 4, organizer: 1, info: 1 },
+        police: { officer: 4, water: 1, jammer: 1, engineer: 1, drone: 1 }
+      },
+      droneCharger: { r: 4, c: 5 },
+      description: '短局快节奏。7×6 棋盘，10 回合，较少的单位。'
+    },
+    {
+      id: 'wide-11x9',
+      name: '大型厂区（11×9）',
+      rows: 9,
+      cols: 11,
+      pressureMax: 14,
+      roundLimit: 14,
+      board: WIDE_BOARD,
+      unitCounts: {
+        workers: { worker: 8, organizer: 2, info: 2 },
+        police: { officer: 8, water: 1, jammer: 1, engineer: 1, drone: 1 }
+      },
+      droneCharger: { r: 7, c: 5 },
+      description: '更宽的车间与更长的战线。11×9 棋盘，14 回合。'
+    },
+    {
+      id: 'grand-13x10',
+      name: '超大型厂区（13×10）',
+      rows: 10,
+      cols: 13,
+      pressureMax: 18,
+      roundLimit: 16,
+      board: GRAND_BOARD,
+      unitCounts: {
+        workers: { worker: 10, organizer: 2, info: 3 },
+        police: { officer: 10, water: 1, jammer: 1, engineer: 1, drone: 1 }
+      },
+      droneCharger: { r: 8, c: 6 },
+      description: '大规模战场。13×10 棋盘，18 点舆论压力，16 回合。'
+    }
+  ];
+
+  const DEFAULT_SCENARIO_ID = 'standard-9x8';
+
   let nextLogId = 1;
 
   function coordLabel(r, c) {
-    return COL_LABELS[c] + (r + 1);
+    return columnLabel(c) + (r + 1);
   }
 
   function posKey(r, c) {
@@ -155,17 +261,17 @@
     return { r: p.r, c: p.c };
   }
 
-  function inBounds(r, c) {
-    return r >= 0 && r < ROWS && c >= 0 && c < COLS;
+  function inBounds(state, r, c) {
+    return r >= 0 && r < state.rows && c >= 0 && c < state.cols;
   }
 
-  function neighbors(r, c) {
+  function neighbors(state, r, c) {
     const dirs = (r & 1)
       ? [[-1, 0], [-1, 1], [0, -1], [0, 1], [1, 0], [1, 1]]
       : [[-1, -1], [-1, 0], [0, -1], [0, 1], [1, -1], [1, 0]];
     return dirs
       .map(function (d) { return { r: r + d[0], c: c + d[1] }; })
-      .filter(function (p) { return inBounds(p.r, p.c); });
+      .filter(function (p) { return inBounds(state, p.r, p.c); });
   }
 
   function offsetToCube(pos) {
@@ -213,8 +319,9 @@
       maxSta: def.maxSta,
       sta: def.maxSta,
       mp: def.mp,
-      r: setup.r,
-      c: setup.c,
+      r: setup.r === undefined ? null : setup.r,
+      c: setup.c === undefined ? null : setup.c,
+      placed: setup.r !== undefined && setup.r !== null,
       alive: true,
       activated: false,
       moved: false,
@@ -224,12 +331,437 @@
     };
   }
 
+  function columnLabel(c) {
+    let n = c + 1;
+    let label = '';
+    while (n > 0) {
+      const rem = (n - 1) % 26;
+      label = String.fromCharCode(65 + rem) + label;
+      n = Math.floor((n - 1) / 26);
+    }
+    return label;
+  }
+
+  function cloneUnitCounts(source) {
+    const counts = {};
+    Object.keys(UNIT_TYPE_ORDER).forEach(function (side) {
+      counts[side] = {};
+      UNIT_TYPE_ORDER[side].forEach(function (type) {
+        const raw = source && source[side] && Number.isFinite(Number(source[side][type]))
+          ? Number(source[side][type])
+          : 0;
+        counts[side][type] = Math.max(0, Math.floor(raw));
+      });
+    });
+    return counts;
+  }
+
+  function deriveDeployZones(board, rows, cols) {
+    const fenceRow = Math.floor(rows / 2);
+    const zones = { workers: [], police: [] };
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const t = TERRAIN[board[r][c]];
+        if (!t || !t.passable) continue;
+        if (r >= 1 && r < fenceRow) zones.workers.push({ r: r, c: c });
+        else if (r > fenceRow && r < rows) zones.police.push({ r: r, c: c });
+      }
+    }
+    return zones;
+  }
+
+  function inferDroneCharger(rows, cols, board, zones) {
+    const candidates = zones.police.length ? zones.police : zones.workers;
+    let best = null;
+    let bestScore = Infinity;
+    candidates.forEach(function (p) {
+      const score = Math.abs(p.r - (rows - 2)) * 10 + Math.abs(p.c - Math.floor(cols / 2));
+      if (score < bestScore) {
+        bestScore = score;
+        best = p;
+      }
+    });
+    if (best) return { r: best.r, c: best.c };
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const t = TERRAIN[board[r][c]];
+        if (t && t.passable) return { r: r, c: c };
+      }
+    }
+    return { r: Math.max(0, rows - 1), c: Math.max(0, cols - 1) };
+  }
+
+  function normalizeScenario(input) {
+    let raw = input;
+    if (typeof input === 'string') {
+      raw = SCENARIOS.find(function (s) { return s.id === input; });
+    }
+    if (!raw) raw = SCENARIOS[0];
+    if (!raw.board || !Array.isArray(raw.board) || !raw.board.length) {
+      throw new Error('地图缺少棋盘数据。');
+    }
+    const board = raw.board.map(function (row) { return row.slice(); });
+    const rows = board.length;
+    const cols = board[0] ? board[0].length : 0;
+    if (rows < 3 || cols < 3) throw new Error('地图尺寸至少需要 3×3。');
+    board.forEach(function (row, r) {
+      if (row.length !== cols) throw new Error('第 ' + (r + 1) + ' 行宽度不一致。');
+      row.forEach(function (cell, c) {
+        if (!TERRAIN[cell]) throw new Error('未知地形：' + cell + '（' + columnLabel(c) + (r + 1) + '）。');
+      });
+    });
+    const pressureMax = Math.max(1, Math.floor(Number(raw.pressureMax) || 12));
+    const roundLimit = Math.max(1, Math.floor(Number(raw.roundLimit) || 12));
+    const unitCounts = cloneUnitCounts(raw.unitCounts || DEFAULT_UNIT_COUNTS);
+    unitCounts.workers.organizer = Math.max(1, unitCounts.workers.organizer);
+    unitCounts.police.officer = Math.max(1, unitCounts.police.officer);
+    const deployZones = deriveDeployZones(board, rows, cols);
+    const workerTotal = UNIT_TYPE_ORDER.workers.reduce(function (sum, type) { return sum + unitCounts.workers[type]; }, 0);
+    const policeTotal = UNIT_TYPE_ORDER.police.reduce(function (sum, type) { return sum + unitCounts.police[type]; }, 0);
+    if (workerTotal > deployZones.workers.length) throw new Error('工人方单位数量超过部署区容量（' + deployZones.workers.length + ' 格）。');
+    if (policeTotal > deployZones.police.length) throw new Error('警察方单位数量超过部署区容量（' + deployZones.police.length + ' 格）。');
+    let droneCharger = raw.droneCharger && Number.isInteger(raw.droneCharger.r) && Number.isInteger(raw.droneCharger.c)
+      ? { r: raw.droneCharger.r, c: raw.droneCharger.c }
+      : null;
+    if (!droneCharger || droneCharger.r < 0 || droneCharger.r >= rows || droneCharger.c < 0 || droneCharger.c >= cols ||
+        !TERRAIN[board[droneCharger.r][droneCharger.c]].passable) {
+      droneCharger = inferDroneCharger(rows, cols, board, deployZones);
+    }
+    return {
+      id: raw.id || 'custom',
+      name: raw.name || '自定义地图',
+      description: raw.description || '',
+      rows: rows,
+      cols: cols,
+      pressureMax: pressureMax,
+      roundLimit: roundLimit,
+      board: board,
+      unitCounts: unitCounts,
+      deployZones: deployZones,
+      droneCharger: droneCharger
+    };
+  }
+
+  function unitLabel(type, index, count) {
+    if (type === 'info') {
+      const letter = index < 26 ? String.fromCharCode(65 + index) : String(index + 1);
+      return '信息员 ' + letter;
+    }
+    if (type === 'worker') return '罢工工人 ' + (index + 1);
+    if (type === 'organizer') return '组织者 ' + (index + 1);
+    if (type === 'officer') return '警员 ' + (index + 1);
+    const def = UNIT_TYPES[type];
+    return def.label + (count > 1 ? ' ' + (index + 1) : '');
+  }
+
+  function buildRoster(scenario) {
+    const units = [];
+    Object.keys(UNIT_TYPE_ORDER).forEach(function (side) {
+      UNIT_TYPE_ORDER[side].forEach(function (type) {
+        const count = scenario.unitCounts[side][type] || 0;
+        for (let i = 0; i < count; i++) {
+          units.push({
+            id: (side === 'workers' ? 'w-' : 'p-') + type + '-' + (i + 1),
+            type: type,
+            label: unitLabel(type, i, count),
+            side: side,
+            r: null,
+            c: null
+          });
+        }
+      });
+    });
+    return units;
+  }
+
+  function autoPlaceUnits(units, scenario) {
+    const used = { workers: new Set(), police: new Set() };
+    units.forEach(function (unit) {
+      const side = unit.side || UNIT_TYPES[unit.type].side;
+      const zone = scenario.deployZones[side] || [];
+      const spot = zone.find(function (p) { return !used[side].has(posKey(p.r, p.c)); });
+      if (!spot) throw new Error('部署区没有足够的空格。');
+      used[side].add(posKey(spot.r, spot.c));
+      unit.r = spot.r;
+      unit.c = spot.c;
+      unit.placed = true;
+    });
+    return units;
+  }
+
+  function oppositeSide(side) {
+    return side === 'workers' ? 'police' : 'workers';
+  }
+
+  function aiEnemyScore(side, unit) {
+    if (side === 'police') {
+      if (unit.type === 'organizer') return 130;
+      if (unit.type === 'info') return 90;
+      if (unit.type === 'worker') return 50;
+      return 60;
+    }
+    if (unit.type === 'water') return 100;
+    if (unit.type === 'jammer') return 90;
+    if (unit.type === 'engineer') return 80;
+    if (unit.type === 'officer') return 60;
+    if (unit.type === 'drone') return 40;
+    return 55;
+  }
+
+  function aiBestEnemy(state, side) {
+    const enemies = state.units.filter(function (u) {
+      return u.alive && u.placed && u.side !== side;
+    });
+    let best = null;
+    let bestScore = -Infinity;
+    enemies.forEach(function (u) {
+      const score = aiEnemyScore(side, u) + (u.maxSta - u.sta) * 4 + (u.sta <= 0 ? 20 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        best = u;
+      }
+    });
+    return best;
+  }
+
+  function aiAttackTarget(state, unit) {
+    const targets = getAttackTargets(state, unit.id);
+    let best = null;
+    let bestScore = -Infinity;
+    targets.forEach(function (t) {
+      const score = aiEnemyScore(unit.side, t) + (t.maxSta - t.sta) * 5 + (t.sta <= 1 ? 35 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        best = t;
+      }
+    });
+    return best;
+  }
+
+  function aiAttack(state, unit) {
+    const target = aiAttackTarget(state, unit);
+    if (!target) return false;
+    const res = performAttack(state, unit.id, target.id);
+    if (!res.ok) return false;
+    if (res.needsPush && res.pushOptions && res.pushOptions.length) {
+      choosePush(state, res.pushOptions[0].r, res.pushOptions[0].c);
+    }
+    return true;
+  }
+
+  function aiReachableKeys(state, unit) {
+    return Object.keys(getReachable(state, unit.id));
+  }
+
+  function aiMoveToward(state, unit, target) {
+    const reach = getReachable(state, unit.id);
+    let best = null;
+    let bestDistance = hexDistance(unit, target);
+    Object.keys(reach).forEach(function (key) {
+      const parts = key.split(',');
+      const pos = { r: Number(parts[0]), c: Number(parts[1]) };
+      if (pos.r === unit.r && pos.c === unit.c) return;
+      const distance = hexDistance(pos, target);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = pos;
+      }
+    });
+    if (!best) return false;
+    return moveUnit(state, unit.id, best.r, best.c).ok;
+  }
+
+  function aiMoveToBest(state, unit, scoreFn) {
+    const reach = getReachable(state, unit.id);
+    let bestPos = null;
+    let bestScore = scoreFn({ r: unit.r, c: unit.c });
+    Object.keys(reach).forEach(function (key) {
+      const parts = key.split(',');
+      const pos = { r: Number(parts[0]), c: Number(parts[1]) };
+      if (pos.r === unit.r && pos.c === unit.c) return;
+      const score = scoreFn(pos);
+      if (score > bestScore) {
+        bestScore = score;
+        bestPos = pos;
+      }
+    });
+    if (!bestPos) return false;
+    return moveUnit(state, unit.id, bestPos.r, bestPos.c).ok;
+  }
+
+  function aiBreach(state, engineer) {
+    const options = getBreachOptions(state, engineer.id);
+    if (!options.length) return false;
+    let best = null;
+    let bestScore = -Infinity;
+    options.forEach(function (p) {
+      const t = getTerrain(state, p.r, p.c);
+      let score = 0;
+      if (t.name === '卷帘门') score = 30;
+      else if (t.name === '铁丝网') score = 20;
+      else score = 10;
+      if (score > bestScore) {
+        bestScore = score;
+        best = p;
+      }
+    });
+    return !!best && performBreach(state, engineer.id, best.r, best.c).ok;
+  }
+
+  function aiNearestBreachable(state, unit) {
+    let best = null;
+    let bestScore = Infinity;
+    for (let r = 0; r < state.rows; r++) {
+      for (let c = 0; c < state.cols; c++) {
+        const terrain = getTerrain(state, r, c);
+        if (!terrain || !terrain.breachTo) continue;
+        const distance = hexDistance(unit, { r: r, c: c });
+        let priority = 0;
+        if (terrain.name === '卷帘门') priority = -2;
+        else if (terrain.name === '铁丝网') priority = -1;
+        const score = distance * 10 + priority;
+        if (score < bestScore) {
+          bestScore = score;
+          best = { r: r, c: c };
+        }
+      }
+    }
+    return best;
+  }
+
+  function aiActivateUnit(state, unit) {
+    const err = activationError(state, unit);
+    if (err) return false;
+
+    if (unit.type === 'engineer') {
+      if (aiBreach(state, unit)) return true;
+      const target = aiNearestBreachable(state, unit);
+      if (!target) return false;
+      aiMoveToward(state, unit, target);
+      return aiBreach(state, unit);
+    }
+
+    if (unit.type === 'jammer') {
+      const target = aiBestEnemy(state, unit.side);
+      if (!target) return false;
+      aiMoveToBest(state, unit, function (pos) {
+        let score = 0;
+        state.units.forEach(function (u) {
+          if (u.alive && u.placed && u.type === 'info' && u.side !== unit.side && hexDistance(pos, u) <= JAM_RADIUS) score += 100;
+        });
+        score -= hexDistance(pos, target) * 2;
+        return score;
+      });
+      return true;
+    }
+
+    if (unit.type === 'drone') {
+      const target = aiBestEnemy(state, unit.side);
+      if (!target) return false;
+      aiMoveToBest(state, unit, function (pos) {
+        let score = 0;
+        state.units.forEach(function (u) {
+          if (!u.alive || !u.placed || u.side === unit.side) return;
+          if (hexDistance(pos, u) <= unit.vision) score += aiEnemyScore(unit.side, u);
+          if (u.r === pos.r && u.c === pos.c && !u.airborne) score -= 80;
+        });
+        return score - hexDistance(pos, target) * 2;
+      });
+      return true;
+    }
+
+    if (unit.type === 'organizer') {
+      const network = getBalanceNetwork(state, unit.id);
+      if (network.length >= 2) {
+        const max = network.reduce(function (sum, u) { return sum + u.maxSta; }, 0);
+        const current = network.reduce(function (sum, u) { return sum + u.sta; }, 0);
+        if (current < max * 0.7) {
+          return performBalance(state, unit.id).ok;
+        }
+      }
+      if (aiAttack(state, unit)) return true;
+      return false;
+    }
+
+    if (unit.type === 'water') {
+      if (aiAttack(state, unit)) return true;
+      const target = aiBestEnemy(state, unit.side);
+      if (!target) return false;
+      const reach = getReachable(state, unit.id);
+      let best = null;
+      let bestScore = -Infinity;
+      Object.keys(reach).forEach(function (key) {
+        const parts = key.split(',');
+        const pos = { r: Number(parts[0]), c: Number(parts[1]) };
+        const distance = hexDistance(pos, target);
+        if (distance < 1 || distance > 3) return;
+        if (!hasLineOfSight(state, pos, target)) return;
+        const score = 1000 - distance * 5 + aiEnemyScore(unit.side, target);
+        if (score > bestScore) {
+          bestScore = score;
+          best = pos;
+        }
+      });
+      if (best) moveUnit(state, unit.id, best.r, best.c);
+      else aiMoveToward(state, unit, target);
+      return aiAttack(state, unit);
+    }
+
+    if (unit.type === 'info') {
+      return aiAttack(state, unit);
+    }
+
+    if (aiAttack(state, unit)) return true;
+
+    if (unit.type === 'officer') {
+      const dismantles = getDismantleOptions(state, unit.id);
+      if (dismantles.length) {
+        return performDismantle(state, unit.id, dismantles[0].r, dismantles[0].c).ok;
+      }
+    }
+
+    const target = aiBestEnemy(state, unit.side);
+    if (!target) return false;
+    if (unit.type === 'worker' || unit.type === 'officer') {
+      aiMoveToward(state, unit, target);
+      return aiAttack(state, unit);
+    }
+    return false;
+  }
+
+  function aiTakeTurn(state) {
+    if (!state || state.status !== 'playing') return { ok: false, message: '对局已经结束。' };
+    if (state.pendingPush) {
+      if (state.pendingPush.options.length) {
+        choosePush(state, state.pendingPush.options[0].r, state.pendingPush.options[0].c);
+      }
+    }
+    if (state.stage === 'deploy') {
+      const deployed = autoDeploySide(state);
+      if (!deployed.ok) return deployed;
+      return endDeployment(state);
+    }
+    const side = state.phase;
+    const units = state.units.filter(function (u) {
+      return u.alive && u.placed && u.side === side;
+    });
+    for (const unit of units) {
+      if (state.status !== 'playing') break;
+      if (state.phase !== side) break;
+      aiActivateUnit(state, unit);
+    }
+    if (state.status !== 'playing') return { ok: true, ended: true };
+    const res = endPhase(state);
+    return res.ok ? res : { ok: true };
+  }
+
   function addLog(state, text, kind) {
     if (!state) return;
     state.log.push({
       id: nextLogId++,
       round: state.round,
       phase: state.phase,
+      stage: state.stage || 'play',
       kind: kind || 'info',
       text: text
     });
@@ -252,12 +784,12 @@
   }
 
   function getTerrain(state, r, c) {
-    if (!inBounds(r, c)) return null;
+    if (!inBounds(state, r, c)) return null;
     return TERRAIN[state.board[r][c]] || null;
   }
 
   function getTerrainId(state, r, c) {
-    if (!inBounds(r, c)) return null;
+    if (!inBounds(state, r, c)) return null;
     return state.board[r][c];
   }
 
@@ -266,24 +798,45 @@
     return !!t && t.passable;
   }
 
-  function createGame() {
+  function createGame(options) {
+    options = options || {};
     nextLogId = 1;
+    const scenario = normalizeScenario(options.scenario || options.scenarioId || DEFAULT_SCENARIO_ID);
+    const deployment = options.deployment === true;
+    const useDefaultSetup = !deployment && scenario.id === DEFAULT_SCENARIO_ID;
+    let units;
+    if (useDefaultSetup) units = UNIT_SETUP.map(createUnit);
+    else if (deployment) units = buildRoster(scenario).map(createUnit);
+    else units = autoPlaceUnits(buildRoster(scenario), scenario).map(createUnit);
     const state = {
       round: 1,
       phase: 'police',
+      stage: deployment ? 'deploy' : 'play',
       pressure: 0,
+      pressureMax: scenario.pressureMax,
       pressureStarted: false,
+      roundLimit: scenario.roundLimit,
+      rows: scenario.rows,
+      cols: scenario.cols,
+      scenarioId: scenario.id,
+      scenarioName: scenario.name,
       status: 'playing',
       winner: null,
       reason: null,
-      board: BOARD_LAYOUT.map(function (row) { return row.slice(); }),
-      units: UNIT_SETUP.map(createUnit),
+      board: scenario.board.map(function (row) { return row.slice(); }),
+      units: units,
+      deployZones: {
+        workers: scenario.deployZones.workers.map(clonePos),
+        police: scenario.deployZones.police.map(clonePos)
+      },
+      droneCharger: clonePos(scenario.droneCharger),
       breachesUsed: 0,
       pendingPush: null,
       builds: [],
       log: []
     };
-    addLog(state, '第 1 回合开始。警察方先行动。', 'system');
+    if (deployment) addLog(state, '进入部署阶段。警察方先在己方区域部署单位，然后工人方部署。', 'system');
+    else addLog(state, '第 1 回合开始。警察方先行动。', 'system');
     return state;
   }
 
@@ -294,6 +847,7 @@
   function activationError(state, unit) {
     if (!unit) return '找不到单位。';
     if (state.status !== 'playing') return '对局已经结束。';
+    if (state.stage === 'deploy') return '部署阶段不能激活单位。';
     if (!unit.alive) return '该单位已不在场上。';
     if (unit.side !== state.phase) return '现在不是' + SIDE_NAMES[unit.side] + '的阶段。';
     if (unit.sta <= 0) return '耐力为 0 的单位无法激活。';
@@ -306,7 +860,71 @@
   function canSelectUnit(state, unitId) {
     const u = getUnit(state, unitId);
     if (!u) return false;
+    if (state.stage === 'deploy') return u.alive && !u.placed && u.side === state.phase;
     return activationError(state, u) === null && !u.moved;
+  }
+
+  function getDeploymentOptions(state, unitId) {
+    const u = getUnit(state, unitId);
+    if (!u || !u.alive || state.stage !== 'deploy' || u.side !== state.phase || u.placed) return [];
+    const zone = (state.deployZones && state.deployZones[u.side]) || [];
+    return zone.filter(function (p) {
+      if (!isPassableTerrain(state, p.r, p.c)) return false;
+      if (u.airborne) {
+        const otherAir = airUnitAt(state, p.r, p.c);
+        return !otherAir || otherAir.id === u.id;
+      }
+      const ground = unitAt(state, p.r, p.c);
+      return !ground || ground.id === u.id;
+    });
+  }
+
+  function deployUnit(state, unitId, r, c) {
+    const u = getUnit(state, unitId);
+    if (!u) return { ok: false, message: '找不到单位。' };
+    if (state.status !== 'playing') return { ok: false, message: '对局已经结束。' };
+    if (state.stage !== 'deploy') return { ok: false, message: '现在不是部署阶段。' };
+    if (u.side !== state.phase) return { ok: false, message: '现在不是' + SIDE_NAMES[u.side] + '的部署阶段。' };
+    if (u.placed) return { ok: false, message: '该单位已经部署。' };
+    const allowed = getDeploymentOptions(state, unitId).some(function (p) { return p.r === r && p.c === c; });
+    if (!allowed) return { ok: false, message: '该格不在己方部署区内，或已被占用。' };
+    u.r = r;
+    u.c = c;
+    u.placed = true;
+    return { ok: true };
+  }
+
+  function endDeployment(state) {
+    if (state.status !== 'playing') return { ok: false, message: '对局已经结束。' };
+    if (state.stage !== 'deploy') return { ok: false, message: '现在不是部署阶段。' };
+    const remaining = state.units.filter(function (u) {
+      return u.alive && u.side === state.phase && !u.placed;
+    });
+    if (remaining.length > 0) return { ok: false, message: '还有 ' + remaining.length + ' 个单位尚未部署。' };
+    addLog(state, SIDE_NAMES[state.phase] + '完成部署。', 'system');
+    if (state.phase === 'police') {
+      state.phase = 'workers';
+      addLog(state, '轮到工人方部署单位。', 'system');
+      return { ok: true, phase: 'workers', stage: 'deploy' };
+    }
+    state.phase = 'police';
+    state.round = 1;
+    state.stage = 'play';
+    addLog(state, '双方部署完成。第 1 回合开始，警察方先行动。', 'system');
+    return { ok: true, phase: 'police', stage: 'play' };
+  }
+
+  function autoDeploySide(state) {
+    const remaining = state.units.filter(function (u) {
+      return u.alive && u.side === state.phase && !u.placed;
+    });
+    for (const u of remaining) {
+      const options = getDeploymentOptions(state, u.id);
+      if (!options.length) return { ok: false, message: '部署区没有足够的空格。' };
+      const res = deployUnit(state, u.id, options[0].r, options[0].c);
+      if (!res.ok) return res;
+    }
+    return { ok: true };
   }
 
   function canBoost(state, unitId) {
@@ -360,8 +978,8 @@
     if (u.airborne) {
       // 空中单位可以飞越任何地形和地面单位；每格仍消耗 1 点移动力。
       // 它也可以停留在不可通行地形上空（此时下方没有可攻击它的地面单位）。
-      for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < COLS; c++) {
+      for (let r = 0; r < state.rows; r++) {
+        for (let c = 0; c < state.cols; c++) {
           const d = hexDistance(u, { r: r, c: c });
           if (d > maxMp) continue;
           const otherAir = airUnitAt(state, r, c);
@@ -382,7 +1000,7 @@
       const cur = frontier.splice(bi, 1)[0];
       const curKey = posKey(cur.r, cur.c);
       if (cur.cost > best[curKey]) continue;
-      for (const n of neighbors(cur.r, cur.c)) {
+      for (const n of neighbors(state, cur.r, cur.c)) {
         const t = getTerrain(state, n.r, n.c);
         if (!t || !t.passable) continue;
         const occ = unitAt(state, n.r, n.c);
@@ -425,7 +1043,7 @@
     while (queue.length) {
       const cur = queue.shift();
       if (cur.steps >= direct) continue;
-      for (const n of neighbors(cur.r, cur.c)) {
+      for (const n of neighbors(state, cur.r, cur.c)) {
         if (!isPassableTerrain(state, n.r, n.c)) continue;
         if (n.r === to.r && n.c === to.c) return cur.steps + 1 === direct;
         const k = posKey(n.r, n.c);
@@ -438,7 +1056,7 @@
   }
 
   function canUnitSeePosition(state, unit, pos) {
-    if (!unit || !unit.alive) return false;
+    if (!unit || !unit.alive || !unit.placed) return false;
     const d = hexDistance(unit, pos);
     if (d > (unit.vision || 0)) return false;
     if (d === 0) return true;
@@ -449,9 +1067,9 @@
   function getVisionHexes(state, side) {
     const visible = new Set();
     state.units.forEach(function (u) {
-      if (!u.alive || u.side !== side) return;
-      for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < COLS; c++) {
+      if (!u.alive || !u.placed || u.side !== side) return;
+      for (let r = 0; r < state.rows; r++) {
+        for (let c = 0; c < state.cols; c++) {
           if (canUnitSeePosition(state, u, { r: r, c: c })) {
             visible.add(posKey(r, c));
           }
@@ -464,7 +1082,7 @@
   function isUnitVisibleToSide(state, unit, side) {
     if (!unit) return false;
     if (unit.side === side) return true;
-    if (!unit.alive) return false;
+    if (!unit.alive || !unit.placed) return false;
     return getVisionHexes(state, side).has(posKey(unit.r, unit.c));
   }
 
@@ -485,9 +1103,9 @@
       bonus: 0,
       adjacentEnemies: []
     };
-    if (!unit || !unit.alive || unit.airborne) return result;
+    if (!unit || !unit.alive || !unit.placed || unit.airborne) return result;
     const enemies = state.units.filter(function (u) {
-      return u.alive && !u.airborne && u.side !== unit.side && hexDistance(u, unit) === 1;
+      return u.alive && u.placed && !u.airborne && u.side !== unit.side && hexDistance(u, unit) === 1;
     });
     result.adjacentEnemies = enemies.map(function (u) { return u.id; });
     result.surrounded = enemies.length >= 3;
@@ -510,12 +1128,12 @@
 
   function getAttackTargets(state, unitId) {
     const u = getUnit(state, unitId);
-    if (!u || !u.alive || u.attack <= 0) return [];
+    if (!u || !u.alive || !u.placed || u.attack <= 0) return [];
     const err = activationError(state, u);
     if (err || u.acted) return [];
     const targets = [];
     for (const t of state.units) {
-      if (!t.alive || t.side === u.side) continue;
+      if (!t.alive || !t.placed || t.side === u.side) continue;
       if (!isUnitVisibleToSide(state, t, u.side)) continue;
       // 水炮只能压制，不能逮捕：已力竭的目标不能成为水炮目标。
       if (u.type === 'water' && t.sta <= 0) continue;
@@ -553,7 +1171,7 @@
     return directions.map(function (d) {
       return cubeToOffset({ x: T.x + d.x, y: T.y + d.y, z: T.z + d.z });
     }).filter(function (p) {
-      if (!inBounds(p.r, p.c)) return false;
+      if (!inBounds(state, p.r, p.c)) return false;
       if (!isPassableTerrain(state, p.r, p.c)) return false;
       if (unitAt(state, p.r, p.c)) return false;
       return true;
@@ -705,7 +1323,7 @@
   function getBalanceNetwork(state, organizerId) {
     const org = getUnit(state, organizerId);
     if (!org || !org.alive || org.type !== 'organizer') return [];
-    if (!inBounds(org.r, org.c)) return [];
+    if (!inBounds(state, org.r, org.c)) return [];
     const byPos = new Map();
     state.units.forEach(function (u) {
       if (u.alive) byPos.set(posKey(u.r, u.c), u);
@@ -715,7 +1333,7 @@
     const result = [org];
     while (queue.length) {
       const cur = queue.shift();
-      for (const n of neighbors(cur.r, cur.c)) {
+      for (const n of neighbors(state, cur.r, cur.c)) {
         const other = byPos.get(posKey(n.r, n.c));
         if (!other || seen.has(other.id)) continue;
         if (other.side !== 'workers') continue;
@@ -771,7 +1389,7 @@
   function getBreachOptions(state, engineerId) {
     const u = getUnit(state, engineerId);
     if (!u || !u.alive || u.type !== 'engineer' || u.attack > 0) return [];
-    return neighbors(u.r, u.c).filter(function (p) {
+    return neighbors(state, u.r, u.c).filter(function (p) {
       const t = getTerrain(state, p.r, p.c);
       return !!(t && t.breachTo);
     });
@@ -783,7 +1401,7 @@
     if (err) return { ok: false, message: err };
     if (u.acted) return { ok: false, message: '该单位本回合已经行动过了。' };
     if (u.type !== 'engineer') return { ok: false, message: '只有工程车可以破障。' };
-    const adj = neighbors(u.r, u.c).some(function (p) { return p.r === r && p.c === c; });
+    const adj = neighbors(state, u.r, u.c).some(function (p) { return p.r === r && p.c === c; });
     if (!adj) return { ok: false, message: '只能对相邻地形破障。' };
     const terrainId = getTerrainId(state, r, c);
     const t = TERRAIN[terrainId];
@@ -804,9 +1422,9 @@
 
   function getDismantleOptions(state, unitId) {
     const u = getUnit(state, unitId);
-    if (!u || !u.alive) return [];
+    if (!u || !u.alive || !u.placed) return [];
     if (u.side !== 'workers' && u.type !== 'officer') return [];
-    return neighbors(u.r, u.c).filter(function (p) {
+    return neighbors(state, u.r, u.c).filter(function (p) {
       const t = getTerrain(state, p.r, p.c);
       return !!(t && t.dismantlable);
     });
@@ -818,7 +1436,7 @@
     if (err) return { ok: false, message: err };
     if (u.acted) return { ok: false, message: '该单位本回合已经行动过了。' };
     if (u.side !== 'workers' && u.type !== 'officer') return { ok: false, message: '只有工人方或警员可以拆除路障。' };
-    const adj = neighbors(u.r, u.c).some(function (p) { return p.r === r && p.c === c; });
+    const adj = neighbors(state, u.r, u.c).some(function (p) { return p.r === r && p.c === c; });
     if (!adj) return { ok: false, message: '只能拆除相邻的路障。' };
     const terrainId = getTerrainId(state, r, c);
     const t = TERRAIN[terrainId];
@@ -834,7 +1452,7 @@
     const u = getUnit(state, workerId);
     if (!u || !u.alive || u.side !== 'workers' || u.type !== 'worker') return [];
     if (activationError(state, u)) return [];
-    return neighbors(u.r, u.c).filter(function (p) {
+    return neighbors(state, u.r, u.c).filter(function (p) {
       if (!BUILDABLE_TERRAIN.has(getTerrainId(state, p.r, p.c))) return false;
       if (!isPassableTerrain(state, p.r, p.c)) return false;
       if (unitAt(state, p.r, p.c) || airUnitAt(state, p.r, p.c)) return false;
@@ -850,7 +1468,7 @@
       return { ok: false, message: '只有罢工工人可以设立路障。' };
     }
     if (u.acted) return { ok: false, message: '该单位本回合已经行动过了。' };
-    const adj = neighbors(u.r, u.c).some(function (p) { return p.r === r && p.c === c; });
+    const adj = neighbors(state, u.r, u.c).some(function (p) { return p.r === r && p.c === c; });
     if (!adj) return { ok: false, message: '只能在相邻的空地设立路障。' };
     if (!BUILDABLE_TERRAIN.has(getTerrainId(state, r, c)) || !isPassableTerrain(state, r, c)) {
       return { ok: false, message: '只能在自己相邻的道路、水泥地或草地上设立路障。' };
@@ -930,7 +1548,7 @@
           reason = 'terrain';
         } else if (unitAt(state, b.r, b.c) || airUnitAt(state, b.r, b.c)) {
           reason = 'occupied';
-        } else if (!neighbors(builder.r, builder.c).some(function (p) { return p.r === b.r && p.c === b.c; })) {
+        } else if (!neighbors(state, builder.r, builder.c).some(function (p) { return p.r === b.r && p.c === b.c; })) {
           reason = 'displaced';
         }
       }
@@ -954,7 +1572,8 @@
       if (!u.alive || u.type !== 'drone') return;
       if (u.energyMax === undefined) u.energyMax = DRONE_ENERGY_MAX;
       if (u.energy === undefined) u.energy = u.energyMax;
-      if (u.r === DRONE_CHARGER.r && u.c === DRONE_CHARGER.c) {
+      const charger = state.droneCharger || DRONE_CHARGER;
+      if (u.r === charger.r && u.c === charger.c) {
         if (u.energy < u.energyMax) {
           u.energy = u.energyMax;
           addLog(state, u.name + ' 在充电桩充电，电量恢复至 ' + u.energy + '/' + u.energyMax + '。', 'system');
@@ -990,7 +1609,7 @@
       });
       if (free > 0) {
         state.pressure += free;
-        addLog(state, '舆论结算：' + free + ' 名信息员未被屏蔽，压力 +' + free + '（' + state.pressure + '/' + PRESSURE_MAX + '）。', 'pressure');
+        addLog(state, '舆论结算：' + free + ' 名信息员未被屏蔽，压力 +' + free + '（' + state.pressure + '/' + state.pressureMax + '）。', 'pressure');
       } else if (infos.length === 0) {
         addLog(state, '场上已无信息员，舆论压力不增加。', 'pressure');
       } else {
@@ -998,8 +1617,8 @@
       }
     }
 
-    if (state.pressure >= PRESSURE_MAX) {
-      state.pressure = PRESSURE_MAX;
+    if (state.pressure >= state.pressureMax) {
+      state.pressure = state.pressureMax;
       state.status = 'workers_win';
       state.winner = 'workers';
       state.reason = 'pressure';
@@ -1007,11 +1626,11 @@
       return { ok: true, ended: true };
     }
 
-    if (state.round >= ROUND_LIMIT) {
+    if (state.round >= state.roundLimit) {
       state.status = 'compromise';
       state.winner = null;
       state.reason = 'compromise';
-      addLog(state, '第 ' + ROUND_LIMIT + ' 回合结束，舆论压力未满 ' + PRESSURE_MAX + '。双方接受妥协，对局结束。', 'result');
+      addLog(state, '第 ' + state.roundLimit + ' 回合结束，舆论压力未满 ' + state.pressureMax + '。双方接受妥协，对局结束。', 'result');
       return { ok: true, ended: true };
     }
 
@@ -1038,6 +1657,7 @@
 
   function endPhase(state) {
     if (state.status !== 'playing') return { ok: false, message: '对局已经结束。' };
+    if (state.stage === 'deploy') return { ok: false, message: '部署阶段尚未结束。' };
     if (state.pendingPush) return { ok: false, message: '请先完成击退方向的选择。' };
     if (state.phase === 'police') {
       state.phase = 'workers';
@@ -1048,7 +1668,7 @@
   }
 
   function pressureSegments(state) {
-    return Math.min(PRESSURE_MAX, state.pressure);
+    return Math.min(state.pressureMax, state.pressure);
   }
 
   function getStatusText(state) {
@@ -1061,16 +1681,17 @@
       return '警察方获胜。';
     }
     if (state.status === 'compromise') {
-      return '第 12 回合结束，舆论压力未满 12。双方接受妥协。';
+      return '第 ' + state.roundLimit + ' 回合结束，舆论压力未满 ' + state.pressureMax + '。双方接受妥协。';
     }
-    return PHASE_NAMES[state.phase];
+    return getPhaseName(state.phase, state);
   }
 
   function getSideName(side) {
     return SIDE_NAMES[side] || side;
   }
 
-  function getPhaseName(phase) {
+  function getPhaseName(phase, state) {
+    if (state && state.stage === 'deploy') return (SIDE_NAMES[phase] || phase) + '部署';
     return PHASE_NAMES[phase] || phase;
   }
 
@@ -1091,7 +1712,17 @@
     UNIT_TYPES: UNIT_TYPES,
     BOARD_LAYOUT: BOARD_LAYOUT,
     UNIT_SETUP: UNIT_SETUP,
+    SCENARIOS: SCENARIOS,
+    DEFAULT_SCENARIO_ID: DEFAULT_SCENARIO_ID,
+    DEFAULT_UNIT_COUNTS: DEFAULT_UNIT_COUNTS,
+    UNIT_TYPE_ORDER: UNIT_TYPE_ORDER,
+    normalizeScenario: normalizeScenario,
     createGame: createGame,
+    getDeploymentOptions: getDeploymentOptions,
+    deployUnit: deployUnit,
+    endDeployment: endDeployment,
+    autoDeploySide: autoDeploySide,
+    aiTakeTurn: aiTakeTurn,
     addLog: addLog,
     getUnit: getUnit,
     unitAt: unitAt,
@@ -1101,6 +1732,7 @@
     getTerrainId: getTerrainId,
     isPassableTerrain: isPassableTerrain,
     coordLabel: coordLabel,
+    columnLabel: columnLabel,
     inBounds: inBounds,
     neighbors: neighbors,
     hexDistance: hexDistance,
@@ -1139,3 +1771,4 @@
     getUnitTypeDef: getUnitTypeDef
   };
 });
+

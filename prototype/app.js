@@ -7,8 +7,14 @@
   const HEX_SIZE = 50;
   const ORIGIN_X = 52;
   const ORIGIN_Y = 58;
-  const VIEW_W = 880;
-  const VIEW_H = 642;
+
+  function boardViewWidth(cols) {
+    return ORIGIN_X + (cols - 0.5) * SQRT3 * HEX_SIZE + 92;
+  }
+
+  function boardViewHeight(rows) {
+    return ORIGIN_Y + (rows - 1) * 1.5 * HEX_SIZE + 59;
+  }
 
   const TERRAIN_GLYPH = {
     building: '厂',
@@ -26,6 +32,7 @@
   const VEHICLE_TYPES = { water: true, jammer: true, engineer: true };
   const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const ROOM_LENGTH = 5;
+  const SAVED_MAPS_KEY = 'factory-standoff-maps-v1';
 
   const els = {};
 
@@ -37,10 +44,27 @@
   let toastTimer = null;
   let online = null;
   let onlineTab = 'create';
+  let localMode = 'hotseat'; // 'hotseat' | 'ai' | 'watch'
+  let humanSide = 'police';
+  let currentScenario = null;
+  let currentSetup = {
+    mode: 'hotseat',
+    humanSide: 'police',
+    deployment: true,
+    scenarioId: E.DEFAULT_SCENARIO_ID
+  };
+  let aiTimer = null;
+  let setupContext = 'local';
+  let editorDraft = null;
+  let editorPaint = 'road';
+  let pendingEditorScenario = null;
 
   function cacheEls() {
     els.board = document.getElementById('board');
     els.visionSide = document.getElementById('visionSide');
+    els.boardTitle = document.getElementById('boardTitle');
+    els.boardDims = document.getElementById('boardDims');
+    els.boardRounds = document.getElementById('boardRounds');
     els.roundValue = document.getElementById('roundValue');
     els.phaseValue = document.getElementById('phaseValue');
     els.pressureValue = document.getElementById('pressureValue');
@@ -91,10 +115,51 @@
     els.onlineCreateDot = document.getElementById('onlineCreateDot');
     els.onlineCopyCodeBtn = document.getElementById('onlineCopyCodeBtn');
     els.onlineCopyLinkBtn = document.getElementById('onlineCopyLinkBtn');
+    els.onlineCopySpectatorLinkBtn = document.getElementById('onlineCopySpectatorLinkBtn');
     els.onlineJoinCode = document.getElementById('onlineJoinCode');
+    els.onlineJoinSpectator = document.getElementById('onlineJoinSpectator');
     els.onlineJoinBtn = document.getElementById('onlineJoinBtn');
     els.onlineJoinStatus = document.getElementById('onlineJoinStatus');
     els.onlineJoinDot = document.getElementById('onlineJoinDot');
+
+    els.setupDialog = document.getElementById('setupDialog');
+    els.closeSetupX = document.getElementById('closeSetupX');
+    els.closeSetupBtn = document.getElementById('closeSetupBtn');
+    els.setupStartBtn = document.getElementById('setupStartBtn');
+    els.setupOpenEditorBtn = document.getElementById('setupOpenEditorBtn');
+    els.setupMode = document.getElementById('setupMode');
+    els.setupHumanSide = document.getElementById('setupHumanSide');
+    els.setupModeField = document.getElementById('setupModeField');
+    els.setupHumanSideField = document.getElementById('setupHumanSideField');
+    els.setupMapSelect = document.getElementById('setupMapSelect');
+    els.setupMapDescription = document.getElementById('setupMapDescription');
+    els.setupDeployment = document.getElementById('setupDeployment');
+    els.setupLead = document.getElementById('setupLead');
+    els.setupNote = document.getElementById('setupNote');
+
+    els.editorDialog = document.getElementById('editorDialog');
+    els.editorCloseX = document.getElementById('editorCloseX');
+    els.editorCloseBtn = document.getElementById('editorCloseBtn');
+    els.editorUseBtn = document.getElementById('editorUseBtn');
+    els.editorName = document.getElementById('editorName');
+    els.editorCols = document.getElementById('editorCols');
+    els.editorRows = document.getElementById('editorRows');
+    els.editorApplySize = document.getElementById('editorApplySize');
+    els.editorBoard = document.getElementById('editorBoard');
+    els.editorHint = document.getElementById('editorHint');
+    els.editorPalette = document.getElementById('editorPalette');
+    els.editorPressure = document.getElementById('editorPressure');
+    els.editorRounds = document.getElementById('editorRounds');
+    els.editorCounts = document.getElementById('editorCounts');
+    els.editorCapacity = document.getElementById('editorCapacity');
+    els.editorChargerInfo = document.getElementById('editorChargerInfo');
+    els.editorSavedSelect = document.getElementById('editorSavedSelect');
+    els.editorLoadSavedBtn = document.getElementById('editorLoadSavedBtn');
+    els.editorDeleteSavedBtn = document.getElementById('editorDeleteSavedBtn');
+    els.editorSaveBtn = document.getElementById('editorSaveBtn');
+    els.editorExportBtn = document.getElementById('editorExportBtn');
+    els.editorImportBtn = document.getElementById('editorImportBtn');
+    els.editorImportInput = document.getElementById('editorImportInput');
   }
 
   function esc(value) {
@@ -164,13 +229,50 @@
     return 'factory-standoff-' + String(code || '').toLowerCase();
   }
 
+  function isAISide(side) {
+    if (online) return false;
+    if (localMode === 'watch') return true;
+    if (localMode === 'ai') return side !== humanSide;
+    return false;
+  }
+
   function viewingSide() {
-    return online && online.mySide ? online.mySide : game.phase;
+    if (online) {
+      if (online.role === 'spectator') return null;
+      return online.mySide || game.phase;
+    }
+    if (localMode === 'watch') return null;
+    if (localMode === 'ai') return humanSide;
+    return game.phase;
   }
 
   function canLocalAct() {
-    if (!online) return true;
-    return !!(online.started && online.connected && online.mySide === game.phase);
+    if (online) return !!(online.started && online.connected && online.mySide === game.phase);
+    return !isAISide(game.phase);
+  }
+
+  function localAutoLockCopy() {
+    if (online) return null;
+    if (localMode === 'watch') {
+      return {
+        kicker: '观战模式',
+        title: 'AI 对局进行中',
+        body: '你正在观战，双方由 AI 控制。可以查看全局棋盘与战报。'
+      };
+    }
+    if (localMode === 'ai' && isAISide(game.phase)) {
+      return {
+        kicker: 'AI 行动',
+        title: game.stage === 'deploy' ? 'AI 正在部署' : 'AI 正在行动',
+        body: '当前是' + E.getPhaseName(game.phase, game) + '。请等待 AI 完成后再操作。'
+      };
+    }
+    return null;
+  }
+
+  function generalLockCopy() {
+    if (online) return onlineLockCopy();
+    return localAutoLockCopy();
   }
 
   function onlineLockCopy() {
@@ -185,17 +287,38 @@
     if (online.status === 'ended') {
       return {
         kicker: '联机结束',
-        title: online.role === 'guest' ? '房主已离开' : '对手已离开',
+        title: online.role === 'host' ? '对手已离开' : '房主已离开',
         body: '当前联机房间已经结束。你可以离开房间，回到双人同屏；当前棋盘状态会保留。'
+      };
+    }
+    if (online.role === 'spectator') {
+      if (!online.connected || online.status === 'disconnected') {
+        return {
+          kicker: '观战中断',
+          title: '观战连接已断开',
+          body: '与房主的观战连接已断开。可以尝试重新连接，或离开房间。'
+        };
+      }
+      if (!online.started) {
+        return {
+          kicker: '观战',
+          title: '已进入观战',
+          body: '等待房主开始对局。观战者可以看到全局棋盘，但不能操作单位。'
+        };
+      }
+      return {
+        kicker: '观战',
+        title: '观战中',
+        body: '当前是' + E.getPhaseName(game.phase, game) + '。你正在观看全局棋盘，不能操作单位。'
       };
     }
     if (!online.connected && online.status === 'disconnected') {
       return {
         kicker: '联机中断',
         title: '连接已断开',
-        body: online.role === 'guest'
-          ? '与房主的连接已断开。你可以尝试“重新连接”，或离开房间回到双人同屏。'
-          : '对手已断开连接。可以等待对手重新加入，或离开房间。'
+        body: online.role === 'host'
+          ? '对手已断开连接。可以等待对手重新加入，或离开房间。'
+          : '与房主的连接已断开。你可以尝试“重新连接”，或离开房间回到双人同屏。'
       };
     }
     if (!online.started) {
@@ -227,12 +350,521 @@
     }
     if (online.started && online.mySide !== game.phase) {
       return {
-        kicker: '等待对手行动',
-        title: '对方正在行动',
-        body: '当前是' + E.getPhaseName(game.phase) + '。你只能看到己方视野内的单位，棋盘暂时锁定；对手结束行动后会自动同步。'
+        kicker: game.stage === 'deploy' ? '等待对手部署' : '等待对手行动',
+        title: game.stage === 'deploy' ? '对方正在部署' : '对方正在行动',
+        body: '当前是' + E.getPhaseName(game.phase, game) + '。你只能看到己方视野内的单位，棋盘暂时锁定；对手结束后会自动同步。'
       };
     }
     return null;
+  }
+
+  function clearAITimer() {
+    if (aiTimer) {
+      window.clearTimeout(aiTimer);
+      aiTimer = null;
+    }
+  }
+
+  function scheduleAIIfNeeded() {
+    if (online || !game || game.status !== 'playing' || !isAISide(game.phase)) return;
+    if (aiTimer) return;
+    aiTimer = window.setTimeout(function () {
+      aiTimer = null;
+      if (online || !game || game.status !== 'playing' || !isAISide(game.phase)) return;
+      const res = E.aiTakeTurn(game);
+      if (!res.ok) {
+        setToast(res.message || 'AI 无法完成行动。');
+        return;
+      }
+      selectedId = null;
+      actionMode = null;
+      render();
+    }, 480);
+  }
+
+  function readSavedMaps() {
+    try {
+      const raw = window.localStorage.getItem(SAVED_MAPS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (err) {
+      return [];
+    }
+  }
+
+  function writeSavedMaps(maps) {
+    try {
+      window.localStorage.setItem(SAVED_MAPS_KEY, JSON.stringify(maps));
+      return true;
+    } catch (err) {
+      setToast('无法写入本地存储：' + (err && err.message ? err.message : '未知错误'));
+      return false;
+    }
+  }
+
+  function findScenarioById(id) {
+    if (id === '__pending__' && pendingEditorScenario) return E.normalizeScenario(pendingEditorScenario);
+    const saved = readSavedMaps().find(function (sc) { return sc.id === id; });
+    const preset = E.SCENARIOS.find(function (sc) { return sc.id === id; });
+    const raw = saved || preset || E.SCENARIOS[0];
+    return E.normalizeScenario(raw);
+  }
+
+  function populateSetupMaps(selectedId) {
+    if (!els.setupMapSelect) return;
+    const saved = readSavedMaps();
+    const groups = [];
+    if (pendingEditorScenario) groups.push(['当前地图', [pendingEditorScenario]]);
+    groups.push(['预设地图', E.SCENARIOS], ['本地保存', saved]);
+    const options = [];
+    groups.forEach(function (group) {
+      if (!group[1].length) return;
+      options.push('<optgroup label="' + esc(group[0]) + '">');
+      group[1].forEach(function (sc) {
+        const cols = sc.cols || (sc.board && sc.board[0] && sc.board[0].length) || '?';
+        const rows = sc.rows || (sc.board && sc.board.length) || '?';
+        const baseName = sc.name || '自定义地图';
+        const label = baseName.indexOf('×') >= 0 ? baseName : baseName + ' · ' + cols + '×' + rows;
+        const value = group[0] === '当前地图' ? '__pending__' : sc.id;
+        options.push('<option value="' + esc(value) + '">' + esc(label) + '</option>');
+      });
+      options.push('</optgroup>');
+    });
+    els.setupMapSelect.innerHTML = options.join('');
+    if (selectedId && Array.from(els.setupMapSelect.options).some(function (o) { return o.value === selectedId; })) {
+      els.setupMapSelect.value = selectedId;
+    }
+  }
+
+  function updateSetupDescription() {
+    if (!els.setupMapSelect || !els.setupMapDescription) return;
+    try {
+      const sc = findScenarioById(els.setupMapSelect.value);
+      const workerTotal = E.UNIT_TYPE_ORDER.workers.reduce(function (sum, type) { return sum + sc.unitCounts.workers[type]; }, 0);
+      const policeTotal = E.UNIT_TYPE_ORDER.police.reduce(function (sum, type) { return sum + sc.unitCounts.police[type]; }, 0);
+      els.setupMapDescription.textContent = (sc.description ? sc.description + ' ' : '') +
+        '规模 ' + sc.cols + '×' + sc.rows + '，舆论上限 ' + sc.pressureMax + '，回合上限 ' + sc.roundLimit +
+        '，工人 ' + workerTotal + ' 个单位 / 警察 ' + policeTotal + ' 个单位。';
+    } catch (err) {
+      els.setupMapDescription.textContent = err.message;
+    }
+  }
+
+  function updateSetupModeFields() {
+    if (!els.setupMode) return;
+    const onlineContext = setupContext === 'online';
+    const mode = els.setupMode.value;
+    if (els.setupModeField) els.setupModeField.hidden = onlineContext;
+    if (els.setupHumanSideField) els.setupHumanSideField.hidden = onlineContext || mode !== 'ai';
+    if (els.setupLead) {
+      els.setupLead.textContent = onlineContext
+        ? '选择联机对局的地图与开局规则。初始部署将由双方在各自区域完成。'
+        : '选择对战模式、地图与开局规则。地图与单位数量可在“地图工坊”中继续调整。';
+    }
+    if (els.setupNote) {
+      els.setupNote.textContent = onlineContext
+        ? '联机对局由房主选择地图与部署规则；开始后，对手会收到同一张地图与当前状态。观战位可以同时观看全局。'
+        : (els.setupDeployment && els.setupDeployment.checked
+          ? '部署阶段：警察方先在己方区域放置全部单位，然后工人方部署；部署完成后第 1 回合由警察方先行动。'
+          : '关闭自由部署时，双方使用该地图的默认开局位置，第 1 回合由警察方先行动。');
+    }
+  }
+
+  function openSetupDialog(context, preferredId) {
+    setupContext = context === 'online' ? 'online' : 'local';
+    if (setupContext === 'online') {
+      if (!online || online.role !== 'host') {
+        setToast('只有房主可以开始联机新对局。');
+        return;
+      }
+    }
+    const baseSetup = setupContext === 'online' && online.hostSetup ? online.hostSetup : currentSetup;
+    const currentId = preferredId || baseSetup.scenarioId || (currentSetup.scenarioId || (currentScenario && currentScenario.id) || E.DEFAULT_SCENARIO_ID);
+    populateSetupMaps(currentId);
+    if (els.setupMode) els.setupMode.value = baseSetup.mode || 'hotseat';
+    if (els.setupHumanSide) els.setupHumanSide.value = baseSetup.humanSide || 'police';
+    if (els.setupDeployment) els.setupDeployment.checked = baseSetup.deployment !== false;
+    if (els.setupStartBtn) els.setupStartBtn.textContent = setupContext === 'online' ? '开始联机对局' : '开始对局';
+    updateSetupModeFields();
+    updateSetupDescription();
+    if (setupContext === 'online' && els.onlineDialog.open) els.onlineDialog.close();
+    if (!els.setupDialog.open) els.setupDialog.showModal();
+  }
+
+  function startLocalGame(setup) {
+    clearAITimer();
+    let scenario;
+    try {
+      scenario = setup.scenario ? E.normalizeScenario(setup.scenario) : findScenarioById(setup.scenarioId);
+    } catch (err) {
+      setToast('地图无法使用：' + err.message);
+      return;
+    }
+    pendingEditorScenario = null;
+    localMode = setup.mode || 'hotseat';
+    humanSide = setup.humanSide === 'workers' ? 'workers' : 'police';
+    currentScenario = scenario;
+    currentSetup = {
+      mode: localMode,
+      humanSide: humanSide,
+      deployment: setup.deployment !== false,
+      scenarioId: scenario.id
+    };
+    game = E.createGame({ scenario: scenario, deployment: currentSetup.deployment });
+    selectedId = null;
+    actionMode = null;
+    resultShown = false;
+    window.clearTimeout(resultTimer);
+    window.clearTimeout(toastTimer);
+    if (els.resultDialog.open) els.resultDialog.close();
+    if (els.rulesDialog.open) els.rulesDialog.close();
+    if (els.setupDialog.open) els.setupDialog.close();
+    render();
+    setToast(game.stage === 'deploy'
+      ? '新对局开始：先部署单位。'
+      : (localMode === 'watch' ? '观战开始：AI 对 AI。' : '新对局开始：警察方先行动。'));
+  }
+
+  function startFromSetup() {
+    const mode = setupContext === 'online' ? 'hotseat' : (els.setupMode.value || 'hotseat');
+    const human = els.setupHumanSide.value === 'workers' ? 'workers' : 'police';
+    const deployment = !!els.setupDeployment.checked;
+    const scenarioId = els.setupMapSelect.value;
+    const setup = { mode: mode, humanSide: human, deployment: deployment, scenarioId: scenarioId };
+    if (setupContext === 'online') {
+      if (!online || online.role !== 'host') return;
+      if (!online.connected) {
+        setToast('等待对手加入房间。');
+        return;
+      }
+      if (online.started && game.log.length > 1 && game.status === 'playing') {
+        if (!window.confirm('开始联机新对局？当前对局进度会丢失。')) return;
+      }
+      startOnlineGame(true, setup);
+      if (els.setupDialog.open) els.setupDialog.close();
+      return;
+    }
+    if (game && game.status === 'playing' && game.log.length > 1) {
+      if (!window.confirm('开始新对局？当前棋盘进度会丢失。')) return;
+    }
+    startLocalGame(setup);
+  }
+
+  function makeCustomMapId() {
+    return 'custom-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1000);
+  }
+
+  function cloneScenarioData(scenario) {
+    return JSON.parse(JSON.stringify(scenario));
+  }
+
+  function defaultBoardFor(rows, cols) {
+    const board = [];
+    const fenceRow = Math.floor(rows / 2);
+    const center = Math.floor((cols - 1) / 2);
+    for (let r = 0; r < rows; r++) {
+      const row = [];
+      for (let c = 0; c < cols; c++) {
+        let terrain = 'concrete';
+        if (r === 0) terrain = 'building';
+        else if (r === fenceRow) {
+          if (c === 0 || c === cols - 1) terrain = 'wall';
+          else if (c === 1 || c === cols - 2) terrain = 'barricade';
+          else if (c === center) terrain = 'shutter';
+          else terrain = 'wire';
+        } else if (r < fenceRow) {
+          terrain = c >= 2 && c <= cols - 3 ? 'road' : 'concrete';
+        } else if (r === fenceRow + 1 || r === rows - 1) {
+          terrain = 'road';
+        } else {
+          terrain = c < 2 || c >= cols - 2 ? 'grass' : 'concrete';
+        }
+        row.push(terrain);
+      }
+      board.push(row);
+    }
+    return board;
+  }
+
+  function deployCapacityFor(board) {
+    const rows = board.length;
+    const cols = board[0].length;
+    const fenceRow = Math.floor(rows / 2);
+    let workers = 0;
+    let police = 0;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (!E.isPassableTerrain({ board: board, rows: rows, cols: cols }, r, c)) continue;
+        if (r >= 1 && r < fenceRow) workers++;
+        else if (r > fenceRow && r < rows) police++;
+      }
+    }
+    return { workers: workers, police: police, fenceRow: fenceRow };
+  }
+
+  function readEditorDraftInputs() {
+    if (!editorDraft) return;
+    editorDraft.name = (els.editorName.value || '').trim() || '自定义地图';
+    editorDraft.pressureMax = Math.max(1, Math.floor(Number(els.editorPressure.value) || 1));
+    editorDraft.roundLimit = Math.max(1, Math.floor(Number(els.editorRounds.value) || 1));
+    els.editorCounts.querySelectorAll('[data-editor-count]').forEach(function (input) {
+      const parts = input.getAttribute('data-editor-count').split(':');
+      const side = parts[0];
+      const type = parts[1];
+      if (!editorDraft.unitCounts[side]) editorDraft.unitCounts[side] = {};
+      editorDraft.unitCounts[side][type] = Math.max(0, Math.floor(Number(input.value) || 0));
+    });
+  }
+
+  function editorValidate() {
+    readEditorDraftInputs();
+    return E.normalizeScenario(editorDraft);
+  }
+
+  function renderEditorSaved() {
+    const saved = readSavedMaps();
+    if (!saved.length) {
+      els.editorSavedSelect.innerHTML = '<option value="">（没有本地地图）</option>';
+      return;
+    }
+    els.editorSavedSelect.innerHTML = saved.map(function (sc) {
+      return '<option value="' + esc(sc.id) + '">' + esc(sc.name) + '</option>';
+    }).join('');
+    if (saved.some(function (sc) { return sc.id === editorDraft.id; })) {
+      els.editorSavedSelect.value = editorDraft.id;
+    }
+  }
+
+  function renderEditorCounts() {
+    const groups = [
+      ['workers', '工人方'],
+      ['police', '警察方']
+    ];
+    els.editorCounts.innerHTML = groups.map(function (group) {
+      const side = group[0];
+      const inputs = E.UNIT_TYPE_ORDER[side].map(function (type) {
+        const def = E.UNIT_TYPES[type];
+        const value = editorDraft.unitCounts[side] && editorDraft.unitCounts[side][type] !== undefined
+          ? editorDraft.unitCounts[side][type]
+          : 0;
+        return '<label class="editor-count"><span>' + esc(def.label) + '</span>' +
+          '<input type="number" min="0" max="30" step="1" data-editor-count="' + side + ':' + type + '" value="' + value + '"></label>';
+      }).join('');
+      return '<div class="editor-count-group"><h4>' + esc(group[1]) + '</h4>' + inputs + '</div>';
+    }).join('');
+  }
+
+  function renderEditorPalette() {
+    const order = ['building', 'wall', 'barricade', 'wire', 'shutter', 'road', 'concrete', 'grass', 'gap', 'gate'];
+    els.editorPalette.innerHTML = order.map(function (terrain) {
+      const def = E.TERRAIN[terrain];
+      return '<button class="editor-swatch' + (editorPaint === terrain ? ' active' : '') + '" type="button" data-editor-terrain="' + terrain + '">' +
+        '<span>' + esc(TERRAIN_GLYPH[terrain] || '?') + '</span>' + esc(def.name) + '</button>';
+    }).join('');
+  }
+
+  function renderEditorInfo() {
+    const cap = deployCapacityFor(editorDraft.board);
+    const workersTotal = E.UNIT_TYPE_ORDER.workers.reduce(function (sum, type) { return sum + (editorDraft.unitCounts.workers[type] || 0); }, 0);
+    const policeTotal = E.UNIT_TYPE_ORDER.police.reduce(function (sum, type) { return sum + (editorDraft.unitCounts.police[type] || 0); }, 0);
+    let valid = true;
+    let charger = editorDraft.droneCharger;
+    try {
+      const norm = E.normalizeScenario(editorDraft);
+      charger = norm.droneCharger;
+    } catch (err) {
+      valid = false;
+      els.editorCapacity.textContent = err.message;
+    }
+    if (valid) {
+      els.editorCapacity.textContent = '部署区容量：工人 ' + workersTotal + ' / ' + cap.workers + '，警察 ' + policeTotal + ' / ' + cap.police + '。';
+    }
+    els.editorChargerInfo.textContent = charger
+      ? '无人机充电桩默认位于 ' + E.coordLabel(charger.r, charger.c) + '；实际位置会随地形与尺寸自动调整。'
+      : '尚未确定充电桩位置。';
+    return charger;
+  }
+
+  function renderEditorBoard(charger) {
+    const board = editorDraft.board;
+    const rows = board.length;
+    const cols = board[0].length;
+    const w = boardViewWidth(cols);
+    const h = boardViewHeight(rows);
+    els.editorBoard.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    const parts = [patternDefinitions(), '<rect x="0" y="0" width="' + w + '" height="' + h + '" fill="transparent"/>'];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const terrain = board[r][c];
+        const t = E.TERRAIN[terrain];
+        const center = centerFor(r, c);
+        const points = hexPoints(center.x, center.y);
+        const isCharger = charger && charger.r === r && charger.c === c;
+        parts.push(
+          '<g class="hex-group editor-hex" data-editor-hex="' + r + ',' + c + '">',
+          '<title>点击绘制' + t.name + ' · ' + E.coordLabel(r, c) + '</title>',
+          '<polygon class="hex-base" points="' + points + '" fill="url(#pat-' + terrain + ')"/>',
+          '<text class="coord-label" x="' + center.x.toFixed(1) + '" y="' + (center.y - 33).toFixed(1) + '">' + E.coordLabel(r, c) + '</text>',
+          '<text class="terrain-label" x="' + center.x.toFixed(1) + '" y="' + (center.y + 35).toFixed(1) + '">' + (TERRAIN_GLYPH[terrain] || '?') + '</text>',
+          isCharger ? '<circle class="charger-ring" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" r="30"/><text class="charger-mark" x="' + center.x.toFixed(1) + '" y="' + center.y.toFixed(1) + '">充</text>' : '',
+          '</g>'
+        );
+      }
+    }
+    els.editorBoard.innerHTML = parts.join('');
+  }
+
+  function renderEditor() {
+    if (!editorDraft) return;
+    els.editorName.value = editorDraft.name || '';
+    els.editorPressure.value = editorDraft.pressureMax || 12;
+    els.editorRounds.value = editorDraft.roundLimit || 12;
+    els.editorRows.value = editorDraft.board.length;
+    els.editorCols.value = editorDraft.board[0].length;
+    renderEditorCounts();
+    renderEditorPalette();
+    renderEditorSaved();
+    const charger = renderEditorInfo();
+    renderEditorBoard(charger);
+    els.editorHint.textContent = editorDraft.id && editorDraft.id.indexOf('custom-') === 0
+      ? '自定义地图。选择地形后点击棋盘绘制；更改尺寸会重新生成地形。'
+      : '选择地形后点击棋盘绘制；更改尺寸会重新生成地形。';
+  }
+
+  function openEditorDialog() {
+    let sourceId = null;
+    if (els.setupDialog.open && els.setupMapSelect.value) sourceId = els.setupMapSelect.value;
+    if (!sourceId) sourceId = (currentScenario && currentScenario.id) || currentSetup.scenarioId || E.DEFAULT_SCENARIO_ID;
+    let source;
+    try {
+      source = findScenarioById(sourceId);
+    } catch (err) {
+      source = E.normalizeScenario(E.DEFAULT_SCENARIO_ID);
+    }
+    editorDraft = cloneScenarioData(source);
+    const sourceIsPreset = E.SCENARIOS.some(function (sc) { return sc.id === source.id; });
+    if (sourceIsPreset) {
+      editorDraft.id = makeCustomMapId();
+      editorDraft.name = source.name + ' 自定义';
+    }
+    editorPaint = 'road';
+    renderEditor();
+    if (!els.editorDialog.open) els.editorDialog.showModal();
+  }
+
+  function useEditorMap() {
+    let norm;
+    try {
+      norm = editorValidate();
+    } catch (err) {
+      setToast('地图无法使用：' + err.message);
+      return;
+    }
+    pendingEditorScenario = cloneScenarioData(norm);
+    if (els.editorDialog.open) els.editorDialog.close();
+    openSetupDialog(setupContext, '__pending__');
+    setToast('已把当前地图放入新对局设置。');
+  }
+
+  function saveEditorMap() {
+    let norm;
+    try {
+      norm = editorValidate();
+    } catch (err) {
+      setToast('无法保存：' + err.message);
+      return;
+    }
+    if (E.SCENARIOS.some(function (sc) { return sc.id === norm.id; })) norm.id = makeCustomMapId();
+    norm.name = norm.name || '自定义地图';
+    editorDraft = cloneScenarioData(norm);
+    const maps = readSavedMaps().filter(function (sc) { return sc.id !== norm.id; });
+    maps.push(norm);
+    if (!writeSavedMaps(maps)) return;
+    renderEditor();
+    if (els.setupDialog.open) populateSetupMaps(norm.id);
+    setToast('地图已保存到本地。');
+  }
+
+  function loadEditorMap() {
+    const id = els.editorSavedSelect.value;
+    if (!id) return;
+    const found = readSavedMaps().find(function (sc) { return sc.id === id; });
+    if (!found) return;
+    try {
+      editorDraft = cloneScenarioData(E.normalizeScenario(found));
+    } catch (err) {
+      setToast('地图无法读取：' + err.message);
+      return;
+    }
+    editorPaint = 'road';
+    renderEditor();
+    setToast('已读取本地地图。');
+  }
+
+  function deleteEditorMap() {
+    const id = els.editorSavedSelect.value;
+    if (!id) return;
+    if (!window.confirm('删除本地地图“' + els.editorSavedSelect.options[els.editorSavedSelect.selectedIndex].text + '”？')) return;
+    writeSavedMaps(readSavedMaps().filter(function (sc) { return sc.id !== id; }));
+    renderEditorSaved();
+    if (els.setupDialog.open) populateSetupMaps('__pending__');
+    setToast('已删除本地地图。');
+  }
+
+  function exportEditorMap() {
+    let norm;
+    try {
+      norm = editorValidate();
+    } catch (err) {
+      setToast('无法导出：' + err.message);
+      return;
+    }
+    norm.name = norm.name || '自定义地图';
+    const blob = new Blob([JSON.stringify(norm, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = norm.name.replace(/[\\/:*?"<>|]+/g, '_') + '.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    setToast('地图文件已导出。');
+  }
+
+  function importEditorMap(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function () {
+      try {
+        const parsed = JSON.parse(String(reader.result || ''));
+        const norm = E.normalizeScenario(parsed);
+        editorDraft = cloneScenarioData(norm);
+        editorDraft.id = editorDraft.id || makeCustomMapId();
+        editorPaint = 'road';
+        renderEditor();
+        setToast('已读取地图文件。');
+      } catch (err) {
+        setToast('地图文件无法读取：' + (err && err.message ? err.message : '格式错误'));
+      }
+      els.editorImportInput.value = '';
+    };
+    reader.onerror = function () {
+      setToast('地图文件读取失败。');
+      els.editorImportInput.value = '';
+    };
+    reader.readAsText(file);
+  }
+
+  function applyEditorSize() {
+    const rows = Math.max(6, Math.min(10, Math.floor(Number(els.editorRows.value) || 8)));
+    const cols = Math.max(6, Math.min(13, Math.floor(Number(els.editorCols.value) || 9)));
+    if (rows === editorDraft.board.length && cols === editorDraft.board[0].length) return;
+    if (!window.confirm('调整尺寸会重新生成地形，继续吗？')) return;
+    editorDraft.board = defaultBoardFor(rows, cols);
+    editorDraft.droneCharger = null;
+    renderEditor();
+    setToast('已按 ' + cols + '×' + rows + ' 重新生成地形。');
   }
 
   function selectedUnit() {
@@ -282,13 +914,18 @@
   }
 
   function sendOnlineMessage(message) {
-    if (!online || !online.conn || !online.conn.open) return false;
-    try {
-      online.conn.send(message);
-      return true;
-    } catch (err) {
-      return false;
-    }
+    if (!online) return false;
+    let sent = false;
+    const sendTo = function (conn) {
+      if (!conn || !conn.open) return;
+      try {
+        conn.send(message);
+        sent = true;
+      } catch (err) {}
+    };
+    sendTo(online.conn);
+    (online.spectators || []).forEach(function (entry) { sendTo(entry.conn); });
+    return sent;
   }
 
   function sendOnlineState() {
@@ -315,37 +952,42 @@
       els.onlineBar.hidden = !active;
       if (active) {
         const room = displayRoomCode(online.roomCode);
+        const spectatorCount = online.role === 'host' ? (online.spectators || []).length : 0;
+        const spectatorSuffix = spectatorCount > 0 ? ' · 观战 ' + spectatorCount + ' 人' : '';
         let text;
         let dot = '';
         if (online.status === 'error') {
           text = '房间 ' + room + ' · ' + (online.message || '联机失败');
           dot = 'err';
         } else if (online.status === 'ended') {
-          text = '房间 ' + room + ' · ' + (online.role === 'guest' ? '房主已离开' : '对手已离开');
+          text = '房间 ' + room + ' · ' + (online.role === 'host' ? '对手已离开' : '房主已离开');
           dot = 'err';
         } else if (!online.started) {
           if (online.status === 'disconnected') {
-            text = '房间 ' + room + ' · ' + (online.role === 'guest' ? '连接已断开' : '对手已断开');
+            text = '房间 ' + room + ' · ' + (online.role === 'host' ? '对手已断开' : (online.role === 'spectator' ? '观战连接已断开' : '连接已断开'));
             dot = 'err';
           } else if (online.role === 'host') {
-            text = '房间 ' + room + ' · ' + (online.connected ? '对手已加入，等待你开始' : (online.status === 'creating' ? '正在创建房间' : '等待对手加入'));
+            text = '房间 ' + room + ' · ' + (online.connected ? '对手已加入' + spectatorSuffix + '，等待你开始' : (online.status === 'creating' ? '正在创建房间' : '等待对手加入' + spectatorSuffix));
             dot = online.connected ? 'on' : 'wait';
           } else {
-            text = '房间 ' + room + ' · ' + (online.connected ? '已连接，等待房主开始' : '正在连接房主');
+            text = '房间 ' + room + ' · ' + (online.connected ? (online.role === 'spectator' ? '观战已连接，等待房主开始' : '已连接，等待房主开始') : '正在连接房主');
             dot = online.connected ? 'on' : 'wait';
           }
         } else if (!online.connected) {
           dot = 'err';
-          text = '房间 ' + room + ' · ' + (online.role === 'guest' ? '连接已断开，可尝试重新连接' : '等待对手重新连接');
+          text = '房间 ' + room + ' · ' + (online.role === 'host' ? '等待对手重新连接' : '连接已断开，可尝试重新连接');
         } else if (game.status !== 'playing') {
           dot = 'on';
           text = '房间 ' + room + ' · 联机对局结束';
+        } else if (online.role === 'spectator') {
+          dot = 'on';
+          text = '房间 ' + room + ' · 观战中 · ' + E.getPhaseName(game.phase, game);
         } else if (online.mySide === game.phase) {
           dot = 'on';
-          text = '房间 ' + room + ' · 你是' + E.getSideName(online.mySide) + ' · 轮到你行动';
+          text = '房间 ' + room + ' · 你是' + E.getSideName(online.mySide) + ' · 轮到你行动' + spectatorSuffix;
         } else {
           dot = 'wait';
-          text = '房间 ' + room + ' · 你是' + E.getSideName(online.mySide) + ' · 等待对手行动';
+          text = '房间 ' + room + ' · 你是' + E.getSideName(online.mySide) + ' · 等待对手行动' + spectatorSuffix;
         }
         els.onlineBarDot.className = 'online-dot' + (dot ? ' ' + dot : '');
         els.onlineBarText.textContent = text;
@@ -355,6 +997,8 @@
     if (els.onlineDialog) {
       const host = active && online.role === 'host';
       const guest = active && online.role === 'guest';
+      const spectator = active && online.role === 'spectator';
+      const spectatorCount = host ? (online.spectators || []).length : 0;
       const onlineStatus = active ? online.status : 'idle';
       const dot = onlineStatus === 'error' || onlineStatus === 'ended' || onlineStatus === 'disconnected' ? 'err'
         : (onlineStatus === 'waiting' || onlineStatus === 'creating' || onlineStatus === 'lobby' || onlineStatus === 'connecting' ? 'wait'
@@ -363,22 +1007,25 @@
       if (els.onlineRoomCode) els.onlineRoomCode.textContent = host && online.roomCode ? displayRoomCode(online.roomCode) : '------';
       if (els.onlineSideSelect) {
         if (host) els.onlineSideSelect.value = online.hostSide;
-        els.onlineSideSelect.disabled = !!(host && online.started) || guest;
+        els.onlineSideSelect.disabled = !!(host && online.started) || guest || spectator;
       }
       if (els.onlineCopyCodeBtn) els.onlineCopyCodeBtn.disabled = !(host && online.roomCode && online.status !== 'error');
       if (els.onlineCopyLinkBtn) els.onlineCopyLinkBtn.disabled = !(host && online.roomCode && online.status !== 'error');
+      if (els.onlineCopySpectatorLinkBtn) els.onlineCopySpectatorLinkBtn.disabled = !(host && online.roomCode && online.status !== 'error');
       if (els.onlineCreateBtn) els.onlineCreateBtn.disabled = active && online.status !== 'error';
       if (els.onlineJoinBtn) els.onlineJoinBtn.disabled = active && online.status !== 'error';
       if (els.onlineStartBtn) els.onlineStartBtn.disabled = !(host && online.connected && !online.started);
       if (els.onlineLeaveBtn) els.onlineLeaveBtn.hidden = !active;
-      if (els.onlineReconnectBtn) els.onlineReconnectBtn.hidden = !(guest && !online.connected && online.status !== 'ended');
+      if (els.onlineReconnectBtn) els.onlineReconnectBtn.hidden = !((guest || spectator) && !online.connected && online.status !== 'ended');
       if (els.onlineCreateStatus) {
         let createText;
         if (host) {
           if (online.started) createText = online.connected ? '联机对局进行中。' : (online.message || '联机对局进行中，等待对手重新连接。');
-          else createText = online.message || (online.connected ? '对手已加入，可以开始对局。' : '房间已创建，等待对手加入。');
+          else createText = online.message || (online.connected ? '对手已加入' + (spectatorCount ? '，观战 ' + spectatorCount + ' 人' : '') + '，可以开始对局。' : '房间已创建，等待对手加入。');
         } else if (guest) {
           createText = '你已加入房间，切换“加入房间”可查看连接状态。';
+        } else if (spectator) {
+          createText = '你已进入观战房间，可以查看全局棋盘。';
         } else {
           createText = '点击“创建房间”生成房间码。';
         }
@@ -389,6 +1036,8 @@
         if (guest) {
           if (online.started) joinText = online.connected ? '联机对局进行中。' : (online.message || '联机对局进行中，连接已断开。');
           else joinText = online.message || '已连接，等待房主开始对局。';
+        } else if (spectator) {
+          joinText = online.started ? '观战中，可以查看全局棋盘。' : (online.message || '已连接，等待房主开始，稍后观战。');
         } else if (host) {
           joinText = '你已创建房间，正在等待对手加入。';
         } else {
@@ -397,7 +1046,7 @@
         els.onlineJoinStatus.textContent = joinText;
       }
       if (els.onlineCreateDot) els.onlineCreateDot.className = 'online-dot' + (host && dot ? ' ' + dot : '');
-      if (els.onlineJoinDot) els.onlineJoinDot.className = 'online-dot' + (guest && dot ? ' ' + dot : '');
+      if (els.onlineJoinDot) els.onlineJoinDot.className = 'online-dot' + ((guest || spectator) && dot ? ' ' + dot : '');
     }
   }
 
@@ -410,6 +1059,8 @@
     const conn = session.conn;
     session.conn = null;
     if (conn) { try { conn.close(); } catch (e) {} }
+    (session.spectators || []).forEach(function (entry) { try { entry.conn.close(); } catch (e) {} });
+    session.spectators = [];
     if (session.peer) { try { session.peer.destroy(); } catch (e) {} session.peer = null; }
     updateOnlineUi();
     if (session.started) render();
@@ -423,6 +1074,14 @@
     selectedId = null;
     actionMode = null;
     session.started = true;
+    clearAITimer();
+    if (session.role === 'host') {
+      (session.spectators || []).forEach(function (entry) {
+        if (entry.conn && entry.conn.open) {
+          try { entry.conn.send({ type: 'state', state: state }); } catch (e) {}
+        }
+      });
+    }
     window.clearTimeout(resultTimer);
     resultShown = false;
     if (game.status === 'playing' && els.resultDialog.open) els.resultDialog.close();
@@ -433,12 +1092,14 @@
     if (online !== session || !data || typeof data !== 'object') return;
 
     if (data.type === 'lobby') {
-      if (session.role !== 'guest') return;
+      if (session.role === 'host') return;
       session.hostSide = data.hostSide === 'workers' ? 'workers' : 'police';
-      session.mySide = otherSide(session.hostSide);
+      session.mySide = session.role === 'spectator' ? null : otherSide(session.hostSide);
       if (!session.started) {
         session.status = 'lobby';
-        session.message = '已连接，你是' + E.getSideName(session.mySide) + '，等待房主开始。';
+        session.message = session.role === 'spectator'
+          ? '已进入房间，等待房主开始，你将以观战者身份观看全局。'
+          : '已连接，你是' + E.getSideName(session.mySide) + '，等待房主开始。';
       }
       updateOnlineUi();
       if (game) render();
@@ -446,15 +1107,17 @@
     }
 
     if (data.type === 'start' || data.type === 'resume') {
-      if (session.role !== 'guest' || !data.state) return;
+      if (session.role === 'host' || !data.state) return;
       session.hostSide = data.hostSide === 'workers' ? 'workers' : 'police';
-      session.mySide = otherSide(session.hostSide);
+      session.mySide = session.role === 'spectator' ? null : otherSide(session.hostSide);
       session.status = 'playing';
       session.message = '';
       if (data.type === 'resume' && !session.connected) session.connected = true;
       applyRemoteState(session, data.state);
       if (els.onlineDialog.open) els.onlineDialog.close();
-      setToast(data.type === 'resume' ? '已重新连接，当前对局已同步。' : '联机对局开始。');
+      setToast(session.role === 'spectator'
+        ? (data.type === 'resume' ? '已进入观战，当前对局已同步。' : '观战开始。')
+        : (data.type === 'resume' ? '已重新连接，当前对局已同步。' : '联机对局开始。'));
       return;
     }
 
@@ -464,7 +1127,7 @@
     }
 
     if (data.type === 'session-end') {
-      const wasGuest = session.role === 'guest';
+      const wasGuest = session.role === 'guest' || session.role === 'spectator';
       session.connected = false;
       const conn = session.conn;
       session.conn = null;
@@ -551,6 +1214,36 @@
     if (conn.open) markOpen();
   }
 
+  function setupSpectatorConnection(session, conn) {
+    const entry = { conn: conn, open: false };
+    session.spectators = session.spectators || [];
+    session.spectators.push(entry);
+    const remove = function () {
+      if (!session.spectators) return;
+      session.spectators = session.spectators.filter(function (s) { return s !== entry; });
+      updateOnlineUi();
+    };
+    const markOpen = function () {
+      if (entry.open) return;
+      entry.open = true;
+      if (online !== session || session.spectators.indexOf(entry) < 0) return;
+      try {
+        if (session.started) {
+          conn.send({ type: 'resume', state: game, hostSide: session.hostSide, spectator: true });
+        } else {
+          conn.send({ type: 'lobby', hostSide: session.hostSide, spectator: true });
+        }
+      } catch (e) {}
+      updateOnlineUi();
+      if (game) render();
+    };
+    conn.on('open', markOpen);
+    conn.on('data', function () {});
+    conn.on('close', remove);
+    conn.on('error', remove);
+    if (conn.open) markOpen();
+  }
+
   function createOnlineHost() {
     if (!window.Peer) {
       setToast('PeerJS 未加载，无法创建联机房间。');
@@ -572,6 +1265,7 @@
       mySide: side,
       peer: null,
       conn: null,
+      spectators: [],
       connected: false,
       started: false,
       status: 'creating',
@@ -595,7 +1289,9 @@
     });
     peer.on('connection', function (conn) {
       if (online !== session || session.peer !== peer) { try { conn.close(); } catch (e) {} return; }
-      setupOnlineConnection(session, conn);
+      const role = conn.metadata && conn.metadata.role === 'spectator' ? 'spectator' : 'player';
+      if (role === 'spectator') setupSpectatorConnection(session, conn);
+      else setupOnlineConnection(session, conn);
     });
     peer.on('error', function (err) {
       if (online === session && session.peer === peer) handleOnlineError(session, err);
@@ -615,7 +1311,7 @@
     session.peer = peer;
     peer.on('open', function () {
       if (online !== session || session.peer !== peer) return;
-      const conn = peer.connect(peerIdForRoom(session.roomCode), { reliable: true });
+      const conn = peer.connect(peerIdForRoom(session.roomCode), { reliable: true, metadata: { role: session.role } });
       if (!conn) {
         session.status = 'error';
         session.message = '无法发起 P2P 连接。';
@@ -649,8 +1345,9 @@
       return;
     }
     els.onlineJoinCode.value = displayRoomCode(code);
+    const spectator = !!(els.onlineJoinSpectator && els.onlineJoinSpectator.checked);
     const session = {
-      role: 'guest',
+      role: spectator ? 'spectator' : 'guest',
       roomCode: code,
       hostSide: null,
       mySide: null,
@@ -659,7 +1356,7 @@
       connected: false,
       started: false,
       status: 'connecting',
-      message: '正在连接房主…'
+      message: spectator ? '正在连接房主，准备观战…' : '正在连接房主…'
     };
     online = session;
     onlineTab = 'join';
@@ -670,7 +1367,7 @@
   }
 
   function reconnectOnline() {
-    if (!online || online.role !== 'guest') return;
+    if (!online || (online.role !== 'guest' && online.role !== 'spectator')) return;
     if (online.connected) return;
     if (online.status === 'ended') {
       setToast('房主已离开房间，无法重新连接。');
@@ -679,7 +1376,7 @@
     startGuestPeer(online);
   }
 
-  function startOnlineGame(skipConfirm) {
+  function startOnlineGame(skipConfirm, setup) {
     if (!online || online.role !== 'host') return;
     if (!online.connected) {
       setToast('等待对手加入房间。');
@@ -691,8 +1388,28 @@
     if (!online.started) {
       online.hostSide = els.onlineSideSelect.value === 'workers' ? 'workers' : 'police';
     }
+    const chosen = setup || online.hostSetup || {
+      mode: 'hotseat', humanSide: online.hostSide, deployment: true, scenarioId: E.DEFAULT_SCENARIO_ID
+    };
+    let scenario;
+    try {
+      scenario = chosen.scenario ? E.normalizeScenario(chosen.scenario) : findScenarioById(chosen.scenarioId);
+    } catch (err) {
+      setToast('地图无法使用：' + err.message);
+      return;
+    }
+    pendingEditorScenario = null;
+    online.hostSetup = {
+      mode: 'hotseat',
+      humanSide: online.hostSide,
+      deployment: chosen.deployment !== false,
+      scenarioId: scenario.id,
+      scenario: scenario
+    };
     online.mySide = online.hostSide;
-    game = E.createGame();
+    clearAITimer();
+    game = E.createGame({ scenario: scenario, deployment: online.hostSetup.deployment });
+    currentScenario = scenario;
     selectedId = null;
     actionMode = null;
     resultShown = false;
@@ -710,25 +1427,26 @@
     });
     if (els.onlineDialog.open) els.onlineDialog.close();
     render();
-    setToast('联机对局开始：警察方先行动。');
+    setToast(game.stage === 'deploy' ? '联机对局开始：先部署单位。' : '联机对局开始：警察方先行动。');
   }
 
   function leaveOnline(silent) {
     if (!online) return;
     const session = online;
-    try {
-      if (session.conn && session.conn.open) {
-        session.conn.send({ type: 'session-end', reason: session.role === 'host' ? '房主已离开房间。' : '对手已离开房间。' });
-      }
-    } catch (e) {}
+    clearAITimer();
+    if (session.role !== 'spectator') {
+      sendOnlineMessage({ type: 'session-end', reason: session.role === 'host' ? '房主已离开房间。' : '对手已离开房间。' });
+    }
     if (session.conn) { try { session.conn.close(); } catch (e) {} }
+    (session.spectators || []).forEach(function (entry) { try { entry.conn.close(); } catch (e) {} });
     if (session.peer) { try { session.peer.destroy(); } catch (e) {} }
     online = null;
+    localMode = 'hotseat';
     selectedId = null;
     actionMode = null;
     if (els.onlineDialog && els.onlineDialog.open) els.onlineDialog.close();
     render();
-    if (!silent) setToast('已离开联机房间，当前棋盘保留为双人同屏。');
+    if (!silent) setToast(session.role === 'spectator' ? '已退出观战。' : '已离开联机房间，当前棋盘保留为双人同屏。');
   }
 
   function copyText(text, okMessage) {
@@ -768,6 +1486,13 @@
     copyText(link, '邀请链接已复制。');
   }
 
+  function copySpectatorLink() {
+    if (!online || online.role !== 'host' || !online.roomCode) return;
+    const base = window.location.href.split('#')[0].split('?')[0];
+    const link = base + '?room=' + encodeURIComponent(displayRoomCode(online.roomCode)) + '&spectate=1';
+    copyText(link, '观战链接已复制。');
+  }
+
   function selectOnlineTab(tab) {
     onlineTab = tab === 'join' ? 'join' : 'create';
     if (els.onlineCreateTab) els.onlineCreateTab.classList.toggle('active', onlineTab === 'create');
@@ -783,7 +1508,7 @@
     if (tab) {
       selectOnlineTab(tab);
     } else if (online) {
-      selectOnlineTab(online.role === 'guest' ? 'join' : 'create');
+      selectOnlineTab(online.role === 'host' ? 'create' : 'join');
     } else {
       selectOnlineTab(onlineTab);
     }
@@ -801,7 +1526,10 @@
       selectedId = null;
       actionMode = null;
     }
-    if (els.visionSide) els.visionSide.textContent = E.getSideName(viewingSide()) + '视野';
+    if (els.boardTitle) els.boardTitle.textContent = game.scenarioName || '哈兰汽车零件厂';
+    if (els.boardDims) els.boardDims.textContent = game.cols + ' × ' + game.rows;
+    if (els.boardRounds) els.boardRounds.textContent = game.roundLimit;
+    if (els.visionSide) els.visionSide.textContent = viewingSide() ? E.getSideName(viewingSide()) + '视野' : '全局观战视角';
     renderTopbar();
     renderBoard();
     renderSelection();
@@ -809,16 +1537,31 @@
     renderHint();
     updateOnlineUi();
     if (game.status !== 'playing') beginResultTimer();
+    scheduleAIIfNeeded();
+  }
+
+  function ensurePressureBar() {
+    if (els.pressureBar.children.length) {
+      // 切换地图时重建压力格，避免保留旧地图的分段数。
+      els.pressureBar.innerHTML = '';
+    }
+    for (let i = 0; i < game.pressureMax; i++) {
+      const seg = document.createElement('span');
+      seg.className = 'pressure-seg';
+      els.pressureBar.appendChild(seg);
+    }
+    els.pressureBar.dataset.max = String(game.pressureMax);
   }
 
   function renderTopbar() {
-    els.roundValue.textContent = game.round + ' / ' + E.ROUND_LIMIT;
-    els.phaseValue.textContent = game.status === 'playing' ? E.getPhaseName(game.phase) : '对局结束';
+    els.roundValue.textContent = game.round + ' / ' + game.roundLimit;
+    els.phaseValue.textContent = game.status === 'playing' ? E.getPhaseName(game.phase, game) : '对局结束';
     els.chargeValue.textContent = '不限';
-    const p = Math.min(game.pressure, E.PRESSURE_MAX);
+    if (els.pressureBar.dataset.max !== String(game.pressureMax)) ensurePressureBar();
+    const p = Math.min(game.pressure, game.pressureMax);
     els.pressureValue.textContent = game.pressureStarted
-      ? p + ' / ' + E.PRESSURE_MAX
-      : p + ' / ' + E.PRESSURE_MAX + ' · 未触发';
+      ? p + ' / ' + game.pressureMax
+      : p + ' / ' + game.pressureMax + ' · 未触发';
     els.pressureValue.title = game.pressureStarted
       ? ''
       : '警方首次破拆障碍物后，信息员才会开始增加舆论压力。';
@@ -827,7 +1570,7 @@
     Array.prototype.forEach.call(els.pressureBar.children, function (seg, i) {
       let cls = 'pressure-seg';
       if (i < p) cls += ' filled';
-      if (i < p && p >= 10) cls += ' hot';
+      if (i < p && p >= Math.ceil(game.pressureMax * 0.8)) cls += ' hot';
       seg.className = cls;
     });
 
@@ -835,14 +1578,29 @@
       els.endPhaseBtn.textContent = '对局结束';
       els.endPhaseBtn.disabled = true;
     } else {
-      if (online && !canLocalAct()) {
-        els.endPhaseBtn.textContent = online.started ? (online.connected ? '等待对手行动' : '联机已断开') : '联机未就绪';
+      const deploying = game.stage === 'deploy';
+      const remaining = deploying
+        ? game.units.filter(function (u) { return u.alive && u.side === game.phase && !u.placed; }).length
+        : 0;
+      if (!canLocalAct()) {
+        if (online) {
+          els.endPhaseBtn.textContent = online.role === 'spectator'
+            ? (online.started ? '观战中' : '等待观战开始')
+            : (online.started ? (online.connected ? (deploying ? '等待对手部署' : '等待对手行动') : '联机已断开') : '联机未就绪');
+        } else {
+          const lock = localAutoLockCopy();
+          els.endPhaseBtn.textContent = lock ? lock.title : '等待 AI';
+        }
+      } else if (deploying) {
+        els.endPhaseBtn.textContent = remaining > 0
+          ? '还需部署 ' + remaining + ' 个单位'
+          : '完成' + E.getSideName(game.phase) + '部署';
       } else {
         els.endPhaseBtn.textContent = game.phase === 'police'
           ? '结束警察阶段'
           : '结束工人阶段 · 结算回合';
       }
-      els.endPhaseBtn.disabled = !!game.pendingPush || !!actionMode || !canLocalAct();
+      els.endPhaseBtn.disabled = !!game.pendingPush || !!actionMode || !canLocalAct() || (deploying && remaining > 0);
     }
   }
 
@@ -898,8 +1656,12 @@
   }
 
   function renderBoard() {
+    const boardW = boardViewWidth(game.cols);
+    const boardH = boardViewHeight(game.rows);
+    els.board.setAttribute('viewBox', '0 0 ' + boardW + ' ' + boardH);
     const canAct = canLocalAct() && game.status === 'playing';
     const sel = canAct ? selectedUnit() : null;
+    const deployMode = game.stage === 'deploy';
     const attackTargets = (sel && !actionMode && !game.pendingPush)
       ? E.getAttackTargets(game, sel.id)
       : [];
@@ -912,11 +1674,21 @@
     }
     const actionOptions = (sel && actionMode) ? actionOptionsForSelected() : [];
     const actionKeys = new Set(actionOptions.map(function (p) { return p.r + ',' + p.c; }));
+    const deployOptions = (sel && deployMode) ? E.getDeploymentOptions(game, sel.id) : [];
+    const deployKeys = new Set(deployOptions.map(function (p) { return p.r + ',' + p.c; }));
     const pushKeys = new Set();
     if (game.pendingPush) {
       game.pendingPush.options.forEach(function (p) { pushKeys.add(p.r + ',' + p.c); });
     }
-    const visibleHexes = E.getVisionHexes(game, viewingSide());
+    const viewSide = viewingSide();
+    const visibleHexes = new Set();
+    if (viewSide) {
+      E.getVisionHexes(game, viewSide).forEach(function (key) { visibleHexes.add(key); });
+    } else {
+      for (let r = 0; r < game.rows; r++) {
+        for (let c = 0; c < game.cols; c++) visibleHexes.add(r + ',' + c);
+      }
+    }
     const buildByKey = new Map();
     game.builds.forEach(function (b) {
       const k = b.r + ',' + b.c;
@@ -925,10 +1697,10 @@
 
     const parts = [];
     parts.push(patternDefinitions());
-    parts.push('<rect x="0" y="0" width="' + VIEW_W + '" height="' + VIEW_H + '" fill="transparent"/>');
+    parts.push('<rect x="0" y="0" width="' + boardW + '" height="' + boardH + '" fill="transparent"/>');
 
-    for (let r = 0; r < E.ROWS; r++) {
-      for (let c = 0; c < E.COLS; c++) {
+    for (let r = 0; r < game.rows; r++) {
+      for (let c = 0; c < game.cols; c++) {
         const terrainId = game.board[r][c];
         const t = E.TERRAIN[terrainId];
         const center = centerFor(r, c);
@@ -936,12 +1708,14 @@
         const key = r + ',' + c;
         const overlays = [];
         const build = buildByKey.get(key);
-        const charger = !!(E.DRONE_CHARGER && r === E.DRONE_CHARGER.r && c === E.DRONE_CHARGER.c);
+        const charger = !!(game.droneCharger && r === game.droneCharger.r && c === game.droneCharger.c);
 
         if (!visibleHexes.has(key)) overlays.push('fog');
         if (build) overlays.push(build.failed ? 'build failed' : 'build');
 
-        if (game.pendingPush) {
+        if (deployMode) {
+          if (deployKeys.has(key)) overlays.push('deploy');
+        } else if (game.pendingPush) {
           if (pushKeys.has(key)) overlays.push('push');
         } else if (actionMode) {
           if (actionKeys.has(key)) overlays.push('action');
@@ -968,6 +1742,7 @@
         if (t.dismantlable) titleBits.push('可被工人或警员拆除');
         if (build) titleBits.push(build.failed ? '在建路障（施工受阻）' : '在建路障（施工中）');
         if (charger) titleBits.push('无人机充电桩');
+        if (deployMode && deployKeys.has(key)) titleBits.push('可部署');
 
         const chargerHtml = charger
           ? '<circle class="charger-ring" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" r="30"/>' +
@@ -988,7 +1763,7 @@
     }
 
     const renderable = game.units.filter(function (u) {
-      return u.alive && (u.side === viewingSide() || visibleHexes.has(u.r + ',' + u.c));
+      return u.alive && u.placed && (!viewSide || u.side === viewSide || visibleHexes.has(u.r + ',' + u.c));
     });
     const visibleGroundByKey = new Map();
     renderable.forEach(function (u) {
@@ -1108,6 +1883,58 @@
     els.board.innerHTML = parts.join('');
   }
 
+  function renderDeploymentSelection() {
+    const side = game.phase;
+    const sideUnits = game.units.filter(function (u) { return u.alive && u.side === side; });
+    const unplaced = sideUnits.filter(function (u) { return !u.placed; });
+    const placedCount = sideUnits.length - unplaced.length;
+    const sel = selectedUnit();
+
+    if (unplaced.length === 0) {
+      els.selectionKicker.textContent = '部署完成';
+      els.selectionPanel.innerHTML =
+        '<div class="empty-state">' +
+          '<p class="empty-title">' + esc(E.getSideName(side)) + '已全部部署</p>' +
+          '<p>共部署 ' + placedCount + ' / ' + sideUnits.length + ' 个单位。点击顶栏“完成' + esc(E.getSideName(side)) + '部署”，' + (side === 'police' ? '然后轮到工人方部署。' : '对局正式开始，警察方先行动。') + '</p>' +
+          '<div class="empty-tip">部署阶段不能移动、攻击或使用能力。</div>' +
+        '</div>';
+      return;
+    }
+
+    if (!sel || sel.placed || sel.side !== side) {
+      els.selectionKicker.textContent = '部署阶段';
+      const chips = unplaced.map(function (u) {
+        return '<button class="btn btn-small btn-ghost deploy-chip" type="button" data-deploy-unit="' + esc(u.id) + '">' +
+          '<span class="deploy-chip-short">' + esc(u.short) + '</span>' + esc(u.name) + '</button>';
+      }).join('');
+      els.selectionPanel.innerHTML =
+        '<div class="empty-state">' +
+          '<p class="empty-title">' + esc(E.getSideName(side)) + '部署</p>' +
+          '<p>点击下方单位，再点击棋盘上绿色高亮的己方部署区格子。已部署 ' + placedCount + ' / ' + sideUnits.length + ' 个单位。</p>' +
+          '<div class="deploy-list">' + chips + '</div>' +
+          '<div class="empty-tip">单位只能部署在己方区域；地面单位不能重叠，无人机可以停在任意己方区域上空。</div>' +
+        '</div>';
+      return;
+    }
+
+    els.selectionKicker.textContent = '选择部署格';
+    const def = E.UNIT_TYPES[sel.type];
+    els.selectionPanel.innerHTML =
+      '<div class="unit-card">' +
+        '<div class="unit-card-head">' +
+          '<div class="mini-token ' + sel.side + (isVehicle(sel) ? ' vehicle' : '') + (sel.airborne ? ' air' : '') + '">' + esc(sel.short) + '</div>' +
+          '<div class="unit-card-name">' +
+            '<h3>' + esc(sel.name) + '</h3>' +
+            '<p>尚未部署 · ' + esc(E.getSideName(sel.side)) + '</p>' +
+          '</div>' +
+        '</div>' +
+        '<div class="badge-row"><span class="badge badge-' + sel.side + '">' + esc(E.getSideName(sel.side)) + '</span><span class="badge">' + esc(def.label) + (sel.airborne ? ' · 空中单位' : '') + '</span></div>' +
+        '<div class="ability-box ' + sel.side + '"><strong>能力</strong><p>' + esc(def.desc) + '</p></div>' +
+        '<div class="action-list"><button class="btn btn-small btn-ghost" type="button" data-action="cancel-deploy">返回部署列表</button></div>' +
+        '<p class="action-note">请点击棋盘上绿色高亮的己方部署区格子。部署后仍可继续选择下一个单位。</p>' +
+      '</div>';
+  }
+
   function renderSelection() {
     const sel = selectedUnit();
 
@@ -1124,7 +1951,7 @@
       return;
     }
 
-    const lock = (online && !canLocalAct()) ? onlineLockCopy() : null;
+    const lock = !canLocalAct() ? generalLockCopy() : null;
     if (lock) {
       els.selectionKicker.textContent = lock.kicker;
       els.selectionPanel.innerHTML =
@@ -1133,6 +1960,11 @@
           '<p>' + esc(lock.body) + '</p>' +
           '<div class="empty-tip">你只能看到己方视野内的单位。联机状态、房间码和离开按钮显示在棋盘上方的联机栏中。</div>' +
         '</div>';
+      return;
+    }
+
+    if (game.stage === 'deploy') {
+      renderDeploymentSelection();
       return;
     }
 
@@ -1150,6 +1982,7 @@
     if (!sel) {
       els.selectionKicker.textContent = '等待选择';
       const isPolice = game.phase === 'police';
+      const organizerTotal = game.units.filter(function (u) { return u.side === 'workers' && u.type === 'organizer'; }).length;
       els.selectionPanel.innerHTML =
         '<div class="empty-state">' +
           '<p class="empty-title">' + (isPolice ? '警察阶段' : '工人阶段') + '</p>' +
@@ -1157,8 +1990,8 @@
             ? '点击一名警员、车辆或无人机开始激活。水炮车负责远程压制但无法实施逮捕，警员可以拆除木制路障，屏蔽车压制信息员，工程车首次破障会触发舆论压力，无人机提供无遮挡视野。'
             : '点击一名罢工工人、组织者或信息员开始激活。警方首次破拆障碍物后，把信息员留在屏蔽范围之外，舆论才会在回合结束时上升；罢工工人可以设立路障。') + '</p>' +
           '<div class="empty-tip">' + (isPolice
-            ? '目标：在舆论压力满 12 之前，让两名组织者都失去自由。你只能看到己方单位视野内的敌人。'
-            : '目标：让舆论压力达到 12，或至少撑到第 12 回合结束。压力要等警方首次破拆后才会开始累积；你只能看到己方单位视野内的敌人。') + '</div>' +
+            ? '目标：在舆论压力满 ' + game.pressureMax + ' 之前，让 ' + organizerTotal + ' 名组织者都失去自由。你只能看到己方单位视野内的敌人。'
+            : '目标：让舆论压力达到 ' + game.pressureMax + '，或至少撑到第 ' + game.roundLimit + ' 回合结束。压力要等警方首次破拆后才会开始累积；你只能看到己方单位视野内的敌人。') + '</div>' +
         '</div>';
       return;
     }
@@ -1309,7 +2142,7 @@
     els.logCount.textContent = all.length + ' 条';
     els.logList.innerHTML = shown.map(function (entry) {
       return '<div class="log-item ' + esc(entry.kind) + '">' +
-        '<span class="log-round">R' + entry.round + ' · ' + esc(E.getPhaseName(entry.phase)) + '</span>' +
+        '<span class="log-round">R' + entry.round + ' · ' + esc(E.getPhaseName(entry.phase, { stage: entry.stage })) + '</span>' +
         esc(entry.text) +
         '</div>';
     }).join('');
@@ -1320,9 +2153,16 @@
       els.hintBar.textContent = E.getStatusText(game);
       return;
     }
-    if (online && !canLocalAct()) {
-      const lock = onlineLockCopy();
-      els.hintBar.textContent = lock ? lock.title + '：' + lock.body : '等待联机同步。';
+    if (!canLocalAct()) {
+      const lock = generalLockCopy();
+      els.hintBar.textContent = lock ? lock.title + '：' + lock.body : '等待行动。';
+      return;
+    }
+    if (game.stage === 'deploy') {
+      const sel = selectedUnit();
+      els.hintBar.textContent = sel && !sel.placed
+        ? '部署阶段：点击绿色高亮格放置 ' + sel.name + '。'
+        : '部署阶段：从右侧列表选择单位，并在己方区域放置。';
       return;
     }
     if (game.pendingPush) {
@@ -1364,7 +2204,7 @@
     }
     if (t.breachTo) facts.push('工程车破障 → ' + E.TERRAIN[t.breachTo].name);
     if (t.dismantlable) facts.push('工人或警员可拆除 → 缺口');
-    if (E.DRONE_CHARGER && r === E.DRONE_CHARGER.r && c === E.DRONE_CHARGER.c) facts.push('无人机充电桩');
+    if (game.droneCharger && r === game.droneCharger.r && c === game.droneCharger.c) facts.push('无人机充电桩');
     els.terrainBody.innerHTML =
       '<div class="terrain-head"><strong>' + esc(t.name) + '</strong><span>' + esc(E.coordLabel(r, c)) + '</span></div>' +
       '<p class="terrain-desc">' + esc(t.desc) + '</p>' +
@@ -1383,8 +2223,12 @@
       return;
     }
     if (!canLocalAct()) {
-      const lock = onlineLockCopy();
-      setToast(lock ? lock.title + '，请等待对手行动。' : '等待联机同步。');
+      const lock = generalLockCopy();
+      setToast(lock ? lock.title : '现在无法操作。');
+      return;
+    }
+    if (game.stage === 'deploy') {
+      setToast('部署阶段请从右侧列表选择未部署的单位。');
       return;
     }
     if (game.pendingPush) {
@@ -1429,7 +2273,7 @@
     }
 
     if (u.side !== game.phase) {
-      setToast('现在是' + E.getPhaseName(game.phase) + '。');
+      setToast('现在是' + E.getPhaseName(game.phase, game) + '。');
       return;
     }
     const err = E.activationError(game, u);
@@ -1561,8 +2405,8 @@
   function handleEndPhase() {
     if (game.status !== 'playing') return;
     if (!canLocalAct()) {
-      const lock = onlineLockCopy();
-      setToast(lock ? lock.title + '，请等待对手行动。' : '等待联机同步。');
+      const lock = generalLockCopy();
+      setToast(lock ? lock.title : '现在无法操作。');
       return;
     }
     if (game.pendingPush) {
@@ -1575,7 +2419,7 @@
     }
     selectedId = null;
     actionMode = null;
-    const res = E.endPhase(game);
+    const res = game.stage === 'deploy' ? E.endDeployment(game) : E.endPhase(game);
     if (!res.ok) {
       setToast(res.message);
       return;
@@ -1603,6 +2447,30 @@
     }
     if (!canLocalAct()) {
       showTerrain(r, c);
+      return;
+    }
+    if (game.stage === 'deploy') {
+      const sel = selectedUnit();
+      if (!sel || sel.placed) {
+        showTerrain(r, c);
+        return;
+      }
+      const allowed = E.getDeploymentOptions(game, sel.id).some(function (p) { return p.r === r && p.c === c; });
+      if (!allowed) {
+        setToast('该格不在己方部署区，或已经被占用。');
+        return;
+      }
+      const res = E.deployUnit(game, sel.id, r, c);
+      if (!res.ok) {
+        setToast(res.message);
+        return;
+      }
+      const next = game.units.find(function (u) {
+        return u.alive && u.side === game.phase && !u.placed;
+      });
+      selectedId = next ? next.id : null;
+      sendOnlineState();
+      render();
       return;
     }
     if (game.pendingPush) {
@@ -1658,11 +2526,13 @@
     const organizersAlive = aliveCount('workers', 'organizer');
     const infosAlive = aliveCount('workers', 'info');
 
+    const organizerTotal = game.units.filter(function (u) { return u.side === 'workers' && u.type === 'organizer'; }).length;
+    const infoTotal = game.units.filter(function (u) { return u.side === 'workers' && u.type === 'info'; }).length;
     const stats = [
-      ['最终回合', game.round + ' / ' + E.ROUND_LIMIT],
-      ['舆论压力', Math.min(game.pressure, E.PRESSURE_MAX) + ' / ' + E.PRESSURE_MAX],
-      ['组织者', '未被捕 ' + organizersAlive + ' / 2'],
-      ['信息员', '在场 ' + infosAlive + ' / 2'],
+      ['最终回合', game.round + ' / ' + game.roundLimit],
+      ['舆论压力', Math.min(game.pressure, game.pressureMax) + ' / ' + game.pressureMax],
+      ['组织者', '未被捕 ' + organizersAlive + ' / ' + organizerTotal],
+      ['信息员', '在场 ' + infosAlive + ' / ' + infoTotal],
       ['工人损失', '被捕 ' + workersLost + ' / ' + workersTotal],
       ['警方损失', '退出 ' + policeLost + ' / ' + policeTotal]
     ];
@@ -1672,7 +2542,10 @@
     }).join('');
 
     if (els.newGameBtn) {
-      els.newGameBtn.textContent = online && online.role === 'guest' ? '请求房主再来一局' : '再来一局';
+      els.newGameBtn.textContent = online && online.role === 'guest'
+        ? '请求房主再来一局'
+        : (online && online.role === 'spectator' ? '观战模式' : '再来一局');
+      els.newGameBtn.disabled = !!(online && online.role === 'spectator');
     }
 
     if (!els.resultDialog.open) els.resultDialog.showModal();
@@ -1697,16 +2570,10 @@
     if (!skipConfirm && game.status === 'playing' && game.log.length > 1) {
       if (!window.confirm('重新开始？当前对局进度会丢失。')) return;
     }
-    window.clearTimeout(resultTimer);
-    window.clearTimeout(toastTimer);
-    if (els.resultDialog.open) els.resultDialog.close();
-    if (els.rulesDialog.open) els.rulesDialog.close();
-    game = E.createGame();
-    selectedId = null;
-    actionMode = null;
-    resultShown = false;
-    render();
-    setToast('新对局开始：警察方先行动。');
+    startLocalGame(Object.assign({}, currentSetup, {
+      scenario: currentScenario,
+      scenarioId: currentScenario.id
+    }));
   }
 
   function requestLeaveOnline() {
@@ -1731,6 +2598,17 @@
     });
 
     els.selectionPanel.addEventListener('click', function (event) {
+      const pick = event.target.closest('button[data-deploy-unit]');
+      if (pick) {
+        if (!canLocalAct()) {
+          setToast('请等待对手结束部署。');
+          return;
+        }
+        selectedId = pick.getAttribute('data-deploy-unit');
+        actionMode = null;
+        render();
+        return;
+      }
       const btn = event.target.closest('button[data-action]');
       if (!btn || btn.disabled) return;
       if (!canLocalAct()) {
@@ -1747,6 +2625,9 @@
       else if (action === 'cancel-mode') {
         actionMode = null;
         render();
+      } else if (action === 'cancel-deploy') {
+        selectedId = null;
+        render();
       } else if (action === 'end-activation') doEndActivation();
     });
 
@@ -1757,14 +2638,67 @@
     els.rulesDialog.addEventListener('click', function (event) {
       if (event.target === els.rulesDialog) els.rulesDialog.close();
     });
-    els.restartBtn.addEventListener('click', function () { restartGame(false); });
+    els.restartBtn.addEventListener('click', function () { openSetupDialog(online ? 'online' : 'local'); });
+    els.setupMode.addEventListener('change', updateSetupModeFields);
+    els.setupHumanSide.addEventListener('change', updateSetupModeFields);
+    els.setupDeployment.addEventListener('change', updateSetupModeFields);
+    els.setupMapSelect.addEventListener('change', updateSetupDescription);
+    els.setupStartBtn.addEventListener('click', startFromSetup);
+    els.closeSetupBtn.addEventListener('click', function () { els.setupDialog.close(); });
+    els.closeSetupX.addEventListener('click', function () { els.setupDialog.close(); });
+    els.setupDialog.addEventListener('click', function (event) {
+      if (event.target === els.setupDialog) els.setupDialog.close();
+    });
+    els.setupOpenEditorBtn.addEventListener('click', openEditorDialog);
+    els.editorCloseX.addEventListener('click', function () { els.editorDialog.close(); });
+    els.editorCloseBtn.addEventListener('click', function () { els.editorDialog.close(); });
+    els.editorDialog.addEventListener('click', function (event) {
+      if (event.target === els.editorDialog) els.editorDialog.close();
+    });
+    els.editorPalette.addEventListener('click', function (event) {
+      const btn = event.target.closest('[data-editor-terrain]');
+      if (!btn) return;
+      editorPaint = btn.getAttribute('data-editor-terrain');
+      renderEditorPalette();
+    });
+    els.editorBoard.addEventListener('click', function (event) {
+      const hex = event.target.closest('[data-editor-hex]');
+      if (!hex || !editorDraft) return;
+      readEditorDraftInputs();
+      const pos = parseHex(hex.getAttribute('data-editor-hex'));
+      editorDraft.board[pos.r][pos.c] = editorPaint;
+      renderEditor();
+    });
+    els.editorApplySize.addEventListener('click', applyEditorSize);
+    [els.editorName, els.editorPressure, els.editorRounds].forEach(function (input) {
+      input.addEventListener('change', function () {
+        if (!editorDraft) return;
+        readEditorDraftInputs();
+        renderEditor();
+      });
+    });
+    els.editorCounts.addEventListener('change', function (event) {
+      if (!event.target.closest('[data-editor-count]') || !editorDraft) return;
+      readEditorDraftInputs();
+      const charger = renderEditorInfo();
+      renderEditorBoard(charger);
+    });
+    els.editorLoadSavedBtn.addEventListener('click', loadEditorMap);
+    els.editorDeleteSavedBtn.addEventListener('click', deleteEditorMap);
+    els.editorSaveBtn.addEventListener('click', saveEditorMap);
+    els.editorExportBtn.addEventListener('click', exportEditorMap);
+    els.editorImportBtn.addEventListener('click', function () { els.editorImportInput.click(); });
+    els.editorImportInput.addEventListener('change', function () {
+      importEditorMap(els.editorImportInput.files && els.editorImportInput.files[0]);
+    });
+    els.editorUseBtn.addEventListener('click', useEditorMap);
     els.closeResultBtn.addEventListener('click', function () { els.resultDialog.close(); });
     els.newGameBtn.addEventListener('click', function () {
       if (online) {
         if (online.role === 'host') {
           els.resultDialog.close();
           startOnlineGame(true);
-        } else {
+        } else if (online.role === 'guest') {
           sendOnlineMessage({ type: 'rematch-request' });
           setToast('已请求房主再来一局。');
         }
@@ -1790,9 +2724,10 @@
     els.onlineJoinTab.addEventListener('click', function () { selectOnlineTab('join'); });
     els.onlineCreateBtn.addEventListener('click', createOnlineHost);
     els.onlineJoinBtn.addEventListener('click', joinOnlineRoom);
-    els.onlineStartBtn.addEventListener('click', function () { startOnlineGame(false); });
+    els.onlineStartBtn.addEventListener('click', function () { openSetupDialog('online'); });
     els.onlineCopyCodeBtn.addEventListener('click', copyRoomCode);
     els.onlineCopyLinkBtn.addEventListener('click', copyInviteLink);
+    els.onlineCopySpectatorLinkBtn.addEventListener('click', copySpectatorLink);
     els.onlineSideSelect.addEventListener('change', function () {
       if (!online || online.role !== 'host' || online.started) return;
       online.hostSide = els.onlineSideSelect.value === 'workers' ? 'workers' : 'police';
@@ -1822,27 +2757,29 @@
 
   function init() {
     cacheEls();
-    els.board.setAttribute('viewBox', '0 0 ' + VIEW_W + ' ' + VIEW_H);
-    els.pressureBar.innerHTML = '';
-    for (let i = 0; i < E.PRESSURE_MAX; i++) {
-      const seg = document.createElement('span');
-      seg.className = 'pressure-seg';
-      els.pressureBar.appendChild(seg);
-    }
-    game = E.createGame();
+    currentScenario = E.normalizeScenario(currentScenario || currentSetup.scenarioId);
+    game = E.createGame({ scenario: currentScenario, deployment: currentSetup.deployment });
+    ensurePressureBar();
+    els.board.setAttribute('viewBox', '0 0 ' + boardViewWidth(game.cols) + ' ' + boardViewHeight(game.rows));
     bindEvents();
     render();
     showTerrain(1, 4);
-    const roomParam = new URLSearchParams(window.location.search).get('room');
+    const params = new URLSearchParams(window.location.search);
+    const roomParam = params.get('room');
     if (roomParam) {
       const code = normalizeRoomCode(roomParam);
       if (code.length === ROOM_LENGTH) els.onlineJoinCode.value = displayRoomCode(code);
+      if (params.get('spectate') === '1' && els.onlineJoinSpectator) els.onlineJoinSpectator.checked = true;
       selectOnlineTab('join');
       openOnlineDialog('join');
     }
     window.FactoryStandoffApp = {
       getState: function () { return game; },
       getOnline: function () { return online; },
+      getScenario: function () { return currentScenario; },
+      getLocalMode: function () { return localMode; },
+      openEditor: openEditorDialog,
+      openSetup: function () { openSetupDialog(online ? 'online' : 'local'); },
       restart: function () { restartGame(true); },
       render: render
     };

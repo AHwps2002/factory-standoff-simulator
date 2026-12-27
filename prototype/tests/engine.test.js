@@ -62,6 +62,88 @@ test('初始局面：10 名工人、10 名警察，警察先手', function () {
   assert.strictEqual(E.DRONE_CHARGER.c, 5);
 });
 
+test('预设地图：提供 4 种尺寸，部署区容量足够，充电桩在警察一侧', function () {
+  assert.strictEqual(E.SCENARIOS.length, 4);
+  const sizes = E.SCENARIOS.map(function (sc) { return sc.rows + 'x' + sc.cols; });
+  assert.strictEqual(new Set(sizes).size, 4);
+  E.SCENARIOS.forEach(function (scenario) {
+    const norm = E.normalizeScenario(scenario);
+    const workerTotal = ['worker', 'organizer', 'info'].reduce(function (sum, type) { return sum + norm.unitCounts.workers[type]; }, 0);
+    const policeTotal = ['officer', 'water', 'jammer', 'engineer', 'drone'].reduce(function (sum, type) { return sum + norm.unitCounts.police[type]; }, 0);
+    assert(workerTotal <= norm.deployZones.workers.length, scenario.id + ' 工人部署区容量');
+    assert(policeTotal <= norm.deployZones.police.length, scenario.id + ' 警察部署区容量');
+    assert(norm.droneCharger.r > Math.floor(norm.rows / 2), scenario.id + ' 充电桩应在警察一侧');
+  });
+});
+
+test('部署阶段：单位先不上场，各方只能在自己的区域部署，完成后进入第 1 回合', function () {
+  const s = E.createGame({ scenario: 'standard-9x8', deployment: true });
+  assert.strictEqual(s.stage, 'deploy');
+  assert.strictEqual(s.phase, 'police');
+  assert.strictEqual(s.round, 1);
+  assert.strictEqual(s.units.some(function (u) { return u.placed; }), false);
+  assert.strictEqual(E.getVisionHexes(s, 'police').size, 0);
+  const officer = E.getUnit(s, 'p-officer-1');
+  const opts = E.getDeploymentOptions(s, officer.id);
+  assert(opts.length > 0);
+  assert(opts.every(function (p) { return s.deployZones.police.some(function (z) { return z.r === p.r && z.c === p.c; }); }));
+  const placed = E.deployUnit(s, officer.id, opts[0].r, opts[0].c);
+  assert.strictEqual(placed.ok, true);
+  assert.strictEqual(officer.placed, true);
+  assert.strictEqual(E.deployUnit(s, 'w-worker-1', s.deployZones.workers[0].r, s.deployZones.workers[0].c).ok, false);
+  assert.strictEqual(E.autoDeploySide(s).ok, true);
+  assert.strictEqual(E.endDeployment(s).ok, true);
+  assert.strictEqual(s.phase, 'workers');
+  assert.strictEqual(s.stage, 'deploy');
+  assert.strictEqual(E.autoDeploySide(s).ok, true);
+  assert.strictEqual(E.endDeployment(s).ok, true);
+  assert.strictEqual(s.phase, 'police');
+  assert.strictEqual(s.stage, 'play');
+  assert.strictEqual(s.round, 1);
+  assert.strictEqual(s.units.every(function (u) { return u.placed; }), true);
+  assert.strictEqual(E.endDeployment(s).ok, false);
+});
+
+test('AI：能自动完成部署并走完双方一个回合', function () {
+  const s = E.createGame({ scenario: 'compact-7x6', deployment: true });
+  assert.strictEqual(E.aiTakeTurn(s).ok, true);
+  assert.strictEqual(s.phase, 'workers');
+  assert.strictEqual(s.stage, 'deploy');
+  assert.strictEqual(s.units.filter(function (u) { return u.side === 'police' && u.placed; }).length, 8);
+  assert.strictEqual(E.aiTakeTurn(s).ok, true);
+  assert.strictEqual(s.stage, 'play');
+  assert.strictEqual(s.phase, 'police');
+  assert.strictEqual(E.aiTakeTurn(s).ok, true);
+  assert.strictEqual(s.phase, 'workers');
+  assert.strictEqual(E.aiTakeTurn(s).ok, true);
+  assert.strictEqual(s.phase, 'police');
+  assert.strictEqual(s.round, 2);
+});
+
+test('自定义场景参数：地图尺寸、舆论上限、回合上限与单位数量可独立设置', function () {
+  const base = E.normalizeScenario('standard-9x8');
+  const sc = {
+    id: 'custom-test', name: '测试地图', rows: 8, cols: 9,
+    pressureMax: 7, roundLimit: 9,
+    board: base.board,
+    unitCounts: {
+      workers: { worker: 3, organizer: 1, info: 1 },
+      police: { officer: 4, water: 1, jammer: 1, engineer: 1, drone: 1 }
+    },
+    droneCharger: { r: 6, c: 3 }
+  };
+  const s = E.createGame({ scenario: sc, deployment: true });
+  assert.strictEqual(s.rows, 8);
+  assert.strictEqual(s.cols, 9);
+  assert.strictEqual(s.pressureMax, 7);
+  assert.strictEqual(s.roundLimit, 9);
+  assert.strictEqual(s.units.filter(function (u) { return u.side === 'workers'; }).length, 5);
+  assert.strictEqual(s.units.filter(function (u) { return u.side === 'police'; }).length, 8);
+  assert.strictEqual(s.droneCharger.r, 6);
+  assert.strictEqual(s.droneCharger.c, 3);
+  assert.strictEqual(E.getStatusText(Object.assign({}, s, { status: 'compromise' })), '第 9 回合结束，舆论压力未满 7。双方接受妥协。');
+});
+
 test('版图扩建为 9×8：厂内前三行可通行，第 4 行已有前哨，双方各有两个 5 人网络', function () {
   const s = E.createGame();
   assert.strictEqual(E.ROWS, 8);
@@ -82,8 +164,9 @@ test('六边形坐标与距离', function () {
   assert.strictEqual(E.hexDistance({ r: 1, c: 0 }, { r: 2, c: 0 }), 1);
   assert.strictEqual(E.hexDistance({ r: 1, c: 0 }, { r: 1, c: 2 }), 2);
   assert.strictEqual(E.hexDistance({ r: 1, c: 0 }, { r: 5, c: 4 }), 6);
-  assert.strictEqual(E.neighbors(0, 0).length, 2);
-  assert.strictEqual(E.neighbors(3, 4).length, 6);
+  const s = E.createGame();
+  assert.strictEqual(E.neighbors(s, 0, 0).length, 2);
+  assert.strictEqual(E.neighbors(s, 3, 4).length, 6);
 });
 
 test('移动与地形消耗：草地需要 2 点移动力', function () {

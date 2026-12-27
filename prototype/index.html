@@ -42,7 +42,7 @@
       <div class="top-actions">
         <button class="btn btn-ghost" id="onlineBtn" type="button">联机对战</button>
         <button class="btn btn-ghost" id="rulesBtn" type="button">规则速览</button>
-        <button class="btn btn-ghost" id="restartBtn" type="button">重新开始</button>
+        <button class="btn btn-ghost" id="restartBtn" type="button">新对局</button>
         <button class="btn btn-primary" id="endPhaseBtn" type="button">结束警察阶段</button>
       </div>
     </header>
@@ -52,9 +52,9 @@
         <div class="board-head">
           <div class="board-title">
             <span class="live-dot" aria-hidden="true"></span>
-            <span>哈兰汽车零件厂 · 车间、装卸场与正门</span>
+            <span id="boardTitle">哈兰汽车零件厂 · 车间、装卸场与正门</span>
           </div>
-          <div class="board-meta">9 × 8 六边形 · 12 回合 · <span id="visionSide">警察方视野</span></div>
+          <div class="board-meta"><span id="boardDims">9 × 8</span> 六边形 · <span id="boardRounds">12</span> 回合 · <span id="visionSide">警察方视野</span></div>
         </div>
         <div class="online-bar" id="onlineBar" hidden>
           <span class="online-dot" id="onlineBarDot"></span>
@@ -134,12 +134,20 @@
     <div class="modal-body rules-body">
       <p class="modal-lead">警察先行动，然后工人行动；每回合结束时结算一次舆论。所有判定都是确定性的，没有骰子。战争迷雾下，双方只能看到己方单位视野内的敌人。</p>
 
+      <h3>模式、地图与部署</h3>
+      <ul>
+        <li><strong>模式：</strong>双人同屏、人机对战（AI 控制一方）、本地观战（AI 对 AI）；联机模式支持玩家与观战者。</li>
+        <li><strong>部署：</strong>开启自由部署时，开局前警方先在己方区域逐个放置全部单位，然后工人方部署；完成后第 1 回合由警察方先行动。部署阶段不能移动、攻击或使用能力；地面单位不能重叠，无人机可以停在己方区域上空。</li>
+        <li><strong>地图参数：</strong>地图可以调整地形、舆论上限、回合上限和双方各单位数量，也可以在“地图工坊”中保存到本地、读取本地文件或导出 JSON。实际胜负条件与倒计时以本局地图设置为准。</li>
+        <li><strong>观战：</strong>观战者可以看到全局棋盘，但不能操作单位。</li>
+      </ul>
+
       <h3>胜负</h3>
       <ul>
-        <li><strong>工人方：</strong>警方触发舆论后，压力在回合结算时达到 12，警方立即失败。</li>
-        <li><strong>警察方：</strong>两名组织者在回合结束前全部被捕，工人方立即失败。</li>
+        <li><strong>工人方：</strong>警方触发舆论后，压力在回合结算时达到本局压力上限，警方立即失败。</li>
+        <li><strong>警察方：</strong>所有组织者在回合结束前全部被捕，工人方立即失败。</li>
         <li><strong>舆论触发：</strong>只有警方<strong>首次破拆障碍物</strong>（工程车破障）后，信息员才会开始增加舆论压力；破拆前信息员不增加压力。破拆动作本身不直接增加压力。警员拆除木制路障不属于工程车破障，不会触发舆论压力。</li>
-        <li><strong>妥协：</strong>第 12 回合结束时压力仍未满 12（包括压力从未触发），双方接受妥协，对局结束。若压力正好在第 12 回合结束时满 12，工人方优先获胜。</li>
+        <li><strong>妥协：</strong>本局回合上限结束时压力仍未满（包括压力从未触发），双方接受妥协，对局结束。若压力正好在该回合结束时达到上限，工人方优先获胜。</li>
       </ul>
 
       <h3>激活一个单位</h3>
@@ -218,6 +226,7 @@
           <strong id="onlineRoomCode">------</strong>
           <button class="btn btn-small btn-ghost" id="onlineCopyCodeBtn" type="button" disabled>复制房间码</button>
           <button class="btn btn-small btn-ghost" id="onlineCopyLinkBtn" type="button" disabled>复制邀请链接</button>
+          <button class="btn btn-small btn-ghost" id="onlineCopySpectatorLinkBtn" type="button" disabled>复制观战链接</button>
         </div>
         <label class="online-field">
           <span>你的阵营</span>
@@ -238,6 +247,10 @@
           <span>房间码</span>
           <input id="onlineJoinCode" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="例如 FS-XXXXX">
         </label>
+        <label class="check-row online-spectate-check">
+          <input type="checkbox" id="onlineJoinSpectator">
+          <span>以观战者身份加入</span>
+        </label>
         <div class="online-actions">
           <button class="btn btn-primary" id="onlineJoinBtn" type="button">加入房间</button>
         </div>
@@ -249,6 +262,127 @@
       <button class="btn btn-ghost" id="onlineCloseBtn" type="button">关闭</button>
       <button class="btn btn-ghost" id="onlineReconnectBtn" type="button" hidden>重新连接</button>
       <button class="btn btn-warn" id="onlineLeaveBtn" type="button" hidden>离开房间</button>
+    </div>
+  </dialog>
+
+  <dialog class="modal setup-modal" id="setupDialog">
+    <div class="modal-head">
+      <div>
+        <p class="modal-eyebrow">NEW GAME</p>
+        <h2>新对局</h2>
+      </div>
+      <button class="icon-btn" id="closeSetupX" type="button" aria-label="关闭新对局">×</button>
+    </div>
+    <div class="modal-body">
+      <p class="modal-lead" id="setupLead">选择对战模式、地图与开局规则。地图与单位数量可在“地图工坊”中继续调整。</p>
+      <div class="setup-grid" id="setupModeFields">
+        <label class="online-field" id="setupModeField">
+          <span>对战模式</span>
+          <select id="setupMode">
+            <option value="hotseat">双人同屏</option>
+            <option value="ai">人机对战</option>
+            <option value="watch">观战（AI 对 AI）</option>
+          </select>
+        </label>
+        <label class="online-field" id="setupHumanSideField">
+          <span>人类阵营</span>
+          <select id="setupHumanSide">
+            <option value="police">警察方</option>
+            <option value="workers">工人方</option>
+          </select>
+        </label>
+      </div>
+      <div class="setup-grid">
+        <label class="online-field">
+          <span>地图</span>
+          <select id="setupMapSelect"></select>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" id="setupDeployment" checked>
+          <span>开局前自由部署单位</span>
+        </label>
+      </div>
+      <p class="muted" id="setupMapDescription"></p>
+      <div class="setup-note" id="setupNote">部署阶段：警察方先在己方区域放置全部单位，然后工人方部署；部署完成后第 1 回合由警察方先行动。</div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" id="setupOpenEditorBtn" type="button">打开地图工坊</button>
+      <button class="btn btn-ghost" id="closeSetupBtn" type="button">取消</button>
+      <button class="btn btn-primary" id="setupStartBtn" type="button">开始对局</button>
+    </div>
+  </dialog>
+
+  <dialog class="modal editor-modal" id="editorDialog">
+    <div class="modal-head">
+      <div>
+        <p class="modal-eyebrow">MAP WORKSHOP</p>
+        <h2>地图工坊</h2>
+      </div>
+      <button class="icon-btn" id="editorCloseX" type="button" aria-label="关闭地图工坊">×</button>
+    </div>
+    <div class="modal-body editor-body">
+      <div class="editor-layout">
+        <div class="editor-left">
+          <div class="editor-toolbar">
+            <label class="online-field">
+              <span>地图名称</span>
+              <input id="editorName" type="text" maxlength="32" autocomplete="off">
+            </label>
+            <label class="online-field editor-size-field">
+              <span>列数</span>
+              <input id="editorCols" type="number" min="6" max="13" step="1">
+            </label>
+            <label class="online-field editor-size-field">
+              <span>行数</span>
+              <input id="editorRows" type="number" min="6" max="10" step="1">
+            </label>
+            <button class="btn btn-small btn-ghost" id="editorApplySize" type="button">应用尺寸</button>
+          </div>
+          <div class="editor-board-wrap">
+            <svg id="editorBoard" role="img" aria-label="地图编辑器棋盘"></svg>
+          </div>
+          <p class="editor-hint" id="editorHint">选择右侧地形后，点击棋盘格子绘制。尺寸变更会重新生成地形。</p>
+        </div>
+        <div class="editor-right">
+          <section class="editor-section">
+            <h3>地形</h3>
+            <div class="editor-palette" id="editorPalette"></div>
+          </section>
+          <section class="editor-section">
+            <h3>规则参数</h3>
+            <div class="editor-fields">
+              <label class="online-field"><span>舆论上限</span><input id="editorPressure" type="number" min="1" max="30" step="1"></label>
+              <label class="online-field"><span>回合上限</span><input id="editorRounds" type="number" min="1" max="30" step="1"></label>
+            </div>
+          </section>
+          <section class="editor-section">
+            <h3>单位数量</h3>
+            <div class="editor-counts" id="editorCounts"></div>
+            <p class="editor-capacity" id="editorCapacity"></p>
+          </section>
+          <section class="editor-section">
+            <h3>本地地图</h3>
+            <div class="editor-saved-row">
+              <select id="editorSavedSelect"></select>
+              <button class="btn btn-small btn-ghost" id="editorLoadSavedBtn" type="button">读取</button>
+              <button class="btn btn-small btn-warn" id="editorDeleteSavedBtn" type="button">删除</button>
+            </div>
+            <p class="editor-hint">这里的保存只写入当前浏览器。地图文件可以通过底部按钮导入或导出。</p>
+          </section>
+          <section class="editor-section">
+            <h3>开局区</h3>
+            <p class="editor-hint" id="editorChargerInfo"></p>
+          </section>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot editor-foot">
+      <input id="editorImportInput" type="file" accept=".json,application/json" hidden>
+      <button class="btn btn-ghost" id="editorImportBtn" type="button">导入地图文件</button>
+      <button class="btn btn-ghost" id="editorExportBtn" type="button">导出地图文件</button>
+      <button class="btn btn-ghost" id="editorSaveBtn" type="button">保存到本地</button>
+      <button class="btn btn-ghost" id="editorCloseBtn" type="button">关闭</button>
+      <button class="btn btn-primary" id="editorUseBtn" type="button">使用此地图</button>
     </div>
   </dialog>
 

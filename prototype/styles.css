@@ -71,6 +71,15 @@ input {
   font: inherit;
 }
 
+select {
+  color-scheme: dark;
+}
+
+select option {
+  color: var(--text);
+  background: #171c21;
+}
+
 button {
   color: inherit;
 }

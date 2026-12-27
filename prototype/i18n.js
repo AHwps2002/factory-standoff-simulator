@@ -52,6 +52,8 @@
     '读取存档失败：': 'Failed to load save:',
     '删除这个存档？': 'Delete this save?',
     '政治格言 · 随机摘录': 'POLITICAL MAXIM · RANDOM EXCERPT',
+    '刷新格言': 'New Quote',
+    '随机换一条政治格言': 'Show another random political maxim',
     '本回合尚未结束激活': 'Activation not ended this round',
     '−1 耐力 / +1 移动': '−1 Stamina / +1 Movement',
     '准备 1 回合': '1 round to prepare',

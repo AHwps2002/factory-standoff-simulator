@@ -2810,6 +2810,42 @@ body.start-screen-open {
   letter-spacing: 0.02em;
 }
 
+.start-quote-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 10px;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  color: #9aa6b2;
+  background: rgba(255, 255, 255, 0.03);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.start-quote-refresh:hover {
+  color: var(--gold);
+  border-color: rgba(255, 211, 110, 0.45);
+  background: rgba(255, 211, 110, 0.06);
+}
+
+.start-quote-wrap.quote-refreshed .start-quote,
+.start-quote-wrap.quote-refreshed .start-quote-source {
+  animation: quote-refresh 280ms ease;
+}
+
+@keyframes quote-refresh {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .start-screen {
   position: fixed;
   inset: 0;

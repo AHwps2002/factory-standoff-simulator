@@ -4,7 +4,7 @@
 
 ![游戏启动界面](prototype/preview-start.png)
 
-*启动界面：戴安全帽的工人与持盾警察对峙矢量背景、快速开始、新手教程、联机对战、规则速览、读取存档与随机政治格言；格言混合现实历史名言与游戏内虚构格言，均带完整引号和出处。*
+*启动界面：戴安全帽的工人与持盾警察对峙矢量背景、快速开始、新手教程、联机对战、规则速览、读取存档与随机政治格言；格言混合现实历史名言与游戏内虚构格言，均带完整引号和出处，并可点击“刷新格言”切换。*
 
 ![新手教程](prototype/preview-tutorial.png)
 
@@ -56,7 +56,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 输出位于 `desktop/webview2/dist/`：
 
 - `Factory Standoff Simulator/Factory Standoff Simulator.exe`
-- `Factory-Standoff-Simulator-0.16.2-win32-x64.zip`
+- `Factory-Standoff-Simulator-0.16.3-win32-x64.zip`
 
 桌面版需要 Windows 10/11、.NET Framework 4.8 和 Microsoft Edge WebView2 Runtime（Windows 11 通常已内置）。本地地图保存在 WebView2 用户数据目录；地图导出使用系统保存对话框；桌面房主复制的邀请链接会使用公开网页地址，网页玩家也能加入。当前可执行程序未签名，SmartScreen 可能提示；签名和 Steamworks 集成属于后续发布步骤。详见 [desktop/README.md](desktop/README.md)。
 

@@ -162,6 +162,7 @@
     els.startUnitStrip = document.getElementById('startUnitStrip');
     els.startQuote = document.getElementById('startQuote');
     els.startQuoteSource = document.getElementById('startQuoteSource');
+    els.startQuoteRefreshBtn = document.getElementById('startQuoteRefreshBtn');
     els.startContinueBtn = document.getElementById('startContinueBtn');
     els.startLoadBtn = document.getElementById('startLoadBtn');
     els.startLanguageSelect = document.getElementById('startLanguageSelect');
@@ -808,6 +809,22 @@
       : (lang === 'en' ? 'Fictional in-game document · ' : '游戏内虚构文献 · ');
     els.startQuote.textContent = '“' + (quote[lang] || quote.zh) + '”';
     if (els.startQuoteSource) els.startQuoteSource.textContent = source ? '— ' + sourcePrefix + source : '';
+  }
+
+  function refreshStartQuote() {
+    if (!START_QUOTES.length) return;
+    let next = currentQuoteIndex;
+    if (START_QUOTES.length > 1) {
+      while (next === currentQuoteIndex) next = Math.floor(Math.random() * START_QUOTES.length);
+    }
+    currentQuoteIndex = next;
+    renderStartQuote();
+    const wrap = els.startQuote ? els.startQuote.closest('.start-quote-wrap') : null;
+    if (wrap) {
+      wrap.classList.remove('quote-refreshed');
+      void wrap.offsetWidth;
+      wrap.classList.add('quote-refreshed');
+    }
   }
 
   function syncLanguageSelects() {
@@ -4456,6 +4473,7 @@
     els.startQuickBtn.addEventListener('click', hideStartScreen);
     if (els.startContinueBtn) els.startContinueBtn.addEventListener('click', continueFromMenu);
     if (els.startLoadBtn) els.startLoadBtn.addEventListener('click', openSaveDialog);
+    if (els.startQuoteRefreshBtn) els.startQuoteRefreshBtn.addEventListener('click', refreshStartQuote);
     if (els.saveBtn) els.saveBtn.addEventListener('click', openSaveDialog);
     if (els.menuBtn) els.menuBtn.addEventListener('click', returnToMainMenu);
     if (els.closeSaveX) els.closeSaveX.addEventListener('click', function () { if (els.saveDialog.open) els.saveDialog.close(); });

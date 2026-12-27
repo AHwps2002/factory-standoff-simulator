@@ -8,3 +8,8 @@ __pycache__/
 .DS_Store
 Thumbs.db
 *.log
+
+# desktop build (WebView2)
+desktop/webview2/packages/
+desktop/webview2/dist/
+desktop/webview2/smoke-result.json

@@ -1479,17 +1479,23 @@
     copyText(displayRoomCode(online.roomCode), '房间码已复制。');
   }
 
+  function inviteBaseUrl() {
+    const desktopQuery = new URLSearchParams(window.location.search).get('desktop') === '1';
+    if (window.location.protocol === 'file:' || desktopQuery) {
+      return 'https://ahwps2002.github.io/factory-standoff-simulator/';
+    }
+    return window.location.href.split('#')[0].split('?')[0];
+  }
+
   function copyInviteLink() {
     if (!online || online.role !== 'host' || !online.roomCode) return;
-    const base = window.location.href.split('#')[0].split('?')[0];
-    const link = base + '?room=' + encodeURIComponent(displayRoomCode(online.roomCode));
+    const link = inviteBaseUrl() + '?room=' + encodeURIComponent(displayRoomCode(online.roomCode));
     copyText(link, '邀请链接已复制。');
   }
 
   function copySpectatorLink() {
     if (!online || online.role !== 'host' || !online.roomCode) return;
-    const base = window.location.href.split('#')[0].split('?')[0];
-    const link = base + '?room=' + encodeURIComponent(displayRoomCode(online.roomCode)) + '&spectate=1';
+    const link = inviteBaseUrl() + '?room=' + encodeURIComponent(displayRoomCode(online.roomCode)) + '&spectate=1';
     copyText(link, '观战链接已复制。');
   }
 

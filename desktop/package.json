@@ -1,0 +1,10 @@
+{
+  "name": "factory-standoff-simulator-desktop",
+  "version": "0.7.0",
+  "description": "Factory Standoff Simulator Windows desktop wrapper",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "build": "powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1"
+  }
+}

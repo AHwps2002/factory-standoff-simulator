@@ -32,7 +32,23 @@
 
 **[prototype/index.html](prototype/index.html)**
 
-不需要安装或构建。支持以下模式：
+### 桌面版
+
+仓库包含一个 Windows 桌面包装，使用 .NET Framework WinForms 宿主和系统 WebView2 运行现有网页游戏，不需要 Node.js、Python 或本地 Web 服务器：
+
+```powershell
+cd desktop
+powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
+```
+
+输出位于 `desktop/webview2/dist/`：
+
+- `Factory Standoff Simulator/Factory Standoff Simulator.exe`
+- `Factory-Standoff-Simulator-0.7.0-win32-x64.zip`
+
+桌面版需要 Windows 10/11、.NET Framework 4.8 和 Microsoft Edge WebView2 Runtime（Windows 11 通常已内置）。本地地图保存在 WebView2 用户数据目录；地图导出使用系统保存对话框；桌面房主复制的邀请链接会使用公开网页地址，网页玩家也能加入。当前可执行程序未签名，SmartScreen 可能提示；签名和 Steamworks 集成属于后续发布步骤。详见 [desktop/README.md](desktop/README.md)。
+
+网页版不需要安装或构建。支持以下模式：
 
 - **双人同屏**：两个人轮流控制警察方和工人方，规则由程序判定。
 - **人机对战**：选择人类阵营，另一方由 AI 控制。
@@ -50,6 +66,7 @@
 | [prototype/styles.css](prototype/styles.css) | 界面样式与响应式布局 |
 | [prototype/tests/engine.test.js](prototype/tests/engine.test.js) | 规则引擎自动化测试 |
 | [prototype/tests/online-e2e.html](prototype/tests/online-e2e.html) | 三 iframe（房主/对手/观战者）联机端到端手动测试页（依赖 PeerJS 公共信令） |
+| [desktop/](desktop/) | Windows WebView2 桌面包装、打包脚本与桌面版说明 |
 | [prototype/vendor/peerjs.min.js](prototype/vendor/peerjs.min.js) | 本地 vendored 的 PeerJS 1.5.4 浏览器客户端 |
 | [prototype/vendor/peerjs.LICENSE.txt](prototype/vendor/peerjs.LICENSE.txt) | PeerJS 的 MIT 许可证 |
 | [prototype/preview-setup.png](prototype/preview-setup.png) | 新对局设置截图 |
@@ -171,4 +188,4 @@ python -m http.server 8123
 
 ## 当前范围
 
-这是规则草案与可玩原型，不是完成品。已实现双人同屏、人机对战、本地观战、地图工坊（本地保存/导入/导出）、自由部署、4 种不同尺寸的预设地图，以及带观战位的 B 方案 P2P 联机；尚未实现云端地图库、对局存档、可选规则开关、战役场景、音效、A 方案房间服务器（账号、匹配、服务端权威）以及聊天/公开匹配。数值和地图已经经过规则引擎与交互测试，但还需要更多真人试玩来确定平衡。
+这是规则草案与可玩原型，不是完成品。已实现双人同屏、人机对战、本地观战、地图工坊（本地保存/导入/导出）、自由部署、4 种不同尺寸的预设地图，带观战位的 B 方案 P2P 联机，以及 Windows 桌面包装；尚未实现云端地图库、对局存档、可选规则开关、战役场景、音效、A 方案房间服务器（账号、匹配、服务端权威）、聊天/公开匹配以及 Steamworks 发行集成。数值和地图已经经过规则引擎与交互测试，但还需要更多真人试玩来确定平衡。

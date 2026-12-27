@@ -1,0 +1,269 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace FactoryStandoffDesktop
+{
+    internal static class Program
+    {
+        [STAThread]
+        private static void Main(string[] args)
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new MainForm(args));
+        }
+    }
+
+    public class MainForm : Form
+    {
+        private readonly WebView2 webView;
+        private readonly bool smokeTest;
+        private readonly string smokeOut;
+        private readonly string userDataOverride;
+        private bool smokeDone;
+
+        public MainForm(string[] args)
+        {
+            smokeTest = args.Any(a => string.Equals(a, "--smoke-test", StringComparison.OrdinalIgnoreCase));
+            string smokeArg = args.FirstOrDefault(a => a.StartsWith("--smoke-out=", StringComparison.OrdinalIgnoreCase));
+            smokeOut = smokeArg != null ? smokeArg.Substring("--smoke-out=".Length) : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "smoke-result.json");
+            string userDataArg = args.FirstOrDefault(a => a.StartsWith("--user-data-dir=", StringComparison.OrdinalIgnoreCase));
+            userDataOverride = userDataArg != null ? userDataArg.Substring("--user-data-dir=".Length) : null;
+
+            Text = "Factory Standoff Simulator";
+            Width = 1500;
+            Height = 1000;
+            MinimumSize = new Size(1100, 700);
+            StartPosition = FormStartPosition.CenterScreen;
+            BackColor = Color.FromArgb(13, 17, 21);
+
+            string iconPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "icon.ico");
+            if (File.Exists(iconPath)) Icon = new Icon(iconPath);
+
+            webView = new WebView2();
+            webView.Dock = DockStyle.Fill;
+            webView.DefaultBackgroundColor = Color.FromArgb(13, 17, 21);
+            Controls.Add(webView);
+
+            Load += OnFormLoad;
+        }
+
+        private async void OnFormLoad(object sender, EventArgs e)
+        {
+            try
+            {
+                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                string webRoot = Path.Combine(baseDir, "web");
+                if (!Directory.Exists(webRoot)) throw new DirectoryNotFoundException("找不到 web 资源目录：" + webRoot);
+
+                string userData = ResolveUserDataFolder();
+
+                CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, userData);
+                await webView.EnsureCoreWebView2Async(environment);
+                CoreWebView2 core = webView.CoreWebView2;
+
+                core.Settings.AreDevToolsEnabled = false;
+                core.Settings.AreDefaultContextMenusEnabled = false;
+                core.Settings.AreBrowserAcceleratorKeysEnabled = false;
+                core.Settings.IsStatusBarEnabled = false;
+                core.Settings.IsZoomControlEnabled = false;
+
+                core.SetVirtualHostNameToFolderMapping(
+                    "app.local",
+                    webRoot,
+                    CoreWebView2HostResourceAccessKind.Allow
+                );
+
+                core.NewWindowRequested += OnNewWindowRequested;
+                core.NavigationStarting += OnNavigationStarting;
+                core.DownloadStarting += OnDownloadStarting;
+                core.NavigationCompleted += OnNavigationCompleted;
+
+                webView.Source = new Uri("https://app.local/index.html?desktop=1");
+            }
+            catch (Exception ex)
+            {
+                HandleFatal(ex);
+            }
+        }
+
+        private string ResolveUserDataFolder()
+        {
+            List<string> candidates = new List<string>();
+            if (!string.IsNullOrEmpty(userDataOverride)) candidates.Add(userDataOverride);
+            candidates.Add(Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Factory Standoff Simulator",
+                "WebView2"
+            ));
+            candidates.Add(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "userdata", "WebView2"));
+            candidates.Add(Path.Combine(Path.GetTempPath(), "Factory Standoff Simulator", "WebView2"));
+
+            Exception lastError = null;
+            foreach (string candidate in candidates)
+            {
+                try
+                {
+                    Directory.CreateDirectory(candidate);
+                    return candidate;
+                }
+                catch (Exception ex)
+                {
+                    lastError = ex;
+                }
+            }
+            throw new Exception("无法创建 WebView2 用户数据目录。", lastError);
+        }
+
+        private void OnNewWindowRequested(object sender, CoreWebView2NewWindowRequestedEventArgs e)
+        {
+            e.Handled = true;
+            OpenExternal(e.Uri);
+        }
+
+        private void OnNavigationStarting(object sender, CoreWebView2NavigationStartingEventArgs e)
+        {
+            string uri = e.Uri ?? string.Empty;
+            if (uri.StartsWith("https://app.local/", StringComparison.OrdinalIgnoreCase)
+                || uri.StartsWith("http://app.local/", StringComparison.OrdinalIgnoreCase)
+                || uri.Equals("about:blank", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+            e.Cancel = true;
+            OpenExternal(uri);
+        }
+
+        private void OnDownloadStarting(object sender, CoreWebView2DownloadStartingEventArgs e)
+        {
+            if (smokeTest)
+            {
+                e.Cancel = true;
+                e.Handled = true;
+                return;
+            }
+
+            string suggested = "download.bin";
+            try
+            {
+                string resultPath = e.ResultFilePath;
+                if (!string.IsNullOrEmpty(resultPath)) suggested = Path.GetFileName(resultPath);
+            }
+            catch (Exception) { }
+
+            using (SaveFileDialog dialog = new SaveFileDialog())
+            {
+                dialog.Title = "保存文件";
+                dialog.FileName = suggested;
+                dialog.InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+                dialog.Filter = "地图文件 (*.json)|*.json|所有文件 (*.*)|*.*";
+                dialog.OverwritePrompt = true;
+
+                if (dialog.ShowDialog(this) == DialogResult.OK)
+                {
+                    e.ResultFilePath = dialog.FileName;
+                    e.Handled = true;
+                }
+                else
+                {
+                    e.Cancel = true;
+                    e.Handled = true;
+                }
+            }
+        }
+
+        private async void OnNavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs e)
+        {
+            if (!smokeTest || smokeDone) return;
+            smokeDone = true;
+
+            try
+            {
+                if (!e.IsSuccess) throw new Exception("导航失败：" + e.WebErrorStatus);
+                await Task.Delay(1200);
+
+                string engine = await webView.CoreWebView2.ExecuteScriptAsync("!!window.FactoryStandoffEngine");
+                string app = await webView.CoreWebView2.ExecuteScriptAsync("!!window.FactoryStandoffApp");
+                string stage = await webView.CoreWebView2.ExecuteScriptAsync(
+                    "window.FactoryStandoffApp ? window.FactoryStandoffApp.getState().stage : 'missing'"
+                );
+                string scenario = await webView.CoreWebView2.ExecuteScriptAsync(
+                    "window.FactoryStandoffApp ? window.FactoryStandoffApp.getState().scenarioName : 'missing'"
+                );
+
+                string outcome = "{\"engine\":" + engine
+                    + ",\"app\":" + app
+                    + ",\"stage\":" + stage
+                    + ",\"scenario\":" + scenario + "}";
+                File.WriteAllText(smokeOut, outcome, Encoding.UTF8);
+                Environment.Exit(engine == "true" && app == "true" ? 0 : 1);
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    File.WriteAllText(smokeOut, "{\"ok\":false,\"error\":\"" + EscapeJson(ex.Message) + "\"}", Encoding.UTF8);
+                }
+                catch (Exception) { }
+                Environment.Exit(1);
+            }
+        }
+
+        private void HandleFatal(Exception ex)
+        {
+            if (smokeTest)
+            {
+                try
+                {
+                    File.WriteAllText(smokeOut, "{\"ok\":false,\"error\":\"" + EscapeJson(ex.Message) + "\"}", Encoding.UTF8);
+                }
+                catch (Exception) { }
+                Environment.Exit(1);
+                return;
+            }
+
+            MessageBox.Show(
+                "无法启动内置浏览器 WebView2。\n\n" + ex.Message +
+                "\n\n请安装 Microsoft Edge WebView2 Runtime。",
+                "Factory Standoff Simulator",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error
+            );
+            Close();
+        }
+
+        private static void OpenExternal(string uri)
+        {
+            if (string.IsNullOrEmpty(uri)) return;
+            if (!uri.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                && !uri.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                && !uri.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+            try
+            {
+                Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true });
+            }
+            catch (Exception) { }
+        }
+
+        private static string EscapeJson(string text)
+        {
+            return (text ?? string.Empty)
+                .Replace("\\", "\\\\")
+                .Replace("\"", "\\\"")
+                .Replace("\r", "\\r")
+                .Replace("\n", "\\n");
+        }
+    }
+}

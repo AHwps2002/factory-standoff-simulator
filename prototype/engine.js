@@ -524,12 +524,19 @@
     return best;
   }
 
-  function aiAttackTarget(state, unit) {
+  function aiAttackTarget(state, unit, bonusFn) {
     const targets = getAttackTargets(state, unit.id);
     let best = null;
     let bestScore = -Infinity;
     targets.forEach(function (t) {
-      const score = aiEnemyScore(unit.side, t) + (t.maxSta - t.sta) * 5 + (t.sta <= 1 ? 35 : 0);
+      const preview = previewAttack(state, unit.id, t.id);
+      let score = aiEnemyScore(unit.side, t) + (t.maxSta - t.sta) * 5 + (t.sta <= 1 ? 35 : 0);
+      if (preview.ok) {
+        score += preview.damage * 18;
+        if (preview.capture) score += 140;
+        if (preview.willExhaust) score += 30;
+      }
+      if (bonusFn) score += bonusFn(t, preview) || 0;
       if (score > bestScore) {
         bestScore = score;
         best = t;
@@ -538,8 +545,8 @@
     return best;
   }
 
-  function aiAttack(state, unit) {
-    const target = aiAttackTarget(state, unit);
+  function aiAttack(state, unit, bonusFn) {
+    const target = aiAttackTarget(state, unit, bonusFn);
     if (!target) return false;
     const res = performAttack(state, unit.id, target.id);
     if (!res.ok) return false;
@@ -571,16 +578,18 @@
     return moveUnit(state, unit.id, best.r, best.c).ok;
   }
 
-  function aiMoveToBest(state, unit, scoreFn) {
+  function aiMoveToBest(state, unit, scoreFn, minGain) {
     const reach = getReachable(state, unit.id);
     let bestPos = null;
-    let bestScore = scoreFn({ r: unit.r, c: unit.c });
+    const currentScore = scoreFn({ r: unit.r, c: unit.c });
+    let bestScore = currentScore;
+    const threshold = currentScore + (minGain || 0);
     Object.keys(reach).forEach(function (key) {
       const parts = key.split(',');
       const pos = { r: Number(parts[0]), c: Number(parts[1]) };
       if (pos.r === unit.r && pos.c === unit.c) return;
       const score = scoreFn(pos);
-      if (score > bestScore) {
+      if (score > bestScore && score > threshold) {
         bestScore = score;
         bestPos = pos;
       }
@@ -627,6 +636,139 @@
       }
     }
     return best;
+  }
+
+  function aiProtectedAllies(state, side) {
+    return state.units.filter(function (u) {
+      return u.alive && u.placed && u.side === side &&
+        (u.type === 'organizer' || u.type === 'info');
+    });
+  }
+
+  function aiNearestThreat(state, side, target) {
+    let best = null;
+    let bestDistance = Infinity;
+    state.units.forEach(function (u) {
+      if (!u.alive || !u.placed || u.side === side) return;
+      const d = hexDistance(u, target);
+      if (d < bestDistance) {
+        bestDistance = d;
+        best = u;
+      }
+    });
+    return { unit: best, distance: bestDistance };
+  }
+
+  function aiInfoPositionScore(state, unit, jammers, pos) {
+    let jammed = false;
+    let minJammer = 9;
+    jammers.forEach(function (j) {
+      const d = hexDistance(j, pos);
+      if (d <= JAM_RADIUS) jammed = true;
+      if (d < minJammer) minJammer = d;
+    });
+
+    let nearestOrganizer = 9;
+    let nearestAlly = 9;
+    let nearestEnemy = 9;
+    state.units.forEach(function (u) {
+      if (!u.alive || !u.placed || u.id === unit.id) return;
+      const d = hexDistance(u, pos);
+      if (u.side === unit.side) {
+        if (u.type === 'organizer' && d < nearestOrganizer) nearestOrganizer = d;
+        if (d < nearestAlly) nearestAlly = d;
+      } else if (d < nearestEnemy) {
+        nearestEnemy = d;
+      }
+    });
+
+    let score = jammed ? -700 : 460;
+    score += Math.min(minJammer, 8) * 30;
+    if (nearestOrganizer <= 2) score += 50;
+    else score -= Math.min(nearestOrganizer - 2, 6) * 7;
+    if (nearestAlly <= 1) score += 18;
+    score += Math.min(nearestEnemy, 6) * 7;
+    return score;
+  }
+
+  function aiInfoActivate(state, unit) {
+    const jammers = state.units.filter(function (u) {
+      return u.alive && u.placed && u.type === 'jammer' && u.side !== unit.side;
+    });
+    if (jammers.length) {
+      const currentlyJammed = isJammed(state, unit);
+      aiMoveToBest(state, unit, function (pos) {
+        return aiInfoPositionScore(state, unit, jammers, pos);
+      }, currentlyJammed ? 0 : 180);
+    }
+    return aiAttack(state, unit);
+  }
+
+  function aiWorkerTargetBonus(state, unit) {
+    const allies = aiProtectedAllies(state, unit.side);
+    return function (target) {
+      let bonus = 0;
+      allies.forEach(function (ally) {
+        const d = hexDistance(target, ally);
+        if (d <= 3) bonus += (4 - d) * 40;
+        if (ally.type === 'info' && isJammed(state, ally) && target.type === 'jammer') {
+          bonus += 260;
+        }
+      });
+      return bonus;
+    };
+  }
+
+  function aiWorkerActivate(state, unit) {
+    const allies = aiProtectedAllies(state, unit.side);
+    const bonusFn = aiWorkerTargetBonus(state, unit);
+    if (!allies.length) {
+      if (aiAttack(state, unit, bonusFn)) return true;
+      const target = aiBestEnemy(state, unit.side);
+      if (!target) return false;
+      aiMoveToward(state, unit, target);
+      return aiAttack(state, unit, bonusFn);
+    }
+
+    if (aiAttack(state, unit, bonusFn)) return true;
+
+    let ward = null;
+    let threatForWard = null;
+    let bestWardScore = -Infinity;
+    allies.forEach(function (ally) {
+      const threat = aiNearestThreat(state, unit.side, ally);
+      const ownDistance = hexDistance(unit, ally);
+      let score = -ownDistance * 10 - threat.distance * 8;
+      if (ally.type === 'organizer') score += 32;
+      if (ally.type === 'info' && isJammed(state, ally)) score += 140;
+      if (score > bestWardScore) {
+        bestWardScore = score;
+        ward = ally;
+        threatForWard = threat;
+      }
+    });
+
+    const scoreFn = function (pos) {
+      const dWard = hexDistance(pos, ward);
+      let score = 0;
+      if (dWard === 1) score += 210;
+      else if (dWard === 2) score += 115;
+      else score -= dWard * 18;
+
+      if (threatForWard && threatForWard.unit) {
+        const dThreat = hexDistance(pos, threatForWard.unit);
+        score -= dThreat * 10;
+        if (dThreat < threatForWard.distance) score += 45;
+        if (dThreat === 1) score += 45;
+        if (ward.type === 'info' && isJammed(state, ward) && threatForWard.unit.type === 'jammer') {
+          score += 40;
+        }
+      }
+      return score;
+    };
+
+    aiMoveToBest(state, unit, scoreFn, 0);
+    return aiAttack(state, unit, bonusFn);
   }
 
   function aiActivateUnit(state, unit) {
@@ -708,7 +850,11 @@
     }
 
     if (unit.type === 'info') {
-      return aiAttack(state, unit);
+      return aiInfoActivate(state, unit);
+    }
+
+    if (unit.type === 'worker') {
+      return aiWorkerActivate(state, unit);
     }
 
     if (aiAttack(state, unit)) return true;
@@ -722,37 +868,71 @@
 
     const target = aiBestEnemy(state, unit.side);
     if (!target) return false;
-    if (unit.type === 'worker' || unit.type === 'officer') {
+    if (unit.type === 'officer') {
       aiMoveToward(state, unit, target);
       return aiAttack(state, unit);
     }
     return false;
   }
 
+  function aiNextStep(state) {
+    if (!state || state.status !== 'playing') return { ok: false, message: '对局已经结束。' };
+
+    if (state.stage === 'deploy') {
+      const remaining = state.units.filter(function (u) {
+        return u.alive && u.side === state.phase && !u.placed;
+      });
+      if (remaining.length) {
+        const unit = remaining[0];
+        const options = getDeploymentOptions(state, unit.id);
+        if (!options.length) return { ok: false, message: '部署区没有足够的空格。' };
+        const deployed = deployUnit(state, unit.id, options[0].r, options[0].c);
+        if (!deployed.ok) return deployed;
+        return { ok: true, stepType: 'deploy', unitId: unit.id, action: 'deploy' };
+      }
+      const end = endDeployment(state);
+      return end.ok ? { ok: true, stepType: 'endDeployment', phase: end.phase, stage: end.stage } : end;
+    }
+
+    if (state.pendingPush) {
+      const option = state.pendingPush.options[0];
+      const pushed = choosePush(state, option.r, option.c);
+      return pushed.ok ? { ok: true, stepType: 'push' } : pushed;
+    }
+
+    const side = state.phase;
+    const eligible = state.units.find(function (u) {
+      return u.alive && u.placed && u.side === side && activationError(state, u) === null;
+    });
+    if (!eligible) {
+      const end = endPhase(state);
+      if (!end.ok) return end;
+      return { ok: true, stepType: 'endPhase', ended: !!end.ended };
+    }
+
+    const acted = aiActivateUnit(state, eligible);
+    if (state.status !== 'playing') {
+      return { ok: true, stepType: 'unit', unitId: eligible.id, action: acted ? 'action' : 'none', ended: true };
+    }
+    if (state.pendingPush && state.pendingPush.options.length) {
+      const option = state.pendingPush.options[0];
+      choosePush(state, option.r, option.c);
+    }
+    if (!eligible.activated) endActivation(state, eligible.id);
+    return { ok: true, stepType: 'unit', unitId: eligible.id, action: acted ? 'action' : 'none' };
+  }
+
   function aiTakeTurn(state) {
     if (!state || state.status !== 'playing') return { ok: false, message: '对局已经结束。' };
-    if (state.pendingPush) {
-      if (state.pendingPush.options.length) {
-        choosePush(state, state.pendingPush.options[0].r, state.pendingPush.options[0].c);
-      }
-    }
-    if (state.stage === 'deploy') {
-      const deployed = autoDeploySide(state);
-      if (!deployed.ok) return deployed;
-      return endDeployment(state);
-    }
     const side = state.phase;
-    const units = state.units.filter(function (u) {
-      return u.alive && u.placed && u.side === side;
-    });
-    for (const unit of units) {
-      if (state.status !== 'playing') break;
-      if (state.phase !== side) break;
-      aiActivateUnit(state, unit);
+    let guard = 0;
+    while (state.status === 'playing' && state.phase === side && guard < 500) {
+      guard++;
+      const step = aiNextStep(state);
+      if (!step.ok) return step;
     }
     if (state.status !== 'playing') return { ok: true, ended: true };
-    const res = endPhase(state);
-    return res.ok ? res : { ok: true };
+    return { ok: true };
   }
 
   function addLog(state, text, kind) {
@@ -765,6 +945,24 @@
       kind: kind || 'info',
       text: text
     });
+  }
+
+  function emitEffect(state, effect) {
+    if (!state || !effect) return null;
+    state.fxSeq = (state.fxSeq || 0) + 1;
+    effect.id = state.fxSeq;
+    effect.round = state.round;
+    effect.phase = state.phase;
+    effect.stage = state.stage || 'play';
+    if (!state.effects) state.effects = [];
+    state.effects.push(effect);
+    if (state.effects.length > 80) state.effects.splice(0, state.effects.length - 80);
+    return effect;
+  }
+
+  function effectsSince(state, sequence) {
+    if (!state || !state.effects) return [];
+    return state.effects.filter(function (effect) { return effect.id > sequence; });
   }
 
   function getUnit(state, unitId) {
@@ -833,6 +1031,8 @@
       breachesUsed: 0,
       pendingPush: null,
       builds: [],
+      effects: [],
+      fxSeq: 0,
       log: []
     };
     if (deployment) addLog(state, '进入部署阶段。警察方先在己方区域部署单位，然后工人方部署。', 'system');
@@ -891,6 +1091,13 @@
     u.r = r;
     u.c = c;
     u.placed = true;
+    emitEffect(state, {
+      type: 'deploy',
+      unitId: u.id,
+      unitType: u.type,
+      side: u.side,
+      pos: { r: r, c: c }
+    });
     return { ok: true };
   }
 
@@ -1025,10 +1232,27 @@
     const reach = getReachable(state, unitId);
     if (reach[posKey(r, c)] === undefined) return { ok: false, message: '该格不在可到达范围内。' };
     if (r === u.r && c === u.c) return { ok: false, message: '请选择一个不同的目的地。' };
+    const from = { r: u.r, c: u.c };
     u.r = r;
     u.c = c;
     u.moved = true;
     addLog(state, u.name + ' 移动到 ' + coordLabel(r, c) + '。', 'move');
+    emitEffect(state, {
+      type: 'move',
+      unitId: u.id,
+      unitType: u.type,
+      side: u.side,
+      from: from,
+      to: { r: r, c: c }
+    });
+    if (u.type === 'jammer') {
+      emitEffect(state, {
+        type: 'jammerPulse',
+        unitId: u.id,
+        pos: { r: r, c: c },
+        jammedIds: getJammedUnits(state).map(function (target) { return target.id; })
+      });
+    }
     return { ok: true };
   }
 
@@ -1218,41 +1442,106 @@
     return !alive;
   }
 
-  function performAttack(state, attackerId, targetId) {
-    const attacker = getUnit(state, attackerId);
+  function attackError(state, attacker, target) {
+    if (!attacker) return '找不到攻击单位。';
     const err = activationError(state, attacker);
-    if (err) return { ok: false, message: err };
-    if (attacker.acted) return { ok: false, message: '该单位本回合已经行动过了。' };
-    const target = getUnit(state, targetId);
-    if (!target || !target.alive) return { ok: false, message: '目标已不在场上。' };
-    if (target.side === attacker.side) return { ok: false, message: '不能攻击友方单位。' };
-    if (attacker.attack <= 0) return { ok: false, message: '该单位没有攻击能力。' };
-    if (!isUnitVisibleToSide(state, target, attacker.side)) {
-      return { ok: false, message: '目标不在当前视野内。' };
-    }
+    if (err) return err;
+    if (attacker.acted) return '该单位本回合已经行动过了。';
+    if (!target || !target.alive) return '目标已不在场上。';
+    if (target.side === attacker.side) return '不能攻击友方单位。';
+    if (attacker.attack <= 0) return '该单位没有攻击能力。';
+    if (!isUnitVisibleToSide(state, target, attacker.side)) return '目标不在当前视野内。';
     const d = hexDistance(attacker, target);
     if (target.airborne) {
       // 空中单位只能被正下方同一格的单位攻击；不要求普通射程或视线。
       if (attacker.r !== target.r || attacker.c !== target.c) {
-        return { ok: false, message: '空中单位只能被正下方的单位攻击。' };
+        return '空中单位只能被正下方的单位攻击。';
       }
     } else {
-      if (d < 1 || d > attacker.range) return { ok: false, message: '目标不在攻击范围内。' };
+      if (d < 1 || d > attacker.range) return '目标不在攻击范围内。';
       if (attacker.type === 'water' && !hasLineOfSight(state, attacker, target)) {
-        return { ok: false, message: '视线被阻挡。' };
+        return '视线被阻挡。';
       }
     }
-
     if (attacker.type === 'water' && target.sta <= 0) {
-      return { ok: false, message: '水炮车不能逮捕已经力竭的目标。' };
+      return '水炮车不能逮捕已经力竭的目标。';
+    }
+    return null;
+  }
+
+  function previewAttack(state, attackerId, targetId) {
+    const attacker = getUnit(state, attackerId);
+    const target = getUnit(state, targetId);
+    const err = attackError(state, attacker, target);
+    if (err) return { ok: false, message: err };
+
+    const vulnerability = vulnerabilityForUnit(state, target);
+    const before = target.sta;
+    const capture = before <= 0;
+    const damage = capture ? 0 : 1 + vulnerability.bonus;
+    const after = capture ? 0 : Math.max(0, before - damage);
+    const willExhaust = !capture && after === 0;
+
+    let pushPossible = false;
+    let pushBlocked = false;
+    let requiresPushChoice = false;
+    let pushOptions = [];
+    if (!capture && !target.airborne && before * 2 <= target.maxSta) {
+      pushPossible = true;
+      pushOptions = getPushOptions(state, attacker, target);
+      pushBlocked = pushOptions.length === 0;
+      requiresPushChoice = pushOptions.length > 1;
     }
 
+    return {
+      ok: true,
+      attackerId: attacker.id,
+      targetId: target.id,
+      attackerType: attacker.type,
+      targetType: target.type,
+      damage: damage,
+      targetBefore: before,
+      targetAfter: after,
+      capture: capture,
+      willExhaust: willExhaust,
+      vulnerability: vulnerability,
+      pushPossible: pushPossible,
+      pushBlocked: pushBlocked,
+      requiresPushChoice: requiresPushChoice,
+      pushOptions: pushOptions
+    };
+  }
+
+  function performAttack(state, attackerId, targetId) {
+    const attacker = getUnit(state, attackerId);
+    const target = getUnit(state, targetId);
+    const err = attackError(state, attacker, target);
+    if (err) return { ok: false, message: err };
+
+    const attackerPos = clonePos(attacker);
+    const targetPos = clonePos(target);
     attacker.acted = true;
     attacker.activated = true;
 
     if (target.sta <= 0) {
       const side = target.side;
       const wasAir = target.airborne;
+      emitEffect(state, {
+        type: 'attack',
+        attackerId: attacker.id,
+        targetId: target.id,
+        attackerType: attacker.type,
+        targetType: target.type,
+        attackerSide: attacker.side,
+        targetSide: target.side,
+        attackerPos: attackerPos,
+        targetPos: targetPos,
+        damage: 0,
+        targetBefore: 0,
+        targetAfter: 0,
+        captured: true,
+        wasAir: wasAir
+      });
       removeUnit(state, target);
       if (wasAir) {
         addLog(state, target.name + ' 在力竭状态下遭到正下方攻击，被击落！', 'capture');
@@ -1278,16 +1567,51 @@
       bonusText = '（' + labels.join('，') + '）';
     }
     addLog(state, attacker.name + ' 攻击 ' + target.name + bonusText + '：耐力 ' + before + '→' + target.sta + '。', 'attack');
+    emitEffect(state, {
+      type: 'attack',
+      attackerId: attacker.id,
+      targetId: target.id,
+      attackerType: attacker.type,
+      targetType: target.type,
+      attackerSide: attacker.side,
+      targetSide: target.side,
+      attackerPos: attackerPos,
+      targetPos: targetPos,
+      damage: damage,
+      targetBefore: before,
+      targetAfter: target.sta,
+      captured: false,
+      willExhaust: target.sta === 0,
+      vulnerability: vuln
+    });
 
     if (!target.airborne && before * 2 <= target.maxSta) {
       const options = getPushOptions(state, attacker, target);
       if (options.length === 0) {
+        emitEffect(state, {
+          type: 'push',
+          unitId: target.id,
+          unitType: target.type,
+          side: target.side,
+          from: targetPos,
+          to: targetPos,
+          blocked: true
+        });
         addLog(state, target.name + ' 的击退被阻挡，留在原地。', 'push');
         return { ok: true, pushed: false, damage: damage, vulnerability: vuln, targetId: target.id };
       }
       if (options.length === 1) {
         pushUnit(state, target, options[0]);
         failBuildForBuilder(state, target, 'pushed');
+        emitEffect(state, {
+          type: 'push',
+          unitId: target.id,
+          unitType: target.type,
+          side: target.side,
+          from: targetPos,
+          to: options[0],
+          blocked: false
+        });
         addLog(state, target.name + ' 被击退到 ' + coordLabel(options[0].r, options[0].c) + '。', 'push');
         return { ok: true, pushed: true, damage: damage, vulnerability: vuln, targetId: target.id, pushOptions: options };
       }
@@ -1313,9 +1637,19 @@
       state.pendingPush = null;
       return { ok: false, message: '目标已不在场上。' };
     }
+    const from = clonePos(target);
     pushUnit(state, target, { r: r, c: c });
     failBuildForBuilder(state, target, 'pushed');
     state.pendingPush = null;
+    emitEffect(state, {
+      type: 'push',
+      unitId: target.id,
+      unitType: target.type,
+      side: target.side,
+      from: from,
+      to: { r: r, c: c },
+      blocked: false
+    });
     addLog(state, target.name + ' 被击退到 ' + coordLabel(r, c) + '。', 'push');
     return { ok: true };
   }
@@ -1359,6 +1693,8 @@
     if (network.length < 2) return { ok: false, message: '2 格内没有与自己相连的其他工人单位。' };
 
     const total = network.reduce(function (sum, u) { return sum + u.sta; }, 0);
+    const beforeById = {};
+    network.forEach(function (u) { beforeById[u.id] = u.sta; });
     network.forEach(function (u) { u.sta = 0; });
     let pool = total;
     let guard = 0;
@@ -1383,6 +1719,22 @@
     org.activated = true;
     const summary = network.map(function (u) { return u.name + ' ' + u.sta + '/' + u.maxSta; }).join('，');
     addLog(state, org.name + ' 发动串联平衡（' + network.length + ' 人，总耐力 ' + total + '）：' + summary + '。', 'ability');
+    emitEffect(state, {
+      type: 'balance',
+      organizerId: org.id,
+      organizerPos: { r: org.r, c: org.c },
+      network: network.map(function (u) {
+        return {
+          id: u.id,
+          type: u.type,
+          side: u.side,
+          pos: { r: u.r, c: u.c },
+          before: beforeById[u.id],
+          after: u.sta,
+          maxSta: u.maxSta
+        };
+      })
+    });
     return { ok: true, network: network.map(function (u) { return u.id; }), total: total };
   }
 
@@ -1414,6 +1766,17 @@
     u.acted = true;
     u.activated = true;
     addLog(state, u.name + ' 破障（' + coordLabel(r, c) + '）：' + TERRAIN[terrainId].name + ' → ' + TERRAIN[targetId].name + '。', 'terrain');
+    emitEffect(state, {
+      type: 'breach',
+      unitId: u.id,
+      unitType: u.type,
+      side: u.side,
+      unitPos: { r: u.r, c: u.c },
+      target: { r: r, c: c },
+      fromTerrain: terrainId,
+      toTerrain: targetId,
+      firstBreach: firstBreach
+    });
     if (firstBreach) {
       addLog(state, '警方首次破拆障碍物，舆论压力开始被触发：信息员将从本回合结束时开始产生压力。', 'pressure');
     }
@@ -1445,6 +1808,16 @@
     u.acted = true;
     u.activated = true;
     addLog(state, u.name + ' 拆除路障（' + coordLabel(r, c) + '），形成缺口。', 'terrain');
+    emitEffect(state, {
+      type: 'dismantle',
+      unitId: u.id,
+      unitType: u.type,
+      side: u.side,
+      unitPos: { r: u.r, c: u.c },
+      target: { r: r, c: c },
+      fromTerrain: terrainId,
+      toTerrain: 'gap'
+    });
     return { ok: true };
   }
 
@@ -1492,6 +1865,14 @@
     u.acted = true;
     u.activated = true;
     addLog(state, u.name + ' 开始在 ' + coordLabel(r, c) + ' 设立路障。下一回合该单位不能激活；若被击退，施工失败。', 'terrain');
+    emitEffect(state, {
+      type: 'buildStart',
+      unitId: u.id,
+      unitType: u.type,
+      side: u.side,
+      unitPos: { r: u.r, c: u.c },
+      target: { r: r, c: c }
+    });
     return { ok: true, build: build };
   }
 
@@ -1508,12 +1889,16 @@
     return { ok: true };
   }
 
-  function isJammed(state, unit) {
-    if (!unit || unit.side !== 'workers' || unit.type !== 'info') return false;
-    return state.units.some(function (j) {
+  function getJammersForInfo(state, unit) {
+    if (!unit || unit.side !== 'workers' || unit.type !== 'info') return [];
+    return state.units.filter(function (j) {
       return j.alive && j.type === 'jammer' && j.side === 'police' &&
         hexDistance(j, unit) <= JAM_RADIUS;
     });
+  }
+
+  function isJammed(state, unit) {
+    return getJammersForInfo(state, unit).length > 0;
   }
 
   function getJammedUnits(state) {
@@ -1540,6 +1925,7 @@
     const due = state.builds.filter(function (b) { return b.completeRound === state.round; });
     due.forEach(function (b) {
       const builder = getUnit(state, b.builderId);
+      const previousTerrain = getTerrainId(state, b.r, b.c);
       let reason = b.failReason;
       if (!builder || !builder.alive) {
         reason = 'removed';
@@ -1563,6 +1949,16 @@
         addLog(state, '路障施工失败：' + (builder ? builder.name : '施工者') + ' 已不在目标格旁。', 'terrain');
       }
       // 'pushed' 在击退发生时已经写入战报；'removed' 在单位被移除时已中止。
+      emitEffect(state, {
+        type: 'buildResult',
+        success: !reason,
+        reason: reason || null,
+        target: { r: b.r, c: b.c },
+        fromTerrain: previousTerrain,
+        toTerrain: reason ? previousTerrain : 'barricade',
+        builderId: b.builderId,
+        builderPos: builder && builder.alive ? { r: builder.r, c: builder.c } : null
+      });
     });
     state.builds = state.builds.filter(function (b) { return b.completeRound !== state.round; });
   }
@@ -1603,6 +1999,18 @@
         if (isJammed(state, u)) {
           jammed++;
           addLog(state, u.name + ' 处于屏蔽范围内，未增加舆论压力。', 'pressure');
+          const jammers = getJammersForInfo(state, u);
+          emitEffect(state, {
+            type: 'jamBlock',
+            unitId: u.id,
+            unitType: u.type,
+            side: u.side,
+            infoPos: { r: u.r, c: u.c },
+            jammers: jammers.map(function (j) {
+              return { id: j.id, pos: { r: j.r, c: j.c } };
+            }),
+            pressure: state.pressure
+          });
         } else {
           free++;
         }
@@ -1722,6 +2130,7 @@
     deployUnit: deployUnit,
     endDeployment: endDeployment,
     autoDeploySide: autoDeploySide,
+    aiNextStep: aiNextStep,
     aiTakeTurn: aiTakeTurn,
     addLog: addLog,
     getUnit: getUnit,
@@ -1750,8 +2159,10 @@
     getReachable: getReachable,
     moveUnit: moveUnit,
     getAttackTargets: getAttackTargets,
+    previewAttack: previewAttack,
     performAttack: performAttack,
     choosePush: choosePush,
+    effectsSince: effectsSince,
     getBalanceNetwork: getBalanceNetwork,
     performBalance: performBalance,
     getBreachOptions: getBreachOptions,
@@ -1763,6 +2174,7 @@
     endActivation: endActivation,
     isJammed: isJammed,
     getJammedUnits: getJammedUnits,
+    getJammersForInfo: getJammersForInfo,
     endPhase: endPhase,
     pressureSegments: pressureSegments,
     getStatusText: getStatusText,

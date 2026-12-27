@@ -4,6 +4,7 @@
 
   const E = window.FactoryStandoffEngine;
   const SQRT3 = Math.sqrt(3);
+  const SVG_NS = 'http://www.w3.org/2000/svg';
   const HEX_SIZE = 50;
   const ORIGIN_X = 52;
   const ORIGIN_Y = 58;
@@ -33,6 +34,7 @@
   const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const ROOM_LENGTH = 5;
   const SAVED_MAPS_KEY = 'factory-standoff-maps-v1';
+  const AI_STEP_DELAY = 850;
 
   const els = {};
 
@@ -54,6 +56,10 @@
     scenarioId: E.DEFAULT_SCENARIO_ID
   };
   let aiTimer = null;
+  let aiStepLabel = '';
+  let lastEffectId = 0;
+  let hoverAttackId = null;
+  let fxTimers = [];
   let setupContext = 'local';
   let editorDraft = null;
   let editorPaint = 'road';
@@ -71,6 +77,8 @@
     els.pressureBar = document.getElementById('pressureBar');
     els.chargeValue = document.getElementById('chargeValue');
     els.endPhaseBtn = document.getElementById('endPhaseBtn');
+    els.skipAiBtn = document.getElementById('skipAiBtn');
+    els.attackPreview = document.getElementById('attackPreview');
     els.selectionPanel = document.getElementById('selectionPanel');
     els.selectionKicker = document.getElementById('selectionKicker');
     els.logList = document.getElementById('logList');
@@ -257,14 +265,14 @@
       return {
         kicker: '观战模式',
         title: 'AI 对局进行中',
-        body: '你正在观战，双方由 AI 控制。可以查看全局棋盘与战报。'
+        body: '你正在观战，双方由 AI 控制。' + (aiStepLabel ? aiStepLabel + '。' : '') + '可以查看全局棋盘与战报。'
       };
     }
     if (localMode === 'ai' && isAISide(game.phase)) {
       return {
         kicker: 'AI 行动',
         title: game.stage === 'deploy' ? 'AI 正在部署' : 'AI 正在行动',
-        body: '当前是' + E.getPhaseName(game.phase, game) + '。请等待 AI 完成后再操作。'
+        body: (aiStepLabel ? aiStepLabel + '。' : '') + '当前是' + E.getPhaseName(game.phase, game) + '。请等待 AI 完成后再操作。'
       };
     }
     return null;
@@ -365,21 +373,63 @@
     }
   }
 
+  function clearFx() {
+    fxTimers.forEach(function (timer) { window.clearTimeout(timer); });
+    fxTimers = [];
+    Array.prototype.forEach.call(els.board.querySelectorAll('.fx-layer'), function (layer) {
+      layer.remove();
+    });
+  }
+
+  function skipAI() {
+    if (online || !game || game.status !== 'playing' || !isAISide(game.phase)) return;
+    clearAITimer();
+    clearFx();
+    selectedId = null;
+    actionMode = null;
+    hoverAttackId = null;
+    const res = E.aiTakeTurn(game);
+    if (!res.ok) {
+      setToast(res.message || 'AI 无法完成行动。');
+      return;
+    }
+    lastEffectId = game.fxSeq;
+    aiStepLabel = '';
+    render();
+    setToast('已跳过 AI 本阶段剩余行动。');
+  }
+
   function scheduleAIIfNeeded() {
     if (online || !game || game.status !== 'playing' || !isAISide(game.phase)) return;
     if (aiTimer) return;
     aiTimer = window.setTimeout(function () {
       aiTimer = null;
       if (online || !game || game.status !== 'playing' || !isAISide(game.phase)) return;
-      const res = E.aiTakeTurn(game);
+      const side = game.phase;
+      const stage = game.stage;
+      const res = E.aiNextStep(game);
       if (!res.ok) {
         setToast(res.message || 'AI 无法完成行动。');
         return;
       }
       selectedId = null;
       actionMode = null;
+      hoverAttackId = null;
+      const unit = res.unitId ? E.getUnit(game, res.unitId) : null;
+      if (res.stepType === 'deploy') {
+        aiStepLabel = unit ? 'AI 正在部署 ' + unit.name : 'AI 正在部署';
+      } else if (res.stepType === 'unit') {
+        aiStepLabel = unit ? 'AI 正在行动：' + unit.name : 'AI 正在行动';
+      } else if (res.stepType === 'endDeployment') {
+        aiStepLabel = 'AI 完成部署';
+      } else if (res.stepType === 'endPhase') {
+        aiStepLabel = 'AI 结束本阶段';
+      } else {
+        aiStepLabel = 'AI 正在行动';
+      }
+      if (res.stepType === 'endPhase' && (game.stage !== stage || game.phase !== side)) aiStepLabel = '';
       render();
-    }, 480);
+    }, AI_STEP_DELAY);
   }
 
   function readSavedMaps() {
@@ -511,6 +561,10 @@
       scenarioId: scenario.id
     };
     game = E.createGame({ scenario: scenario, deployment: currentSetup.deployment });
+    lastEffectId = 0;
+    aiStepLabel = '';
+    hoverAttackId = null;
+    clearFx();
     selectedId = null;
     actionMode = null;
     resultShown = false;
@@ -1067,12 +1121,18 @@
     setToast(message);
   }
 
-  function applyRemoteState(session, state) {
+  function applyRemoteState(session, state, options) {
     if (online !== session) return;
     if (!state || !Array.isArray(state.units) || !state.board) return;
+    const skipEffects = !!(options && options.skipEffects);
     game = state;
     selectedId = null;
     actionMode = null;
+    hoverAttackId = null;
+    if (skipEffects) {
+      lastEffectId = state.fxSeq || 0;
+      clearFx();
+    }
     session.started = true;
     clearAITimer();
     if (session.role === 'host') {
@@ -1113,7 +1173,7 @@
       session.status = 'playing';
       session.message = '';
       if (data.type === 'resume' && !session.connected) session.connected = true;
-      applyRemoteState(session, data.state);
+      applyRemoteState(session, data.state, { skipEffects: true });
       if (els.onlineDialog.open) els.onlineDialog.close();
       setToast(session.role === 'spectator'
         ? (data.type === 'resume' ? '已进入观战，当前对局已同步。' : '观战开始。')
@@ -1409,6 +1469,10 @@
     online.mySide = online.hostSide;
     clearAITimer();
     game = E.createGame({ scenario: scenario, deployment: online.hostSetup.deployment });
+    lastEffectId = 0;
+    aiStepLabel = '';
+    hoverAttackId = null;
+    clearFx();
     currentScenario = scenario;
     selectedId = null;
     actionMode = null;
@@ -1536,12 +1600,15 @@
     if (els.boardDims) els.boardDims.textContent = game.cols + ' × ' + game.rows;
     if (els.boardRounds) els.boardRounds.textContent = game.roundLimit;
     if (els.visionSide) els.visionSide.textContent = viewingSide() ? E.getSideName(viewingSide()) + '视野' : '全局观战视角';
+    if (!isAISide(game.phase)) aiStepLabel = '';
     renderTopbar();
     renderBoard();
+    consumeEffects();
     renderSelection();
     renderLog();
     renderHint();
     updateOnlineUi();
+    updateAttackPreview();
     if (game.status !== 'playing') beginResultTimer();
     scheduleAIIfNeeded();
   }
@@ -1572,6 +1639,11 @@
       ? ''
       : '警方首次破拆障碍物后，信息员才会开始增加舆论压力。';
     els.pressureBar.classList.toggle('untriggered', !game.pressureStarted);
+    if (els.skipAiBtn) {
+      const aiTurn = !online && game.status === 'playing' && isAISide(game.phase);
+      els.skipAiBtn.hidden = !aiTurn;
+      els.skipAiBtn.disabled = !aiTurn;
+    }
 
     Array.prototype.forEach.call(els.pressureBar.children, function (seg, i) {
       let cls = 'pressure-seg';
@@ -1775,6 +1847,18 @@
     renderable.forEach(function (u) {
       if (!u.airborne) visibleGroundByKey.set(u.r + ',' + u.c, u);
     });
+    renderable.forEach(function (u) {
+      if (u.type !== 'jammer') return;
+      const center = centerFor(u.r, u.c);
+      const radius = E.JAM_RADIUS * SQRT3 * HEX_SIZE;
+      parts.push(
+        '<g class="jammer-aura' + (u.id === selectedId ? ' selected' : '') + '" pointer-events="none">' +
+          '<circle class="jammer-aura-fill" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" r="' + radius.toFixed(1) + '"/>' +
+          '<circle class="jammer-aura-ring" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" r="' + radius.toFixed(1) + '"/>' +
+        '</g>'
+      );
+    });
+
     const visibleUnits = renderable.slice();
     visibleUnits.sort(function (a, b) {
       const aa = a.airborne ? 1 : 0;
@@ -1799,6 +1883,7 @@
       if (u.airborne) classes.push('air');
       if (sharedAir) classes.push('shared');
       if (u.id === selectedId) classes.push('selected');
+      if (u.id === hoverAttackId && attackable) classes.push('previewing');
       if (attackable) classes.push('attackable');
       if (networkIds.has(u.id) && u.id !== selectedId) classes.push('network');
       if (jammed) classes.push('jammed');
@@ -1887,6 +1972,425 @@
     });
 
     els.board.innerHTML = parts.join('');
+  }
+
+  function clearAttackPreview() {
+    hoverAttackId = null;
+    if (els.attackPreview) els.attackPreview.hidden = true;
+    if (els.board) {
+      Array.prototype.forEach.call(els.board.querySelectorAll('.unit.previewing'), function (el) {
+        el.classList.remove('previewing');
+      });
+    }
+  }
+
+  function setHoverAttack(unitId) {
+    hoverAttackId = unitId;
+    if (els.board) {
+      Array.prototype.forEach.call(els.board.querySelectorAll('.unit.previewing'), function (el) {
+        el.classList.remove('previewing');
+      });
+    }
+    updateAttackPreview();
+    if (unitId && els.attackPreview && !els.attackPreview.hidden && els.board) {
+      const el = els.board.querySelector('.unit[data-unit="' + unitId + '"]');
+      if (el) el.classList.add('previewing');
+    }
+  }
+
+  function updateAttackPreview() {
+    if (!els.attackPreview) return;
+    if (!game || game.status !== 'playing' || game.stage !== 'play' || !canLocalAct() || actionMode || game.pendingPush || !hoverAttackId) {
+      els.attackPreview.hidden = true;
+      return;
+    }
+    const sel = selectedUnit();
+    const target = E.getUnit(game, hoverAttackId);
+    if (!sel || !target || !target.alive || target.side === sel.side) {
+      els.attackPreview.hidden = true;
+      return;
+    }
+    const targetAllowed = E.getAttackTargets(game, sel.id).some(function (t) { return t.id === target.id; });
+    if (!targetAllowed) {
+      els.attackPreview.hidden = true;
+      return;
+    }
+    const preview = E.previewAttack(game, sel.id, target.id);
+    if (!preview.ok) {
+      els.attackPreview.hidden = true;
+      return;
+    }
+
+    const vulnLabels = [];
+    if (preview.vulnerability.flanked) vulnLabels.push('夹击 +1');
+    if (preview.vulnerability.surrounded) vulnLabels.push('围攻 +1');
+    const bonusText = vulnLabels.length ? '（基础 1 + ' + vulnLabels.join(' + ') + '）' : '（基础 1）';
+
+    let body = '';
+    if (preview.capture) {
+      const captureText = target.airborne ? '目标将被击落' : (target.side === 'workers' ? '目标将被逮捕' : '目标将退出战斗');
+      body += '<div class="attack-preview-big">' + esc(captureText) + '</div>';
+      body += '<div class="attack-preview-row"><span>当前耐力</span><strong>0 / ' + target.maxSta + '</strong></div>';
+    } else {
+      body += '<div class="attack-preview-big">伤害 <strong>' + preview.damage + '</strong> <small>' + esc(bonusText) + '</small></div>';
+      body += '<div class="attack-preview-row"><span>耐力变化</span><strong>' + preview.targetBefore + ' → ' + preview.targetAfter + '</strong></div>';
+      if (preview.willExhaust) body += '<div class="attack-preview-warn">目标将力竭，下次近战可逮捕</div>';
+    }
+
+    if (target.airborne) {
+      body += '<div class="attack-preview-row"><span>击退</span><span>空中单位不会被击退</span></div>';
+    } else if (preview.pushPossible) {
+      if (preview.pushBlocked) {
+        body += '<div class="attack-preview-row"><span>击退</span><span>被阻挡</span></div>';
+      } else if (preview.requiresPushChoice) {
+        body += '<div class="attack-preview-row"><span>击退</span><span>可选 ' + preview.pushOptions.length + ' 个方向</span></div>';
+      } else {
+        body += '<div class="attack-preview-row"><span>击退</span><span>' + esc(E.coordLabel(preview.pushOptions[0].r, preview.pushOptions[0].c)) + '</span></div>';
+      }
+    } else {
+      body += '<div class="attack-preview-row"><span>击退</span><span>不触发</span></div>';
+    }
+    if (sel.type === 'water') {
+      body += '<div class="attack-preview-note">水炮只能压制，不能逮捕。</div>';
+    }
+
+    els.attackPreview.innerHTML =
+      '<div class="attack-preview-kicker">攻击预览</div>' +
+      '<div class="attack-preview-target"><strong>' + esc(target.name) + '</strong><span>' + esc(E.coordLabel(target.r, target.c)) + ' · 耐力 ' + target.sta + '/' + target.maxSta + '</span></div>' +
+      body;
+    els.attackPreview.hidden = false;
+
+    const center = centerFor(target.r, target.c);
+    const svgPoint = els.board.createSVGPoint();
+    svgPoint.x = center.x;
+    svgPoint.y = center.y;
+    const screenPoint = svgPoint.matrixTransform(els.board.getScreenCTM());
+    const wrapRect = els.board.parentElement.getBoundingClientRect();
+    const width = els.attackPreview.offsetWidth;
+    const height = els.attackPreview.offsetHeight;
+    let left = screenPoint.x - wrapRect.left + 34;
+    if (left + width > wrapRect.width - 12) left = screenPoint.x - wrapRect.left - width - 34;
+    let top = screenPoint.y - wrapRect.top - height - 34;
+    if (top < 8) top = screenPoint.y - wrapRect.top + 34;
+    if (top + height > wrapRect.height - 8) top = wrapRect.height - height - 8;
+    els.attackPreview.style.left = Math.max(8, left) + 'px';
+    els.attackPreview.style.top = Math.max(8, top) + 'px';
+  }
+
+  function fxLayer() {
+    let layer = els.board.querySelector('.fx-layer');
+    if (!layer) {
+      layer = document.createElementNS(SVG_NS, 'g');
+      layer.setAttribute('class', 'fx-layer');
+      layer.setAttribute('pointer-events', 'none');
+      els.board.appendChild(layer);
+    }
+    return layer;
+  }
+
+  function fxNode(layer, tag, attrs) {
+    const el = document.createElementNS(SVG_NS, tag);
+    Object.keys(attrs || {}).forEach(function (key) { el.setAttribute(key, attrs[key]); });
+    layer.appendChild(el);
+    return el;
+  }
+
+  function fxRemoveLater(el, delay) {
+    const timer = window.setTimeout(function () { el.remove(); }, delay || 900);
+    fxTimers.push(timer);
+  }
+
+  function fxVisibility() {
+    const side = viewingSide();
+    return {
+      side: side,
+      all: !side,
+      visible: side ? E.getVisionHexes(game, side) : null
+    };
+  }
+
+  function fxPosVisible(vis, pos) {
+    if (!vis || vis.all) return true;
+    return vis.visible.has(pos.r + ',' + pos.c);
+  }
+
+  function fxSideColor(side) {
+    return side === 'workers' ? '#f0b35f' : '#7cc6ff';
+  }
+
+  function fxRing(layer, center, radius, color, delay) {
+    const ring = fxNode(layer, 'circle', {
+      cx: center.x.toFixed(1),
+      cy: center.y.toFixed(1),
+      r: 8,
+      fill: 'none',
+      stroke: color,
+      'stroke-width': 3.5
+    });
+    ring.animate([
+      { r: (radius * 0.55) + 'px', opacity: 0.9 },
+      { r: (radius * 1.35) + 'px', opacity: 0 }
+    ], { duration: 620, delay: delay || 0, easing: 'cubic-bezier(.2,.7,.2,1)' });
+    fxRemoveLater(ring, 760 + (delay || 0));
+    return ring;
+  }
+
+  function fxParticles(layer, center, count, color) {
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i / count) + (Math.random() * 0.5);
+      const distance = 22 + Math.random() * 30;
+      const dot = fxNode(layer, 'circle', {
+        cx: center.x.toFixed(1),
+        cy: center.y.toFixed(1),
+        r: (2.4 + Math.random() * 2.4).toFixed(1),
+        fill: color,
+        opacity: 0.95
+      });
+      dot.animate([
+        { transform: 'translate(0px, 0px)', opacity: 0.95 },
+        { transform: 'translate(' + (Math.cos(angle) * distance).toFixed(1) + 'px, ' + (Math.sin(angle) * distance).toFixed(1) + 'px)', opacity: 0 }
+      ], { duration: 520 + Math.random() * 240, easing: 'cubic-bezier(.15,.7,.2,1)' });
+      fxRemoveLater(dot, 850);
+    }
+  }
+
+  function fxText(layer, center, text, className, yOffset) {
+    const el = fxNode(layer, 'text', {
+      x: center.x.toFixed(1),
+      y: (center.y + (yOffset || 0)).toFixed(1),
+      class: 'fx-text ' + (className || '')
+    });
+    el.textContent = text;
+    fxRemoveLater(el, 1100);
+    return el;
+  }
+
+  function fxHexFlash(layer, pos, color) {
+    const center = centerFor(pos.r, pos.c);
+    const el = fxNode(layer, 'polygon', {
+      points: hexPoints(center.x, center.y),
+      class: 'fx-hex-flash',
+      stroke: color,
+      fill: color
+    });
+    fxRemoveLater(el, 800);
+    return el;
+  }
+
+  function fxLine(layer, from, to, className, color) {
+    const el = fxNode(layer, 'line', {
+      x1: from.x.toFixed(1),
+      y1: from.y.toFixed(1),
+      x2: to.x.toFixed(1),
+      y2: to.y.toFixed(1),
+      class: className,
+      stroke: color || 'currentColor'
+    });
+    fxRemoveLater(el, 900);
+    return el;
+  }
+
+  function fxArrowHead(layer, from, to, color) {
+    const angle = Math.atan2(to.y - from.y, to.x - from.x);
+    const size = 11;
+    const p1 = { x: to.x - Math.cos(angle) * size - Math.sin(angle) * size * 0.55, y: to.y - Math.sin(angle) * size + Math.cos(angle) * size * 0.55 };
+    const p2 = { x: to.x - Math.cos(angle) * size + Math.sin(angle) * size * 0.55, y: to.y - Math.sin(angle) * size - Math.cos(angle) * size * 0.55 };
+    const el = fxNode(layer, 'polygon', {
+      points: to.x.toFixed(1) + ',' + to.y.toFixed(1) + ' ' + p1.x.toFixed(1) + ',' + p1.y.toFixed(1) + ' ' + p2.x.toFixed(1) + ',' + p2.y.toFixed(1),
+      fill: color
+    });
+    fxRemoveLater(el, 800);
+    return el;
+  }
+
+  function fxAnimateToken(unitId, from, to, duration) {
+    const token = els.board.querySelector('.unit[data-unit="' + unitId + '"]');
+    if (!token) return;
+    token.animate([
+      { transform: 'translate(' + from.x.toFixed(1) + 'px, ' + from.y.toFixed(1) + 'px)' },
+      { transform: 'translate(' + to.x.toFixed(1) + 'px, ' + to.y.toFixed(1) + 'px)' }
+    ], { duration: duration || 430, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+
+  function playMoveEffect(layer, effect, vis) {
+    const from = centerFor(effect.from.r, effect.from.c);
+    const to = centerFor(effect.to.r, effect.to.c);
+    const own = vis.side && effect.side === vis.side;
+    if (!vis.all && !own && !(fxPosVisible(vis, effect.from) && fxPosVisible(vis, effect.to))) return;
+    const color = fxSideColor(effect.side);
+    fxLine(layer, from, to, 'fx-move-trail', color);
+    if (vis.all || own || fxPosVisible(vis, effect.to)) fxAnimateToken(effect.unitId, from, to, 430);
+    fxRing(layer, to, 24, color);
+    fxParticles(layer, from, 3, color);
+  }
+
+  function playPushEffect(layer, effect, vis) {
+    const from = centerFor(effect.from.r, effect.from.c);
+    const to = centerFor(effect.to.r, effect.to.c);
+    const own = vis.side && effect.side === vis.side;
+    const shown = vis.all || own || fxPosVisible(vis, effect.from) || fxPosVisible(vis, effect.to);
+    if (!shown) return;
+    const color = '#c7b2ff';
+    if (effect.blocked) {
+      fxText(layer, from, '击退被挡', 'fx-block');
+      fxRing(layer, from, 32, color);
+      return;
+    }
+    fxLine(layer, from, to, 'fx-push-line', color);
+    fxArrowHead(layer, from, to, color);
+    if (vis.all || own || fxPosVisible(vis, effect.to)) fxAnimateToken(effect.unitId, from, to, 380);
+    fxRing(layer, to, 26, color);
+  }
+
+  function playAttackEffect(layer, effect, vis) {
+    const attackerPos = centerFor(effect.attackerPos.r, effect.attackerPos.c);
+    const targetPos = centerFor(effect.targetPos.r, effect.targetPos.c);
+    const attackerVisible = fxPosVisible(vis, effect.attackerPos);
+    const targetVisible = fxPosVisible(vis, effect.targetPos);
+    if (!attackerVisible && !targetVisible) return;
+
+    if (attackerVisible) {
+      if (effect.attackerType === 'water') {
+        const mid = {
+          x: (attackerPos.x + targetPos.x) / 2,
+          y: Math.min(attackerPos.y, targetPos.y) - 38
+        };
+        const path = fxNode(layer, 'path', {
+          d: 'M ' + attackerPos.x.toFixed(1) + ' ' + attackerPos.y.toFixed(1) +
+            ' Q ' + mid.x.toFixed(1) + ' ' + mid.y.toFixed(1) + ' ' + targetPos.x.toFixed(1) + ' ' + targetPos.y.toFixed(1),
+          class: 'fx-water-jet'
+        });
+        fxRemoveLater(path, 900);
+        for (let i = 0; i < 4; i++) {
+          const t = 0.45 + i * 0.12;
+          const x = (1 - t) * (1 - t) * attackerPos.x + 2 * (1 - t) * t * mid.x + t * t * targetPos.x;
+          const y = (1 - t) * (1 - t) * attackerPos.y + 2 * (1 - t) * t * mid.y + t * t * targetPos.y;
+          const drop = fxNode(layer, 'circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: 6, fill: '#8cdbff' });
+          drop.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 500, delay: i * 80 });
+          fxRemoveLater(drop, 800);
+        }
+      } else {
+        const slash = fxNode(layer, 'path', {
+          d: 'M ' + (targetPos.x - 36).toFixed(1) + ' ' + (targetPos.y + 18).toFixed(1) +
+            ' Q ' + targetPos.x.toFixed(1) + ' ' + (targetPos.y - 52).toFixed(1) +
+            ' ' + (targetPos.x + 36).toFixed(1) + ' ' + (targetPos.y + 18).toFixed(1),
+          class: 'fx-slash'
+        });
+        fxRemoveLater(slash, 850);
+        fxLine(layer, attackerPos, targetPos, 'fx-lunge', fxSideColor(effect.attackerSide));
+      }
+    }
+
+    if (targetVisible) {
+      const impactColor = effect.captured ? '#ffd28a' : '#ff7f70';
+      fxRing(layer, targetPos, 38, impactColor);
+      fxParticles(layer, targetPos, 7, '#ffb38d');
+      const label = effect.captured
+        ? (effect.wasAir ? '击落' : (effect.targetSide === 'workers' ? '逮捕' : '退出'))
+        : ('-' + effect.damage);
+      fxText(layer, targetPos, label, effect.captured ? 'fx-capture' : 'fx-damage', -30);
+      if (effect.willExhaust) fxText(layer, targetPos, '力竭', 'fx-exhaust', 18);
+    }
+  }
+
+  function playBalanceEffect(layer, effect, vis) {
+    if (!fxPosVisible(vis, effect.organizerPos)) return;
+    const center = centerFor(effect.organizerPos.r, effect.organizerPos.c);
+    fxRing(layer, center, 42, '#69e5d2');
+    fxText(layer, center, '串联', 'fx-label', -36);
+    effect.network.forEach(function (member, index) {
+      if (!fxPosVisible(vis, member.pos)) return;
+      const pos = centerFor(member.pos.r, member.pos.c);
+      if (member.id === effect.organizerId) return;
+      fxLine(layer, center, pos, 'fx-balance-line', '#69e5d2');
+      fxRing(layer, pos, 24, '#9cf5e8', 90 + index * 40);
+    });
+  }
+
+  function playTerrainEffect(layer, effect, vis, kind) {
+    if (!fxPosVisible(vis, effect.target)) return;
+    const target = centerFor(effect.target.r, effect.target.c);
+    const from = effect.unitPos ? centerFor(effect.unitPos.r, effect.unitPos.c) : null;
+    const color = kind === 'breach' ? '#ffb35e' : (kind === 'dismantle' ? '#f29a62' : '#ffd36f');
+    fxHexFlash(layer, effect.target, color);
+    if (from) fxLine(layer, from, target, 'fx-tool-beam', color);
+    fxRing(layer, target, 34, color);
+    fxParticles(layer, target, 8, color);
+    let label = '破障';
+    if (kind === 'dismantle') label = '拆除';
+    else if (kind === 'buildStart') label = '施工';
+    else if (kind === 'buildResult') label = effect.success ? '路障完成' : '施工失败';
+    fxText(layer, target, label, kind === 'buildResult' && !effect.success ? 'fx-capture' : 'fx-label', -34);
+  }
+
+  function playDeployEffect(layer, effect, vis) {
+    const center = centerFor(effect.pos.r, effect.pos.c);
+    const own = vis.side && effect.side === vis.side;
+    if (!vis.all && !own && !fxPosVisible(vis, effect.pos)) return;
+    const color = fxSideColor(effect.side);
+    fxRing(layer, center, 26, color);
+    fxParticles(layer, center, 4, color);
+    const unit = E.getUnit(game, effect.unitId);
+    if (unit) fxText(layer, center, '部署', 'fx-label', -28);
+  }
+
+  function playJammerEffect(layer, effect, vis) {
+    const center = centerFor(effect.pos.r, effect.pos.c);
+    if (!fxPosVisible(vis, effect.pos)) return;
+    fxRing(layer, center, 80, '#c08cff');
+    fxRing(layer, center, 160, '#c08cff', 100);
+    fxRing(layer, center, 240, '#c08cff', 200);
+    fxText(layer, center, '屏蔽场', 'fx-jam-label', -36);
+    (effect.jammedIds || []).forEach(function (id) {
+      const target = E.getUnit(game, id);
+      if (!target || !target.alive || !target.placed) return;
+      if (!fxPosVisible(vis, target)) return;
+      const targetPos = centerFor(target.r, target.c);
+      fxLine(layer, center, targetPos, 'fx-jam-line', '#c08cff');
+      fxRing(layer, targetPos, 22, '#ff8d80', 140);
+    });
+  }
+
+  function playJamBlockEffect(layer, effect, vis) {
+    if (!fxPosVisible(vis, effect.infoPos)) return;
+    const infoPos = centerFor(effect.infoPos.r, effect.infoPos.c);
+    fxRing(layer, infoPos, 30, '#c08cff');
+    fxText(layer, infoPos, '屏蔽 · 压力 +0', 'fx-jam-label', -32);
+    (effect.jammers || []).forEach(function (jammer) {
+      if (!fxPosVisible(vis, jammer.pos)) return;
+      const jPos = centerFor(jammer.pos.r, jammer.pos.c);
+      fxLine(layer, jPos, infoPos, 'fx-jam-line', '#c08cff');
+    });
+  }
+
+  function playEffects(effects) {
+    if (!els.board || !effects || !effects.length) return;
+    const layer = fxLayer();
+    const vis = fxVisibility();
+    effects.forEach(function (effect) {
+      if (effect.type === 'move') playMoveEffect(layer, effect, vis);
+      else if (effect.type === 'attack') playAttackEffect(layer, effect, vis);
+      else if (effect.type === 'push') playPushEffect(layer, effect, vis);
+      else if (effect.type === 'balance') playBalanceEffect(layer, effect, vis);
+      else if (effect.type === 'breach') playTerrainEffect(layer, effect, vis, 'breach');
+      else if (effect.type === 'dismantle') playTerrainEffect(layer, effect, vis, 'dismantle');
+      else if (effect.type === 'buildStart') playTerrainEffect(layer, effect, vis, 'buildStart');
+      else if (effect.type === 'buildResult') playTerrainEffect(layer, effect, vis, 'buildResult');
+      else if (effect.type === 'deploy') playDeployEffect(layer, effect, vis);
+      else if (effect.type === 'jammerPulse') playJammerEffect(layer, effect, vis);
+      else if (effect.type === 'jamBlock') playJamBlockEffect(layer, effect, vis);
+    });
+  }
+
+  function consumeEffects() {
+    if (!game) return;
+    const effects = game.effects || [];
+    if (game.fxSeq < lastEffectId) lastEffectId = 0;
+    if (!effects.length) return;
+    const fresh = effects.filter(function (effect) { return effect.id > lastEffectId; });
+    if (!fresh.length) return;
+    lastEffectId = fresh[fresh.length - 1].id;
+    playEffects(fresh);
   }
 
   function renderDeploymentSelection() {
@@ -2101,7 +2605,7 @@
       buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="end-activation">结束激活 <span class="btn-key">不行动</span></button>');
       actionHtml = '<div class="action-list">' + buttons.join('') + '</div>';
       if (targets.length > 0) {
-        actionHtml += '<p class="action-note"><strong>可攻击目标 ' + targets.length + ' 个。</strong>点击地图上红色描边的敌方单位。</p>';
+        actionHtml += '<p class="action-note"><strong>可攻击目标 ' + targets.length + ' 个。</strong>悬停敌方单位可预览伤害，点击地图上红色描边目标即攻击。</p>';
       } else if (sel.attack > 0) {
         actionHtml += '<p class="action-note">' + (sel.type === 'water'
           ? '当前没有可攻击目标。水炮车不能攻击已力竭的目标；需要警员近身补刀，或先压制其他目标。'
@@ -2160,6 +2664,10 @@
       return;
     }
     if (!canLocalAct()) {
+      if (!online && isAISide(game.phase)) {
+        els.hintBar.textContent = (aiStepLabel || 'AI 正在行动') + '。每一步会短暂停顿；可点击顶栏“跳过 AI”。';
+        return;
+      }
       const lock = generalLockCopy();
       els.hintBar.textContent = lock ? lock.title + '：' + lock.body : '等待行动。';
       return;
@@ -2191,9 +2699,9 @@
     if (sel.boostUsed && !sel.moved) {
       els.hintBar.textContent = '已强行军：移动力 +1。点击绿色格移动，或点击红色描边目标攻击。';
     } else if (sel.moved) {
-      els.hintBar.textContent = '已移动。可以点击红色描边目标攻击、使用右侧能力，或结束激活。';
+      els.hintBar.textContent = '已移动。悬停红色描边目标可预览伤害，点击即攻击；也可使用能力或结束激活。';
     } else {
-      els.hintBar.textContent = '点击绿色格移动；点击红色描边目标攻击；也可以直接在右侧使用能力。';
+      els.hintBar.textContent = '点击绿色格移动；悬停红色描边目标可预览伤害，点击即攻击；也可以直接在右侧使用能力。';
     }
   }
 
@@ -2598,10 +3106,17 @@
     els.board.addEventListener('click', onBoardClick);
     els.board.addEventListener('mouseover', function (event) {
       const hexEl = event.target.closest('[data-hex]');
-      if (!hexEl) return;
+      if (!hexEl) {
+        clearAttackPreview();
+        return;
+      }
       const pos = parseHex(hexEl.getAttribute('data-hex'));
       showTerrain(pos.r, pos.c);
+      const unitEl = event.target.closest('[data-unit]');
+      if (unitEl) setHoverAttack(unitEl.getAttribute('data-unit'));
+      else clearAttackPreview();
     });
+    els.board.addEventListener('mouseleave', clearAttackPreview);
 
     els.selectionPanel.addEventListener('click', function (event) {
       const pick = event.target.closest('button[data-deploy-unit]');
@@ -2638,6 +3153,7 @@
     });
 
     els.endPhaseBtn.addEventListener('click', handleEndPhase);
+    if (els.skipAiBtn) els.skipAiBtn.addEventListener('click', skipAI);
     els.rulesBtn.addEventListener('click', openRules);
     els.closeRulesBtn.addEventListener('click', function () { els.rulesDialog.close(); });
     els.closeRulesX.addEventListener('click', function () { els.rulesDialog.close(); });

@@ -2210,6 +2210,317 @@ body[data-phase="workers"] .board-wrap {
   }
 }
 
+.top-actions [hidden],
+.btn[hidden],
+.attack-preview[hidden] {
+  display: none !important;
+}
+
+.attack-preview {
+  position: absolute;
+  z-index: 9;
+  width: 248px;
+  padding: 11px 13px 12px;
+  border: 1px solid rgba(255, 155, 98, 0.46);
+  border-radius: 12px;
+  background: rgba(16, 13, 11, 0.96);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.55);
+  color: #f4e7d4;
+  font-size: 12px;
+  line-height: 1.45;
+  pointer-events: none;
+}
+
+.attack-preview-kicker {
+  color: #ffb574;
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.attack-preview-target {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 5px 0 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 190, 130, 0.16);
+}
+
+.attack-preview-target strong {
+  font-size: 13px;
+}
+
+.attack-preview-target span {
+  color: #a99b8b;
+  font-size: 11px;
+}
+
+.attack-preview-big {
+  margin-bottom: 5px;
+  color: #ffd8ae;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.attack-preview-big strong {
+  color: #ff8c6f;
+  font-size: 22px;
+  line-height: 1;
+}
+
+.attack-preview-big small {
+  color: #b7a796;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.attack-preview-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: #cbbdad;
+  font-size: 11px;
+}
+
+.attack-preview-row strong {
+  color: #ffe4c2;
+}
+
+.attack-preview-warn {
+  margin-top: 4px;
+  color: #ff9d8f;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.attack-preview-note {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 190, 130, 0.12);
+  color: #b8a898;
+  font-size: 10px;
+}
+
+.unit.previewing .unit-halo {
+  stroke: #ffd28a;
+  stroke-width: 3.8;
+  stroke-dasharray: 3 5;
+  filter: drop-shadow(0 0 8px rgba(255, 202, 124, 0.65));
+}
+
+.jammer-aura {
+  pointer-events: none;
+}
+
+.jammer-aura-fill {
+  fill: rgba(190, 124, 255, 0.045);
+}
+
+.jammer-aura-ring {
+  fill: none;
+  stroke: rgba(197, 137, 255, 0.28);
+  stroke-width: 1.4;
+  stroke-dasharray: 8 13;
+  vector-effect: non-scaling-stroke;
+  animation: jammer-aura-pulse 2.8s ease-in-out infinite;
+}
+
+.jammer-aura.selected .jammer-aura-fill {
+  fill: rgba(190, 124, 255, 0.085);
+}
+
+.jammer-aura.selected .jammer-aura-ring {
+  stroke: rgba(214, 169, 255, 0.6);
+}
+
+.unit.jammed .unit-shape {
+  animation: jammed-pulse 1.6s ease-in-out infinite;
+}
+
+.fx-layer {
+  pointer-events: none;
+}
+
+.fx-move-trail,
+.fx-push-line,
+.fx-lunge,
+.fx-tool-beam,
+.fx-balance-line,
+.fx-jam-line,
+.fx-water-jet,
+.fx-slash {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.fx-move-trail {
+  stroke-width: 3;
+  stroke-dasharray: 5 8;
+  opacity: 0.85;
+  animation: fx-dash 700ms ease-out forwards;
+}
+
+.fx-push-line {
+  stroke-width: 3;
+  stroke-dasharray: 7 6;
+  animation: fx-dash 620ms ease-out forwards;
+}
+
+.fx-lunge {
+  stroke-width: 2;
+  opacity: 0.55;
+  animation: fx-fade 500ms ease-out forwards;
+}
+
+.fx-water-jet {
+  stroke: #70d1ff;
+  stroke-width: 8;
+  filter: drop-shadow(0 0 7px rgba(92, 199, 255, 0.85));
+  stroke-dasharray: 180;
+  animation: fx-dash 760ms ease-out forwards;
+}
+
+.fx-slash {
+  stroke: #ffb18b;
+  stroke-width: 6;
+  filter: drop-shadow(0 0 6px rgba(255, 130, 94, 0.6));
+  stroke-dasharray: 180;
+  animation: fx-dash 680ms ease-out forwards;
+}
+
+.fx-tool-beam {
+  stroke-width: 3;
+  stroke-dasharray: 6 7;
+  animation: fx-dash 620ms ease-out forwards;
+}
+
+.fx-balance-line {
+  stroke-width: 3;
+  stroke-dasharray: 7 8;
+  filter: drop-shadow(0 0 5px rgba(105, 229, 210, 0.55));
+  animation: fx-dash 700ms ease-out forwards;
+}
+
+.fx-jam-line {
+  stroke-width: 2.4;
+  stroke-dasharray: 3 6;
+  filter: drop-shadow(0 0 5px rgba(192, 128, 255, 0.6));
+  animation: fx-dash 700ms ease-out forwards;
+}
+
+.fx-hex-flash {
+  fill-opacity: 0.16;
+  stroke-width: 3;
+  animation: fx-hex-flash 760ms ease-out forwards;
+}
+
+.fx-text {
+  font-size: 16px;
+  font-weight: 900;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: #120d0a;
+  stroke-width: 4;
+  pointer-events: none;
+  animation: fx-float 1050ms ease-out forwards;
+}
+
+.fx-damage {
+  fill: #ffd0c9;
+}
+
+.fx-capture {
+  fill: #ffe1a3;
+}
+
+.fx-exhaust {
+  fill: #ff9f93;
+  font-size: 13px;
+}
+
+.fx-block {
+  fill: #d8c6ff;
+  font-size: 14px;
+}
+
+.fx-label {
+  fill: #f3dfbf;
+  font-size: 14px;
+}
+
+.fx-jam-label {
+  fill: #dabcff;
+  font-size: 13px;
+}
+
+@keyframes fx-dash {
+  from {
+    stroke-dashoffset: 180;
+    opacity: 0.25;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes fx-fade {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes fx-hex-flash {
+  0% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes fx-float {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-32px);
+  }
+}
+
+@keyframes jammer-aura-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes jammed-pulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 2px rgba(198, 132, 255, 0.2));
+  }
+  50% {
+    filter: drop-shadow(0 0 10px rgba(202, 143, 255, 0.85));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

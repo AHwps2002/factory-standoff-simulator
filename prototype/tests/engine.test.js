@@ -1117,4 +1117,120 @@ test('水炮车可以把目标打到0，但不能继续补刀', function () {
   assert.strictEqual(E.performAttack(s2, 'p-water-1', 'w-worker-1').ok, false);
 });
 
+test('攻击预览：伤害、力竭、击退与逮捕信息不修改局面', function () {
+  const s = setupCustom([
+    { id: 'w-org-1', r: 3, c: 2, sta: 2 },
+    { id: 'p-water-1', r: 3, c: 4 }
+  ]);
+  s.phase = 'police';
+  const preview = E.previewAttack(s, 'p-water-1', 'w-org-1');
+  assert.strictEqual(preview.ok, true);
+  assert.strictEqual(preview.damage, 1);
+  assert.strictEqual(preview.targetBefore, 2);
+  assert.strictEqual(preview.targetAfter, 1);
+  assert.strictEqual(preview.capture, false);
+  assert.strictEqual(preview.pushPossible, true);
+  assert.strictEqual(E.getUnit(s, 'p-water-1').acted, false);
+  assert.strictEqual(E.getUnit(s, 'w-org-1').sta, 2);
+
+  const s2 = setupCustom([
+    { id: 'w-worker-1', r: 3, c: 2, sta: 0 },
+    { id: 'p-officer-1', r: 3, c: 3 }
+  ]);
+  s2.phase = 'police';
+  const capture = E.previewAttack(s2, 'p-officer-1', 'w-worker-1');
+  assert.strictEqual(capture.capture, true);
+  assert.strictEqual(capture.damage, 0);
+  assert.strictEqual(E.getUnit(s2, 'w-worker-1').alive, true);
+});
+
+test('交互特效：记录水炮攻击、破障与移动事件', function () {
+  const attackState = setupCustom([
+    { id: 'w-worker-1', r: 3, c: 2, sta: 3 },
+    { id: 'p-water-1', r: 3, c: 4 }
+  ]);
+  attackState.phase = 'police';
+  const hit = E.performAttack(attackState, 'p-water-1', 'w-worker-1');
+  assert.strictEqual(hit.ok, true);
+  const attackEffect = attackState.effects[attackState.effects.length - 1];
+  assert.strictEqual(attackEffect.type, 'attack');
+  assert.strictEqual(attackEffect.attackerType, 'water');
+  assert.strictEqual(attackEffect.damage, 1);
+  assert.strictEqual(attackEffect.targetPos.c, 2);
+
+  const breachState = setupCustom([
+    { id: 'p-engineer-1', r: 3, c: 4 }
+  ]);
+  breachState.phase = 'police';
+  const breached = E.performBreach(breachState, 'p-engineer-1', 4, 4);
+  assert.strictEqual(breached.ok, true);
+  assert.strictEqual(breachState.board[4][4], 'gate');
+  const breachEffect = breachState.effects[breachState.effects.length - 1];
+  assert.strictEqual(breachEffect.type, 'breach');
+  assert.strictEqual(breachEffect.fromTerrain, 'shutter');
+  assert.strictEqual(breachEffect.toTerrain, 'gate');
+
+  const moveState = setupCustom([
+    { id: 'w-worker-1', r: 1, c: 0 }
+  ]);
+  moveState.phase = 'workers';
+  const moved = E.moveUnit(moveState, 'w-worker-1', 1, 1);
+  assert.strictEqual(moved.ok, true);
+  assert.strictEqual(moveState.effects[moveState.effects.length - 1].type, 'move');
+});
+
+test('AI 分步执行：每次只推进一个单位或一次部署', function () {
+  const deployState = E.createGame({ scenario: 'compact-7x6', deployment: true });
+  const deployStep = E.aiNextStep(deployState);
+  assert.strictEqual(deployStep.ok, true);
+  assert.strictEqual(deployStep.stepType, 'deploy');
+  assert.strictEqual(deployState.phase, 'police');
+  assert.strictEqual(deployState.stage, 'deploy');
+  assert.strictEqual(deployState.units.filter(function (u) { return u.side === 'police' && u.placed; }).length, 1);
+
+  const playState = setupCustom([
+    { id: 'w-worker-1', r: 2, c: 1 },
+    { id: 'w-worker-2', r: 2, c: 5 },
+    { id: 'p-officer-1', r: 7, c: 4 }
+  ]);
+  playState.phase = 'workers';
+  const step = E.aiNextStep(playState);
+  assert.strictEqual(step.ok, true);
+  assert.strictEqual(step.stepType, 'unit');
+  assert.strictEqual(playState.phase, 'workers');
+  assert.strictEqual(playState.units.filter(function (u) { return u.alive && u.side === 'workers' && u.activated; }).length, 1);
+});
+
+test('AI 信息员被屏蔽后会移动到屏蔽范围外', function () {
+  const s = setupCustom([
+    { id: 'w-info-1', r: 1, c: 0 },
+    { id: 'p-jammer-1', r: 2, c: 0 }
+  ]);
+  s.phase = 'workers';
+  const info = E.getUnit(s, 'w-info-1');
+  const jammer = E.getUnit(s, 'p-jammer-1');
+  assert.strictEqual(E.isJammed(s, info), true);
+  const before = E.hexDistance(info, jammer);
+  E.aiTakeTurn(s);
+  assert.strictEqual(info.alive, true);
+  assert.strictEqual(E.isJammed(s, info), false);
+  assert(E.hexDistance(info, jammer) > E.JAM_RADIUS);
+  assert(E.hexDistance(info, jammer) > before);
+});
+
+test('AI 工人会主动向组织者靠拢并担当护卫', function () {
+  const s = setupCustom([
+    { id: 'w-worker-1', r: 3, c: 4 },
+    { id: 'w-org-1', r: 1, c: 1 },
+    { id: 'p-officer-1', r: 7, c: 0 }
+  ]);
+  s.phase = 'workers';
+  const worker = E.getUnit(s, 'w-worker-1');
+  const organizer = E.getUnit(s, 'w-org-1');
+  const before = E.hexDistance(worker, organizer);
+  E.aiTakeTurn(s);
+  assert(E.hexDistance(worker, organizer) < before);
+  assert(E.hexDistance(worker, organizer) <= 1);
+});
+
 console.log('\n' + passed + ' tests passed.');

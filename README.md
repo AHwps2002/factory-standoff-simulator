@@ -16,7 +16,7 @@
 
 ![本地观战](prototype/preview-watch.png)
 
-*本地观战：AI 对 AI，双方行动自动推进，显示全局棋盘与战报。*
+*本地观战：AI 对 AI，双方按单位逐步行动；顶栏提供“跳过 AI”。*
 
 ![P2P 联机房间](prototype/preview-online.png)
 
@@ -44,7 +44,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 输出位于 `desktop/webview2/dist/`：
 
 - `Factory Standoff Simulator/Factory Standoff Simulator.exe`
-- `Factory-Standoff-Simulator-0.7.0-win32-x64.zip`
+- `Factory-Standoff-Simulator-0.8.0-win32-x64.zip`
 
 桌面版需要 Windows 10/11、.NET Framework 4.8 和 Microsoft Edge WebView2 Runtime（Windows 11 通常已内置）。本地地图保存在 WebView2 用户数据目录；地图导出使用系统保存对话框；桌面房主复制的邀请链接会使用公开网页地址，网页玩家也能加入。当前可执行程序未签名，SmartScreen 可能提示；签名和 Steamworks 集成属于后续发布步骤。详见 [desktop/README.md](desktop/README.md)。
 
@@ -72,7 +72,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 | [prototype/preview-setup.png](prototype/preview-setup.png) | 新对局设置截图 |
 | [prototype/preview-deploy.png](prototype/preview-deploy.png) | 自由部署阶段截图 |
 | [prototype/preview-editor.png](prototype/preview-editor.png) | 地图工坊截图 |
-| [prototype/preview-watch.png](prototype/preview-watch.png) | 本地 AI 观战截图 |
+| [prototype/preview-watch.png](prototype/preview-watch.png) | 本地 AI 观战与“跳过 AI”截图 |
+| [prototype/preview-attack.png](prototype/preview-attack.png) | 攻击伤害预览截图 |
+| [prototype/preview-effects.png](prototype/preview-effects.png) | 水炮车攻击特效截图 |
 | [prototype/preview.png](prototype/preview.png) | 工人阶段界面截图 |
 | [prototype/preview-police.png](prototype/preview-police.png) | 警察阶段界面截图 |
 | [prototype/preview-online.png](prototype/preview-online.png) | B 方案联机房间截图 |
@@ -85,7 +87,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 - **地图**：标准厂区（9×8）、紧凑厂区（7×6）、大型厂区（11×9）、超大型厂区（13×10），以及保存在本浏览器或导入的自定义地图。
 - **开局前自由部署**：开启时，双方先在自己的部署区逐个放置单位，再开始第 1 回合；关闭时使用默认开局位置。
 
-人机对战中 AI 会控制非人类阵营；本地观战模式双方都由 AI 控制，观战者显示全局棋盘。联机模式由房主选择地图和部署规则，对手与观战者会收到同一状态。观战者只能查看，不能操作。
+人机对战中 AI 会控制非人类阵营；本地观战模式双方都由 AI 控制，观战者显示全局棋盘。AI 现在按单位逐步行动，每一步之间有短暂停顿，顶栏会显示“跳过 AI”。AI 信息员被屏蔽后会尝试移动到屏蔽范围外，工人会优先向组织者和信息员靠拢并攻击威胁他们的警员。联机模式由房主选择地图和部署规则，对手与观战者会收到同一状态。观战者只能查看，不能操作。
 
 ### 地图工坊
 
@@ -99,6 +101,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 - 把当前编辑结果直接带入新对局设置。
 
 地图尺寸范围为 6×6 到 13×10；单位数量不能超过双方各自部署区的容量。预设地图各自带有不同的舆论上限、回合上限和单位数量。
+
+### 交互反馈
+
+- **攻击预览**：选中己方单位后，把鼠标移到红色描边的敌方单位上，会显示攻击预览：伤害构成（基础/夹击/围攻）、目标耐力变化、是否力竭、是否会被逮捕，以及击退方向和被阻挡情况。点击目标仍然直接执行攻击。
+- **水炮车**：水柱、落点水花、伤害数字和目标耐力变化。
+- **工程车破障 / 拆除**：工具光束、目标格闪光、火花和地形变化。
+- **组织者串联**：从组织者向网络内单位扩散的连线与节点脉冲。
+- **屏蔽车**：常驻的屏蔽场范围圈；移动、屏蔽结算以及信息员被压制时显示脉冲与连线。
+- **设立路障 / 施工完成**：目标格闪光、施工成功或失败提示。
+- **AI 行动**：单位移动、攻击、破障等操作会按步骤播放；顶栏“跳过 AI”可立即完成当前 AI 阶段。
+
+![攻击预览](prototype/preview-attack.png)
+
+*攻击预览：悬停敌方目标，查看伤害构成、耐力变化、力竭/逮捕和击退结果。*
+
+![水炮车攻击特效](prototype/preview-effects.png)
+
+*行动特效：水炮车的水柱、落点水花、伤害数字与耐力变化。*
 
 ## 规则速览
 
@@ -150,15 +170,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 ## 原型里怎么操作
 
 - 顶栏“新对局”打开模式和地图设置；“打开地图工坊”可以编辑地图。
-- 部署阶段先点击右侧单位，再点击蓝色高亮的己方部署格；全部放好后点击顶栏“完成警察部署/完成工人部署”。人机或观战模式中 AI 会自动完成自己的部署。
-- 点击己方单位开始激活；点击绿色高亮格移动；点击红色描边敌人攻击。地图只显示当前方视野内的敌人，切换阶段会切换视角。
+- 部署阶段先点击右侧单位，再点击蓝色高亮的己方部署格；全部放好后点击顶栏“完成警察部署/完成工人部署”。人机或观战模式中 AI 会逐步完成自己的部署。
+- 点击己方单位开始激活；点击绿色高亮格移动；悬停红色描边敌人可预览伤害，点击即攻击。地图只显示当前方视野内的敌人，切换阶段会切换视角。
 - 组织者、工程车、罢工工人（设立路障）和工人/警员拆路障，用右侧按钮发动；需要选择地形时点击高亮格。
 - 水炮车远程攻击出现两个等价击退方向时，点击紫色高亮格选择击退方向。
 - 强行军后、尚未移动时，可以点“撤销强行军”。
 - 无人机与地面单位同格时显示为右下角的小标记；选中它后可越过障碍飞行。
 - 规则速览按钮在右上角；`Esc` 取消地形选择。
 - 结束阶段按钮在顶栏；工人阶段结束时点击“结束工人阶段 · 结算回合”，会同时结算在建路障、舆论和回合结束休整。
-- 人机对战时 AI 会在其阶段自动行动；本地观战模式双方都由 AI 行动，棋盘显示全局视野。
+- 人机对战时 AI 会在其阶段逐步行动；本地观战模式双方都由 AI 行动，棋盘显示全局视野。AI 每一步会短暂停顿，顶栏“跳过 AI”可立即完成当前 AI 阶段。
 
 ## 运行测试
 
@@ -168,7 +188,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 node prototype/tests/engine.test.js
 ```
 
-目前规则引擎测试为 **66 项**，覆盖移动消耗、单位阻挡、强行军、视线、战争迷雾、无人机及其充电/电量、夹击/围攻易伤、路障施工、攻击/击退/抓捕、0 耐力、回合结束休整、串联平衡、信息屏蔽、舆论触发与结算、工程车破障、工人/警员拆路障、妥协结局、预设地图、自由部署和 AI 自动回合等规则。联机端到端测试页包含 **28 项**检查，覆盖连接、阵营分配、观战者、迷雾视角、状态同步、重连、刷新后重新加入和再来一局：
+目前规则引擎测试为 **71 项**，覆盖移动消耗、单位阻挡、强行军、视线、战争迷雾、无人机及其充电/电量、夹击/围攻易伤、路障施工、攻击/击退/抓捕、0 耐力、回合结束休整、串联平衡、信息屏蔽、舆论触发与结算、工程车破障、工人/警员拆路障、妥协结局、预设地图、自由部署、攻击预览、交互特效队列、AI 分步执行、信息员脱离屏蔽和工人护卫等规则。联机端到端测试页包含 **28 项**检查，覆盖连接、阵营分配、观战者、迷雾视角、状态同步、重连、刷新后重新加入和再来一局：
 
 ```bash
 # 在项目根目录启动静态服务器
@@ -188,4 +208,4 @@ python -m http.server 8123
 
 ## 当前范围
 
-这是规则草案与可玩原型，不是完成品。已实现双人同屏、人机对战、本地观战、地图工坊（本地保存/导入/导出）、自由部署、4 种不同尺寸的预设地图，带观战位的 B 方案 P2P 联机，以及 Windows 桌面包装；尚未实现云端地图库、对局存档、可选规则开关、战役场景、音效、A 方案房间服务器（账号、匹配、服务端权威）、聊天/公开匹配以及 Steamworks 发行集成。数值和地图已经经过规则引擎与交互测试，但还需要更多真人试玩来确定平衡。
+这是规则草案与可玩原型，不是完成品。已实现双人同屏、人机对战、本地观战、地图工坊（本地保存/导入/导出）、自由部署、4 种不同尺寸的预设地图，带观战位的 B 方案 P2P 联机、Windows 桌面包装、交互特效、攻击预览，以及分步执行且更重视保护组织者/信息员的人机 AI；尚未实现云端地图库、对局存档、可选规则开关、战役场景、音效、A 方案房间服务器（账号、匹配、服务端权威）、聊天/公开匹配以及 Steamworks 发行集成。数值和地图已经经过规则引擎与交互测试，但还需要更多真人试玩来确定平衡。

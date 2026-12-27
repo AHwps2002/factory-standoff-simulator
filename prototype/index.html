@@ -43,6 +43,7 @@
         <button class="btn btn-ghost" id="onlineBtn" type="button">联机对战</button>
         <button class="btn btn-ghost" id="rulesBtn" type="button">规则速览</button>
         <button class="btn btn-ghost" id="restartBtn" type="button">新对局</button>
+        <button class="btn btn-warn" id="skipAiBtn" type="button" hidden title="立即完成 AI 本阶段剩余操作">跳过 AI</button>
         <button class="btn btn-primary" id="endPhaseBtn" type="button">结束警察阶段</button>
       </div>
     </header>
@@ -66,6 +67,7 @@
         </div>
         <div class="board-wrap">
           <svg id="board" viewBox="0 0 880 642" role="img" aria-label="工厂对峙模拟器六边形棋盘"></svg>
+          <div class="attack-preview" id="attackPreview" hidden aria-live="polite"></div>
           <div class="toast" id="toast" role="status" aria-live="polite"></div>
         </div>
         <div class="hint-bar">

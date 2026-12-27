@@ -20,6 +20,15 @@ function clearAllUnits(state) {
   state.units.forEach(function (u) { u.alive = false; });
 }
 
+function createGameWithEventCards(uses) {
+  const base = E.SCENARIOS.find(function (sc) { return sc.id === 'standard-9x8'; });
+  const raw = JSON.parse(JSON.stringify(base));
+  raw.id = 'test-event-' + uses;
+  raw.name = '事件卡测试地图';
+  raw.eventCardUses = uses;
+  return E.createGame({ scenario: E.normalizeScenario(raw) });
+}
+
 function setupCustom(units) {
   const state = E.createGame();
   clearAllUnits(state);
@@ -46,6 +55,8 @@ test('初始局面：10 名工人、10 名警察，警察先手', function () {
   assert.strictEqual(s.pressure, 0);
   assert.strictEqual(s.pressureStarted, false);
   assert.strictEqual(s.breachesUsed, 0);
+  assert.strictEqual(s.eventCardUses, 1);
+  assert.strictEqual(s.eventCards.police.maxUses, 1);
   assert.strictEqual(E.JAM_RADIUS, 3);
   assert.strictEqual(s.units.filter(function (u) { return u.side === 'workers'; }).length, 10);
   assert.strictEqual(s.units.filter(function (u) { return u.side === 'police'; }).length, 10);
@@ -354,8 +365,8 @@ test('串联回复优先选择组织者或信息员，而不是同耐力的工�
   assert.strictEqual(res.healId, 'w-info-1');
 });
 
-test('警方事件卡网络公关：每回合最多 1 次、整局 2 次，降低 2 点压力', function () {
-  const s = E.createGame();
+test('警方事件卡网络公关：每回合最多 1 次、按地图次数使用，降低 2 点压力', function () {
+  const s = createGameWithEventCards(2);
   s.phase = 'police';
   s.pressureStarted = true;
   s.pressure = 5;
@@ -375,6 +386,21 @@ test('警方事件卡网络公关：每回合最多 1 次、整局 2 次，降�
   assert.notStrictEqual(E.canUseEventCard(s, 'police'), null, '整局次数用完后不能再次使用');
 });
 
+test('事件卡次数由地图决定：标准地图 1 次，自定义地图可调', function () {
+  const standard = E.createGame();
+  assert.strictEqual(standard.eventCards.police.maxUses, 1);
+  assert.strictEqual(standard.eventCards.workers.maxUses, 1);
+  const custom = createGameWithEventCards(3);
+  assert.strictEqual(custom.eventCardUses, 3);
+  assert.strictEqual(custom.eventCards.police.maxUses, 3);
+  assert.strictEqual(custom.eventCards.workers.maxUses, 3);
+  const base = JSON.parse(JSON.stringify(E.SCENARIOS.find(function (sc) { return sc.id === 'standard-9x8'; })));
+  base.eventCardUses = 99;
+  assert.strictEqual(E.normalizeScenario(base).eventCardUses, 5);
+  base.eventCardUses = -3;
+  assert.strictEqual(E.normalizeScenario(base).eventCardUses, 0);
+});
+
 test('工人事件卡即兴演讲：所有组织者网络中的受损单位回复 1 点耐力', function () {
   const s = E.createGame();
   s.phase = 'workers';
@@ -388,8 +414,8 @@ test('工人事件卡即兴演讲：所有组织者网络中的受损单位回�
   assert.strictEqual(res.ok, true);
   assert.strictEqual(info.sta, 1);
   assert.strictEqual(worker.sta, 2);
-  assert.strictEqual(E.getEventCardStatus(s, 'workers').uses, 1);
-  assert.notStrictEqual(E.canUseEventCard(s, 'workers'), null, '同一回合不能再次使用');
+  assert.strictEqual(E.getEventCardStatus(s, 'workers').uses, 0);
+  assert.notStrictEqual(E.canUseEventCard(s, 'workers'), null, '整局次数用完后不能再次使用');
 });
 
 test('AI 会在压力接近上限时使用网络公关，并在串联网络受损时使用即兴演讲', function () {

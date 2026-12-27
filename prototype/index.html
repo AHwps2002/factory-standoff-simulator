@@ -112,7 +112,7 @@
         <section class="panel event-panel" id="eventPanel">
           <div class="panel-title">
             <h2>事件卡</h2>
-            <span class="panel-kicker">每方 2 次 · 每回合 1 次</span>
+            <span class="panel-kicker" id="eventCardRule">每方 1 次 · 每回合 1 次</span>
           </div>
           <div class="event-cards">
             <div class="event-card police" id="eventCardPolice">
@@ -188,7 +188,7 @@
       <ul>
         <li><strong>模式：</strong>双人同屏、人机对战（AI 控制一方）、本地观战（AI 对 AI）；联机模式支持玩家与观战者。</li>
         <li><strong>部署：</strong>开启自由部署时，开局前警方先在己方区域逐个放置全部单位，然后工人方部署；完成后第 1 回合由警察方先行动。部署阶段不能移动、攻击或使用能力；地面单位不能重叠，无人机可以停在己方区域上空。</li>
-        <li><strong>地图参数：</strong>地图可以调整地形、舆论上限、回合上限和双方各单位数量，也可以在“地图工坊”中保存到本地、读取本地文件或导出 JSON。实际胜负条件与倒计时以本局地图设置为准。</li>
+        <li><strong>地图参数：</strong>地图可以调整地形、舆论上限、回合上限、事件卡次数和双方各单位数量，也可以在“地图工坊”中保存到本地、读取本地文件或导出 JSON。实际胜负条件、事件卡次数与倒计时以本局地图设置为准。</li>
         <li><strong>观战：</strong>观战者可以看到全局棋盘，但不能操作单位。</li>
       </ul>
 
@@ -239,7 +239,7 @@
 
       <h3>事件卡</h3>
       <ul>
-        <li>双方各有 2 次事件卡，每方每回合最多使用 1 次；只能在各自阵营阶段使用，不消耗单位激活。事件卡不能替代单位的移动、攻击或行动。</li>
+        <li>事件卡次数由地图设置，默认每方 1 次，可在“地图工坊”中调整（0–5 次）；每方每回合最多使用 1 次。只能在各自阵营阶段使用，不消耗单位激活，不能替代单位的移动、攻击或行动。</li>
         <li><strong>警方 · 网络公关：</strong>降低 2 点舆论压力。只能在舆论压力已经触发且高于 0 时使用。</li>
         <li><strong>工人 · 即兴演讲：</strong>所有被组织者串联的单位（多个组织者网络取并集）回复 1 点耐力，不超过各自耐力上限。只能在至少有一个串联单位受损时使用。</li>
       </ul>
@@ -410,6 +410,7 @@
             <div class="editor-fields">
               <label class="online-field"><span>舆论上限</span><input id="editorPressure" type="number" min="1" max="30" step="1"></label>
               <label class="online-field"><span>回合上限</span><input id="editorRounds" type="number" min="1" max="30" step="1"></label>
+              <label class="online-field"><span>事件卡次数（每方）</span><input id="editorEventCards" type="number" min="0" max="5" step="1"></label>
             </div>
           </section>
           <section class="editor-section">

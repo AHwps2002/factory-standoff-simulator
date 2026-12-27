@@ -149,6 +149,7 @@
     els.eventWorkersBtn = document.getElementById('eventWorkersBtn');
     els.eventPoliceStatus = document.getElementById('eventPoliceStatus');
     els.eventWorkersStatus = document.getElementById('eventWorkersStatus');
+    els.eventCardRule = document.getElementById('eventCardRule');
     els.selectionPanel = document.getElementById('selectionPanel');
     els.selectionKicker = document.getElementById('selectionKicker');
     els.logList = document.getElementById('logList');
@@ -228,6 +229,7 @@
     els.editorPalette = document.getElementById('editorPalette');
     els.editorPressure = document.getElementById('editorPressure');
     els.editorRounds = document.getElementById('editorRounds');
+    els.editorEventCards = document.getElementById('editorEventCards');
     els.editorCounts = document.getElementById('editorCounts');
     els.editorCapacity = document.getElementById('editorCapacity');
     els.editorChargerInfo = document.getElementById('editorChargerInfo');
@@ -560,7 +562,8 @@
       droneCharger: Object.assign({}, game.droneCharger),
       breachesUsed: game.breachesUsed,
       pendingPush: game.pendingPush ? JSON.parse(JSON.stringify(game.pendingPush)) : null,
-      eventCards: game.eventCards ? JSON.parse(JSON.stringify(game.eventCards)) : E.createEventCardState(),
+      eventCardUses: game.eventCardUses,
+      eventCards: game.eventCards ? JSON.parse(JSON.stringify(game.eventCards)) : E.createEventCardState(game.eventCardUses),
       builds: game.builds.map(function (build) { return Object.assign({}, build); }),
       logCount: game.log.length
     };
@@ -594,6 +597,7 @@
       cols: game.cols,
       pressureMax: game.pressureMax,
       roundLimit: game.roundLimit,
+      eventCardUses: game.eventCardUses,
       snapshots: []
     };
     battleRecordSignature = '';
@@ -671,7 +675,8 @@
         rows: record.rows,
         cols: record.cols,
         pressureMax: record.pressureMax,
-        roundLimit: record.roundLimit
+        roundLimit: record.roundLimit,
+        eventCardUses: record.eventCardUses
       },
       final: {
         status: lastSnapshot.status,
@@ -928,7 +933,7 @@
       const policeTotal = E.UNIT_TYPE_ORDER.police.reduce(function (sum, type) { return sum + sc.unitCounts.police[type]; }, 0);
       els.setupMapDescription.textContent = (sc.description ? sc.description + ' ' : '') +
         '规模 ' + sc.cols + '×' + sc.rows + '，舆论上限 ' + sc.pressureMax + '，回合上限 ' + sc.roundLimit +
-        '，工人 ' + workerTotal + ' 个单位 / 警察 ' + policeTotal + ' 个单位。';
+        '，事件卡每方 ' + (sc.eventCardUses === undefined ? 1 : sc.eventCardUses) + ' 次，工人 ' + workerTotal + ' 个单位 / 警察 ' + policeTotal + ' 个单位。';
     } catch (err) {
       els.setupMapDescription.textContent = err.message;
     }
@@ -1097,6 +1102,7 @@
     editorDraft.name = (els.editorName.value || '').trim() || '自定义地图';
     editorDraft.pressureMax = Math.max(1, Math.floor(Number(els.editorPressure.value) || 1));
     editorDraft.roundLimit = Math.max(1, Math.floor(Number(els.editorRounds.value) || 1));
+    editorDraft.eventCardUses = Math.max(0, Math.min(5, Math.floor(Number(els.editorEventCards.value) || 0)));
     els.editorCounts.querySelectorAll('[data-editor-count]').forEach(function (input) {
       const parts = input.getAttribute('data-editor-count').split(':');
       const side = parts[0];
@@ -1209,6 +1215,7 @@
     els.editorName.value = editorDraft.name || '';
     els.editorPressure.value = editorDraft.pressureMax || 12;
     els.editorRounds.value = editorDraft.roundLimit || 12;
+    els.editorEventCards.value = editorDraft.eventCardUses === undefined ? 1 : editorDraft.eventCardUses;
     els.editorRows.value = editorDraft.board.length;
     els.editorCols.value = editorDraft.board[0].length;
     renderEditorCounts();
@@ -3144,7 +3151,10 @@
 
   function renderEventCards() {
     if (!game || !els.eventCardPolice) return;
-    E.ensureEventCards(game);
+    const cards = E.ensureEventCards(game);
+    if (els.eventCardRule) {
+      els.eventCardRule.textContent = '每方 ' + cards.police.maxUses + ' 次 · 每回合 1 次';
+    }
     ['police', 'workers'].forEach(function (side) {
       const status = E.getEventCardStatus(game, side);
       const cardEl = side === 'police' ? els.eventCardPolice : els.eventCardWorkers;
@@ -3765,7 +3775,7 @@
       renderEditor();
     });
     els.editorApplySize.addEventListener('click', applyEditorSize);
-    [els.editorName, els.editorPressure, els.editorRounds].forEach(function (input) {
+    [els.editorName, els.editorPressure, els.editorRounds, els.editorEventCards].forEach(function (input) {
       input.addEventListener('change', function () {
         if (!editorDraft) return;
         readEditorDraftInputs();

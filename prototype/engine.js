@@ -13,7 +13,7 @@
   const ROUND_LIMIT = 12;
   const PRESSURE_MAX = 12;
   const JAM_RADIUS = 3;
-  const EVENT_CARD_USES = 2;
+  const EVENT_CARD_USES = 1;
   const EVENT_CARD_DEFS = {
     police: { name: '网络公关', amount: 2, desc: '降低 2 点舆论压力。' },
     workers: { name: '即兴演讲', amount: 1, desc: '所有被组织者串联的单位恢复 1 点耐力。' }
@@ -198,6 +198,7 @@
       cols: 9,
       pressureMax: 12,
       roundLimit: 12,
+      eventCardUses: 1,
       board: BOARD_LAYOUT,
       unitCounts: DEFAULT_UNIT_COUNTS,
       droneCharger: { r: 6, c: 5 },
@@ -210,6 +211,7 @@
       cols: 7,
       pressureMax: 10,
       roundLimit: 10,
+      eventCardUses: 1,
       board: COMPACT_BOARD,
       unitCounts: {
         workers: { worker: 4, organizer: 1, info: 1 },
@@ -225,6 +227,7 @@
       cols: 11,
       pressureMax: 14,
       roundLimit: 14,
+      eventCardUses: 1,
       board: WIDE_BOARD,
       unitCounts: {
         workers: { worker: 8, organizer: 2, info: 2 },
@@ -240,6 +243,7 @@
       cols: 13,
       pressureMax: 18,
       roundLimit: 16,
+      eventCardUses: 1,
       board: GRAND_BOARD,
       unitCounts: {
         workers: { worker: 10, organizer: 2, info: 3 },
@@ -417,6 +421,10 @@
     });
     const pressureMax = Math.max(1, Math.floor(Number(raw.pressureMax) || 12));
     const roundLimit = Math.max(1, Math.floor(Number(raw.roundLimit) || 12));
+    const rawEventUses = raw.eventCardUses === undefined || raw.eventCardUses === null || raw.eventCardUses === ''
+      ? EVENT_CARD_USES
+      : Number(raw.eventCardUses);
+    const eventCardUses = Math.max(0, Math.min(5, Number.isFinite(rawEventUses) ? Math.floor(rawEventUses) : EVENT_CARD_USES));
     const unitCounts = cloneUnitCounts(raw.unitCounts || DEFAULT_UNIT_COUNTS);
     unitCounts.workers.organizer = Math.max(1, unitCounts.workers.organizer);
     unitCounts.police.officer = Math.max(1, unitCounts.police.officer);
@@ -440,6 +448,7 @@
       cols: cols,
       pressureMax: pressureMax,
       roundLimit: roundLimit,
+      eventCardUses: eventCardUses,
       board: board,
       unitCounts: unitCounts,
       deployZones: deployZones,
@@ -1337,17 +1346,19 @@
     return !!t && t.passable;
   }
 
-  function createEventCardState() {
+  function createEventCardState(uses) {
+    const maxUses = Number.isFinite(uses) ? Math.max(0, Math.floor(uses)) : EVENT_CARD_USES;
     return {
-      police: { uses: EVENT_CARD_USES, maxUses: EVENT_CARD_USES, lastUsedKey: '' },
-      workers: { uses: EVENT_CARD_USES, maxUses: EVENT_CARD_USES, lastUsedKey: '' }
+      police: { uses: maxUses, maxUses: maxUses, lastUsedKey: '' },
+      workers: { uses: maxUses, maxUses: maxUses, lastUsedKey: '' }
     };
   }
 
   function ensureEventCards(state) {
     if (!state) return null;
     if (!state.eventCards || !state.eventCards.police || !state.eventCards.workers) {
-      state.eventCards = createEventCardState();
+      const uses = Number.isFinite(state.eventCardUses) ? state.eventCardUses : EVENT_CARD_USES;
+      state.eventCards = createEventCardState(uses);
     }
     ['police', 'workers'].forEach(function (side) {
       const card = state.eventCards[side];
@@ -1355,6 +1366,9 @@
       if (!Number.isFinite(card.maxUses)) card.maxUses = EVENT_CARD_USES;
       if (typeof card.lastUsedKey !== 'string') card.lastUsedKey = '';
     });
+    if (!Number.isFinite(state.eventCardUses)) {
+      state.eventCardUses = Math.max(state.eventCards.police.maxUses, state.eventCards.workers.maxUses);
+    }
     return state.eventCards;
   }
 
@@ -1514,7 +1528,8 @@
       droneCharger: clonePos(scenario.droneCharger),
       breachesUsed: 0,
       pendingPush: null,
-      eventCards: createEventCardState(),
+      eventCardUses: scenario.eventCardUses,
+      eventCards: createEventCardState(scenario.eventCardUses),
       builds: [],
       effects: [],
       fxSeq: 0,

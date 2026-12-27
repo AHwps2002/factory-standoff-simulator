@@ -59,7 +59,12 @@
     { zh: '只要还有下层阶级，我就在其中；只要还有罪犯，我就是其中之一；只要还有灵魂被关在监狱里，我就不是自由的。', en: 'While there is a lower class, I am in it; while there is a criminal element, I am of it; while there is a soul in prison, I am not free.', sourceZh: '尤金·V·德布斯，1918年坎顿演讲', sourceEn: 'Eugene V. Debs, speech in Canton, Ohio (1918)', fictional: false },
     { zh: '权力不会在没有要求的情况下让步。过去不会，将来也不会。', en: 'Power concedes nothing without a demand. It never did and it never will.', sourceZh: '弗雷德里克·道格拉斯，1857年西印度群岛解放演讲', sourceEn: 'Frederick Douglass, West India Emancipation speech (1857)', fictional: false },
     { zh: '警察就是公众，公众就是警察。', en: 'The police are the public and the public are the police.', sourceZh: '罗伯特·皮尔《皮尔原则》（传统归属）', sourceEn: 'Sir Robert Peel, Peelian Principles (attributed)', fictional: false },
-    { zh: '没有力量的正义是软弱的；没有正义的力量是暴政。', en: 'Justice without force is powerless; force without justice is tyrannical.', sourceZh: '布莱兹·帕斯卡《思想录》（1670）', sourceEn: 'Blaise Pascal, Pensées (1670)', fictional: false }
+    { zh: '没有力量的正义是软弱的；没有正义的力量是暴政。', en: 'Justice without force is powerless; force without justice is tyrannical.', sourceZh: '布莱兹·帕斯卡《思想录》（1670）', sourceEn: 'Blaise Pascal, Pensées (1670)', fictional: false },
+    { zh: '人民，只有人民，才是创造世界历史的动力。', en: 'The people, and the people alone, are the motive force in the making of world history.', sourceZh: '毛泽东《论联合政府》（1945）', sourceEn: 'Mao Zedong, On Coalition Government (1945)', fictional: false },
+    { zh: '全心全意地为人民服务，一刻也不脱离群众。', en: 'Serve the people wholeheartedly and never for a moment divorce yourself from the masses.', sourceZh: '毛泽东《论联合政府》（1945）', sourceEn: 'Mao Zedong, On Coalition Government (1945)', fictional: false },
+    { zh: '星星之火，可以燎原。', en: 'A single spark can start a prairie fire.', sourceZh: '毛泽东《星星之火，可以燎原》（1930）', sourceEn: 'Mao Zedong, A Single Spark Can Start a Prairie Fire (1930)', fictional: false },
+    { zh: '一切反动派都是纸老虎。', en: 'All reactionaries are paper tigers.', sourceZh: '毛泽东《和美国记者安娜·路易斯·斯特朗的谈话》（1946）', sourceEn: 'Mao Zedong, Talk with the American Correspondent Anna Louise Strong (1946)', fictional: false },
+    { zh: '军民团结如一人，试看天下谁能敌。', en: 'If the army and the people are united as one, who in the world can match them?', sourceZh: '毛泽东《八连颂》（1963）', sourceEn: 'Mao Zedong, Ode to the Eighth Company (1963)', fictional: false }
   ];
   let currentQuoteIndex = Math.floor(Math.random() * START_QUOTES.length);
 

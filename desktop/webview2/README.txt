@@ -1,4 +1,4 @@
-Factory Standoff Simulator 0.20.0
+Factory Standoff Simulator 0.20.2
 
 Run:
   Factory Standoff Simulator.exe

@@ -1,6 +1,6 @@
 {
   "name": "factory-standoff-simulator-desktop",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Factory Standoff Simulator Windows desktop wrapper",
   "private": true,
   "license": "UNLICENSED",

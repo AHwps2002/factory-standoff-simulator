@@ -711,12 +711,57 @@
       allies.forEach(function (ally) {
         const d = hexDistance(target, ally);
         if (d <= 3) bonus += (4 - d) * 40;
-        if (ally.type === 'info' && isJammed(state, ally) && target.type === 'jammer') {
-          bonus += 260;
+        if (ally.type === 'info' && target.type === 'jammer') {
+          if (isJammed(state, ally)) bonus += 260;
+          else if (d <= JAM_RADIUS + 2) bonus += 120;
         }
       });
       return bonus;
     };
+  }
+
+  function aiWorkerGuardCount(state, unit, ally) {
+    return state.units.filter(function (u) {
+      return u.alive && u.placed && u.id !== unit.id && u.side === unit.side &&
+        u.type === 'worker' && hexDistance(u, ally) <= 1;
+    }).length;
+  }
+
+  function aiWorkerBuild(state, unit, ward, threat) {
+    if (!ward) return false;
+    if (hexDistance(unit, ward) > 1) return false;
+    const alreadyProtected = neighbors(state, ward.r, ward.c).some(function (p) {
+      if (getTerrainId(state, p.r, p.c) === 'barricade') return true;
+      return state.builds.some(function (b) { return b.r === p.r && b.c === p.c; });
+    });
+    if (alreadyProtected) return false;
+
+    const options = getBuildOptions(state, unit.id);
+    if (!options.length) return false;
+    let best = null;
+    let bestScore = -Infinity;
+    options.forEach(function (p) {
+      const terrain = getTerrainId(state, p.r, p.c);
+      const dWard = hexDistance(p, ward);
+      let score = 0;
+      if (dWard === 1) score += 80;
+      else if (dWard === 2) score += 15;
+      else score -= 30;
+      if (threat && threat.unit) {
+        const dThreat = hexDistance(p, threat.unit);
+        const wardThreat = hexDistance(ward, threat.unit);
+        if (dThreat < wardThreat) score += 60;
+        score -= Math.min(dThreat, 4) * 3;
+      }
+      if (terrain === 'road' || terrain === 'concrete') score += 15;
+      if (terrain === 'grass') score -= 5;
+      if (score > bestScore) {
+        bestScore = score;
+        best = p;
+      }
+    });
+    if (!best || bestScore < 65) return false;
+    return startBuild(state, unit.id, best.r, best.c).ok;
   }
 
   function aiWorkerActivate(state, unit) {
@@ -732,15 +777,44 @@
 
     if (aiAttack(state, unit, bonusFn)) return true;
 
+    const jammerThreats = state.units.filter(function (j) {
+      if (!j.alive || !j.placed || j.type !== 'jammer' || j.side === unit.side) return false;
+      return allies.some(function (ally) {
+        if (ally.type !== 'info') return false;
+        return isJammed(state, ally) || hexDistance(j, ally) <= JAM_RADIUS + 2;
+      });
+    });
+    if (jammerThreats.length) {
+      let nearestJammer = null;
+      let nearestJammerDistance = Infinity;
+      jammerThreats.forEach(function (j) {
+        const d = hexDistance(unit, j);
+        if (d < nearestJammerDistance) {
+          nearestJammerDistance = d;
+          nearestJammer = j;
+        }
+      });
+      if (nearestJammer && nearestJammerDistance <= 7) {
+        const moved = aiMoveToward(state, unit, nearestJammer);
+        if (aiAttack(state, unit, bonusFn)) return true;
+        if (moved) return true;
+      }
+    }
+
     let ward = null;
     let threatForWard = null;
     let bestWardScore = -Infinity;
     allies.forEach(function (ally) {
       const threat = aiNearestThreat(state, unit.side, ally);
       const ownDistance = hexDistance(unit, ally);
+      const guards = aiWorkerGuardCount(state, unit, ally);
       let score = -ownDistance * 10 - threat.distance * 8;
-      if (ally.type === 'organizer') score += 32;
-      if (ally.type === 'info' && isJammed(state, ally)) score += 140;
+      if (ally.type === 'organizer') score += 45;
+      if (ally.type === 'info') score += 42;
+      if (guards === 0) score += 125;
+      else if (guards === 1) score += 35;
+      else score -= 55;
+      if (ally.type === 'info' && isJammed(state, ally)) score += 160;
       if (score > bestWardScore) {
         bestWardScore = score;
         ward = ally;
@@ -768,7 +842,8 @@
     };
 
     aiMoveToBest(state, unit, scoreFn, 0);
-    return aiAttack(state, unit, bonusFn);
+    if (aiAttack(state, unit, bonusFn)) return true;
+    return aiWorkerBuild(state, unit, ward, threatForWard);
   }
 
   function aiActivateUnit(state, unit) {
@@ -817,7 +892,7 @@
       if (network.length >= 2) {
         const max = network.reduce(function (sum, u) { return sum + u.maxSta; }, 0);
         const current = network.reduce(function (sum, u) { return sum + u.sta; }, 0);
-        if (current < max * 0.7) {
+        if (current < max) {
           return performBalance(state, unit.id).ok;
         }
       }

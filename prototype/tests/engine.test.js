@@ -1233,4 +1233,86 @@ test('AI 工人会主动向组织者靠拢并担当护卫', function () {
   assert(E.hexDistance(worker, organizer) <= 1);
 });
 
+test('AI 组织者会在网络受损时使用串联', function () {
+  const s = setupCustom([
+    { id: 'w-org-1', r: 1, c: 1 },
+    { id: 'w-worker-1', r: 1, c: 0, sta: 2 }
+  ]);
+  s.phase = 'workers';
+  E.getUnit(s, 'w-worker-1').activated = true;
+  E.aiTakeTurn(s);
+  assert(s.log.some(function (entry) { return entry.text.indexOf('发动串联平衡') >= 0; }));
+  assert(s.effects.some(function (effect) { return effect.type === 'balance'; }));
+});
+
+test('AI 工人会在组织者/信息员旁设立路障', function () {
+  const s = setupCustom([
+    { id: 'w-worker-1', r: 1, c: 0 },
+    { id: 'w-org-1', r: 1, c: 1 },
+    { id: 'w-info-1', r: 1, c: 7 },
+    { id: 'w-worker-2', r: 1, c: 8 },
+    { id: 'p-officer-1', r: 7, c: 4 }
+  ]);
+  s.phase = 'workers';
+  const organizer = E.getUnit(s, 'w-org-1');
+  const info = E.getUnit(s, 'w-info-1');
+  E.aiTakeTurn(s);
+  assert(s.builds.length >= 2);
+  assert(s.builds.some(function (b) { return E.hexDistance({ r: b.r, c: b.c }, organizer) <= 1; }));
+  assert(s.builds.some(function (b) { return E.hexDistance({ r: b.r, c: b.c }, info) <= 1; }));
+});
+
+test('AI 工人会在信息员被屏蔽时追击并攻击屏蔽车', function () {
+  const s = setupCustom([
+    { id: 'w-info-1', r: 1, c: 0 },
+    { id: 'p-jammer-1', r: 2, c: 0 },
+    { id: 'w-worker-1', r: 1, c: 3 }
+  ]);
+  s.phase = 'workers';
+  E.getUnit(s, 'w-info-1').activated = true;
+  const jammer = E.getUnit(s, 'p-jammer-1');
+  const before = jammer.sta;
+  E.aiTakeTurn(s);
+  assert(jammer.sta < before || E.hexDistance(E.getUnit(s, 'w-worker-1'), jammer) <= 1);
+  assert(s.effects.some(function (effect) {
+    return effect.type === 'attack' && effect.targetType === 'jammer';
+  }));
+});
+
+test('AI 工人会主动攻击已经暴露且接近信息员的屏蔽车', function () {
+  const s = setupCustom([
+    { id: 'w-info-1', r: 1, c: 0 },
+    { id: 'p-jammer-1', r: 1, c: 5 },
+    { id: 'w-worker-1', r: 2, c: 3 }
+  ]);
+  s.phase = 'workers';
+  const info = E.getUnit(s, 'w-info-1');
+  const jammer = E.getUnit(s, 'p-jammer-1');
+  E.getUnit(s, 'w-info-1').activated = true;
+  assert.strictEqual(E.isJammed(s, info), false);
+  const before = jammer.sta;
+  E.aiTakeTurn(s);
+  assert(jammer.sta < before || E.hexDistance(E.getUnit(s, 'w-worker-1'), jammer) <= 1);
+  assert(s.effects.some(function (effect) {
+    return effect.type === 'attack' && effect.targetType === 'jammer';
+  }));
+});
+
+test('AI 工人会同时分出护卫靠近组织者和信息员', function () {
+  const s = setupCustom([
+    { id: 'w-org-1', r: 1, c: 1 },
+    { id: 'w-info-1', r: 1, c: 7 },
+    { id: 'w-worker-1', r: 1, c: 0 },
+    { id: 'w-worker-2', r: 1, c: 8 },
+    { id: 'p-officer-1', r: 7, c: 4 }
+  ]);
+  s.phase = 'workers';
+  const organizer = E.getUnit(s, 'w-org-1');
+  const info = E.getUnit(s, 'w-info-1');
+  E.aiTakeTurn(s);
+  const workers = s.units.filter(function (u) { return u.alive && u.type === 'worker'; });
+  assert(workers.some(function (w) { return E.hexDistance(w, organizer) <= 1; }));
+  assert(workers.some(function (w) { return E.hexDistance(w, info) <= 1; }));
+});
+
 console.log('\n' + passed + ' tests passed.');

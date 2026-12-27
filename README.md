@@ -4,11 +4,15 @@
 
 ![游戏启动界面](prototype/preview-start.png)
 
-*启动界面：快速开始、新手教程、联机对战、规则速览与随机政治格言；格言混合现实历史名言与游戏内虚构格言，均带完整引号和出处。*
+*启动界面：工人与警察对峙矢量背景、快速开始、新手教程、联机对战、规则速览、读取存档与随机政治格言；格言混合现实历史名言与游戏内虚构格言，均带完整引号和出处。*
 
 ![新手教程](prototype/preview-tutorial.png)
 
 *新手教程：7 步讲解目标、视野、移动、攻击、串联、路障、事件卡和联机；最后可直接开始人机练习。*
+
+![游戏存档](prototype/preview-save.png)
+
+*本地存档：3 个存档槽，可保存和读取当前地图、阵营、回合、单位、地形与日志；联机对局和复盘模式下不能使用本地存档。*
 
 ![新对局设置](prototype/preview-setup.png)
 
@@ -52,7 +56,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 输出位于 `desktop/webview2/dist/`：
 
 - `Factory Standoff Simulator/Factory Standoff Simulator.exe`
-- `Factory-Standoff-Simulator-0.15.2-win32-x64.zip`
+- `Factory-Standoff-Simulator-0.16.0-win32-x64.zip`
 
 桌面版需要 Windows 10/11、.NET Framework 4.8 和 Microsoft Edge WebView2 Runtime（Windows 11 通常已内置）。本地地图保存在 WebView2 用户数据目录；地图导出使用系统保存对话框；桌面房主复制的邀请链接会使用公开网页地址，网页玩家也能加入。当前可执行程序未签名，SmartScreen 可能提示；签名和 Steamworks 集成属于后续发布步骤。详见 [desktop/README.md](desktop/README.md)。
 
@@ -81,6 +85,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 | [prototype/vendor/peerjs.LICENSE.txt](prototype/vendor/peerjs.LICENSE.txt) | PeerJS 的 MIT 许可证 |
 | [prototype/preview-start.png](prototype/preview-start.png) | 启动界面截图 |
 | [prototype/preview-tutorial.png](prototype/preview-tutorial.png) | 新手教程截图 |
+| [prototype/preview-save.png](prototype/preview-save.png) | 本地存档界面截图 |
 | [prototype/preview-setup.png](prototype/preview-setup.png) | 新对局设置截图 |
 | [prototype/preview-deploy.png](prototype/preview-deploy.png) | 自由部署阶段截图 |
 | [prototype/preview-editor.png](prototype/preview-editor.png) | 地图工坊截图 |
@@ -154,6 +159,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 - 中文模式下保留原型原有文本；英文模式使用游戏内嵌翻译表，离线运行，不依赖外部翻译服务。
 - 启动界面格言库包含现实历史名言和游戏内虚构格言；现实名言标注作者/文献，虚构格言标注“游戏内虚构文献”。
 
+### 存档、读档与主菜单
+
+- **存档**：顶栏“存档”按钮打开 3 个本地存档槽。存档包含当前地图、模式、人类阵营、回合、阶段、单位、地形、事件卡状态和日志；不保存战报快照。
+- **读档**：顶栏存档窗口、启动界面“读取存档”和主菜单都可以读取存档。读取后会恢复棋盘、回合、阶段与本地模式，并重新开始记录战报。
+- **限制**：联机对局和复盘模式下不能使用本地存档；写入失败时会显示本地存储错误。
+- **主菜单**：开始游戏后顶栏新增“主菜单”按钮。返回主菜单会暂停 AI 计时器并保留当前对局，主菜单会显示“继续当前对局”。
+- **联机返回**：联机中返回主菜单会先确认，然后离开房间；当前棋盘会保留为本地双人同屏。
+- **主界面背景**：启动界面使用内嵌矢量插图，左侧为举牌的工人群像，右侧为持盾的警察队列，中间为工厂和路障；插图位于界面文字后方，不拦截点击。
+
 ## 规则速览
 
 - 默认地图为 9×8 六边形：第 5 行是围栏，第 2–4 行是厂内，第 6–8 行是厂外；工人方有 10 个单位（6 名罢工工人、2 名组织者、2 名信息员），警察方有 10 个单位（6 名警员、水炮车、屏蔽车、工程车、无人机）。其他预设地图和自定义地图会改变尺寸、地形、压力上限、回合上限与单位数量，实际数值以新对局设置和地图工坊为准。
@@ -205,6 +219,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 ## 原型里怎么操作
 
 - 顶栏“新对局”打开模式和地图设置；“打开地图工坊”可以编辑地图。
+- 顶栏“存档”打开 3 个本地存档槽；顶栏“主菜单”返回主菜单，主菜单可选择“继续当前对局”或“读取存档”。
 - 部署阶段先点击右侧单位，再点击蓝色高亮的己方部署格；全部放好后点击顶栏“完成警察部署/完成工人部署”。人机或观战模式中 AI 会逐步完成自己的部署。
 - 点击己方单位开始激活；点击绿色高亮格移动；悬停红色描边敌人可预览伤害，点击即攻击。地图只显示当前方视野内的敌人，切换阶段会切换视角。
 - 组织者、工程车、罢工工人（设立路障）和工人/警员拆路障，用右侧按钮发动；需要选择地形时点击高亮格。
@@ -245,4 +260,4 @@ python -m http.server 8123
 
 ## 当前范围
 
-这是规则草案与可玩原型，不是完成品。已实现双人同屏、人机对战、本地观战、地图工坊（本地保存/导入/导出）、自由部署、4 种不同尺寸的预设地图，带观战位的 B 方案 P2P 联机、Windows 桌面包装、交互特效、攻击预览、战报导出与复盘、棋子矢量图标、双方事件卡，以及分步执行、会使用组织者串联与事件卡、在围栏通道和敌方接近路线设障、拆除挡路路障主动出击、护卫组织者/信息员并追击屏蔽车的人机 AI；尚未实现云端地图库、对局中途存档/读档、可选规则开关、战役场景、音效、A 方案房间服务器（账号、匹配、服务端权威）、聊天/公开匹配以及 Steamworks 发行集成。数值和地图已经经过规则引擎与交互测试，但还需要更多真人试玩来确定平衡。
+这是规则草案与可玩原型，不是完成品。已实现双人同屏、人机对战、本地观战、地图工坊（本地保存/导入/导出）、自由部署、4 种不同尺寸的预设地图，带观战位的 B 方案 P2P 联机、Windows 桌面包装、交互特效、攻击预览、战报导出与复盘、3 个本地存档槽、返回主菜单、中英文切换、主菜单矢量对峙插画、棋子矢量图标、双方事件卡，以及分步执行、会使用组织者串联与事件卡、在围栏通道和敌方接近路线设障、拆除挡路路障主动出击、护卫组织者/信息员并追击屏蔽车的人机 AI；尚未实现云端地图库、可选规则开关、战役场景、音效、A 方案房间服务器（账号、匹配、服务端权威）、聊天/公开匹配以及 Steamworks 发行集成。数值和地图已经经过规则引擎与交互测试，但还需要更多真人试玩来确定平衡。

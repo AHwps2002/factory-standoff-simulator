@@ -114,6 +114,8 @@
   const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const ROOM_LENGTH = 5;
   const SAVED_MAPS_KEY = 'factory-standoff-maps-v1';
+  const SAVED_GAMES_KEY = 'factory-standoff-saves-v1';
+  const SAVE_SLOT_COUNT = 3;
   const AI_STEP_DELAY = 850;
 
   const els = {};
@@ -160,6 +162,8 @@
     els.startUnitStrip = document.getElementById('startUnitStrip');
     els.startQuote = document.getElementById('startQuote');
     els.startQuoteSource = document.getElementById('startQuoteSource');
+    els.startContinueBtn = document.getElementById('startContinueBtn');
+    els.startLoadBtn = document.getElementById('startLoadBtn');
     els.startLanguageSelect = document.getElementById('startLanguageSelect');
     els.topLanguageSelect = document.getElementById('topLanguageSelect');
     els.tutorialBtn = document.getElementById('tutorialBtn');
@@ -212,6 +216,12 @@
     els.terrainBody = document.getElementById('terrainBody');
     els.hintBar = document.getElementById('hintBar');
     els.toast = document.getElementById('toast');
+    els.saveDialog = document.getElementById('saveDialog');
+    els.saveBtn = document.getElementById('saveBtn');
+    els.menuBtn = document.getElementById('menuBtn');
+    els.saveSlots = document.getElementById('saveSlots');
+    els.closeSaveX = document.getElementById('closeSaveX');
+    els.saveCloseBtn = document.getElementById('saveCloseBtn');
     els.rulesDialog = document.getElementById('rulesDialog');
     els.rulesBtn = document.getElementById('rulesBtn');
     els.closeRulesBtn = document.getElementById('closeRulesBtn');
@@ -572,14 +582,216 @@
     });
   }
 
-  function showStartScreen() {
+  function showStartScreen(showContinue) {
     if (els.startScreen) els.startScreen.hidden = false;
     document.body.classList.add('start-screen-open');
+    if (els.startContinueBtn) els.startContinueBtn.hidden = !showContinue;
+    if (els.startQuickBtn) els.startQuickBtn.hidden = !!showContinue;
+    clearAITimer();
+    window.clearTimeout(resultTimer);
   }
 
   function hideStartScreen() {
     if (els.startScreen) els.startScreen.hidden = true;
     document.body.classList.remove('start-screen-open');
+  }
+
+  function continueFromMenu() {
+    hideStartScreen();
+    render();
+  }
+
+  function returnToMainMenu() {
+    if (online) {
+      if (!confirmLocalized('离开联机房间并返回主菜单？当前联机对局会结束。')) return;
+      leaveOnline(true);
+    }
+    if (replay) exitReplay();
+    if (els.saveDialog && els.saveDialog.open) els.saveDialog.close();
+    showStartScreen(true);
+    renderStartQuote();
+  }
+
+  function readSaveSlots() {
+    try {
+      const raw = window.localStorage.getItem(SAVED_GAMES_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      const slots = [];
+      for (let i = 0; i < SAVE_SLOT_COUNT; i++) slots.push(parsed && parsed[i] ? parsed[i] : null);
+      return slots;
+    } catch (err) {
+      return new Array(SAVE_SLOT_COUNT).fill(null);
+    }
+  }
+
+  function writeSaveSlots(slots) {
+    try {
+      window.localStorage.setItem(SAVED_GAMES_KEY, JSON.stringify(slots.slice(0, SAVE_SLOT_COUNT)));
+      return true;
+    } catch (err) {
+      setToast('无法写入本地存储：' + (err && err.message ? err.message : '未知错误'));
+      return false;
+    }
+  }
+
+  function saveSlotDate(iso) {
+    try {
+      const date = new Date(iso);
+      if (isNaN(date.getTime())) return '';
+      return date.toLocaleString(currentLanguage() === 'en' ? 'en-US' : 'zh-CN', {
+        year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+      });
+    } catch (err) {
+      return '';
+    }
+  }
+
+  function saveSlotSummary(save) {
+    const en = currentLanguage() === 'en';
+    const scenario = window.FactoryI18n ? window.FactoryI18n.translateText(save.scenarioName || '') : (save.scenarioName || '');
+    const phase = E.getPhaseName(save.phase, { stage: save.stage });
+    const phaseText = window.FactoryI18n ? window.FactoryI18n.translateText(phase) : phase;
+    const modeText = window.FactoryI18n ? window.FactoryI18n.translateText(battleSourceLabel(save.mode)) : battleSourceLabel(save.mode);
+    const date = saveSlotDate(save.savedAt);
+    return en
+      ? scenario + ' · Round ' + save.round + ' · ' + phaseText + ' · ' + modeText + (date ? ' · ' + date : '')
+      : scenario + ' · 第 ' + save.round + ' 回合 · ' + phaseText + ' · ' + modeText + (date ? ' · ' + date : '');
+  }
+
+  function renderSaveSlots() {
+    if (!els.saveSlots) return;
+    const slots = readSaveSlots();
+    const en = currentLanguage() === 'en';
+    const labels = en
+      ? { title: 'Slot ', empty: 'Empty slot', save: 'Save Here', load: 'Load', remove: 'Delete' }
+      : { title: '存档 ', empty: '空存档', save: '保存到此', load: '读取', remove: '删除' };
+    els.saveSlots.innerHTML = slots.map(function (save, index) {
+      const occupied = !!save;
+      const summary = occupied ? esc(saveSlotSummary(save)) : esc(labels.empty);
+      return '<div class="save-slot' + (occupied ? ' occupied' : '') + '">' +
+        '<div class="save-slot-head"><div><p class="save-slot-kicker">' + labels.title + (index + 1) + '</p>' +
+        '<p class="save-slot-summary">' + summary + '</p></div></div>' +
+        '<div class="save-slot-actions">' +
+          '<button class="btn btn-small btn-primary" type="button" data-save-slot="' + index + '">' + labels.save + '</button>' +
+          '<button class="btn btn-small btn-ghost" type="button" data-load-slot="' + index + '"' + (occupied ? '' : ' disabled') + '>' + labels.load + '</button>' +
+          '<button class="btn btn-small btn-warn" type="button" data-delete-slot="' + index + '"' + (occupied ? '' : ' disabled') + '>' + labels.remove + '</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function openSaveDialog() {
+    if (replay) {
+      setToast('复盘模式下不能使用本地存档，请先退出复盘。');
+      return;
+    }
+    if (online) {
+      setToast('联机对局中不能使用本地存档，请先离开房间。');
+      return;
+    }
+    renderSaveSlots();
+    if (els.saveDialog && !els.saveDialog.open) els.saveDialog.showModal();
+  }
+
+  function saveCurrentGameToSlot(index) {
+    if (replay || online || !game) {
+      setToast(replay ? '复盘模式下不能保存游戏。' : (online ? '联机对局中不能使用本地存档。' : '当前没有可保存的对局。'));
+      return;
+    }
+    if (game.pendingPush) {
+      setToast('请先完成击退方向的选择，再保存游戏。');
+      return;
+    }
+    const slots = readSaveSlots();
+    if (slots[index] && !confirmLocalized('覆盖这个存档？')) return;
+    let state;
+    try {
+      state = JSON.parse(JSON.stringify(game));
+    } catch (err) {
+      setToast('无法保存当前对局。');
+      return;
+    }
+    delete state.effects;
+    state.fxSeq = 0;
+    slots[index] = {
+      version: 1,
+      savedAt: new Date().toISOString(),
+      scenarioName: currentScenario ? currentScenario.name : (game.scenarioName || ''),
+      scenario: currentScenario ? JSON.parse(JSON.stringify(currentScenario)) : null,
+      setup: JSON.parse(JSON.stringify(currentSetup)),
+      mode: localMode,
+      humanSide: humanSide,
+      round: game.round,
+      phase: game.phase,
+      stage: game.stage,
+      state: state
+    };
+    if (!writeSaveSlots(slots)) return;
+    renderSaveSlots();
+    setToast(currentLanguage() === 'en' ? 'Saved to slot ' + (index + 1) + '.' : '已保存到存档 ' + (index + 1) + '。');
+  }
+
+  function loadGameFromSlot(index) {
+    if (replay || online) {
+      setToast(replay ? '复盘模式下不能读取存档，请先退出复盘。' : '联机对局中不能使用本地存档。');
+      return;
+    }
+    const save = readSaveSlots()[index];
+    if (!save) return;
+    if (game && game.log.length > 1 && !confirmLocalized('读取存档会覆盖当前对局，继续吗？')) return;
+    if (!save.state || !Array.isArray(save.state.units) || !save.state.board) {
+      setToast('存档数据损坏，无法读取。');
+      return;
+    }
+    try {
+      if (replay) exitReplay();
+      clearAITimer();
+      clearFx();
+      window.clearTimeout(resultTimer);
+      window.clearTimeout(toastTimer);
+      const loaded = JSON.parse(JSON.stringify(save.state));
+      loaded.effects = [];
+      loaded.fxSeq = 0;
+      E.ensureEventCards(loaded);
+      game = loaded;
+      currentScenario = E.normalizeScenario(save.scenario || (save.setup && save.setup.scenarioId) || E.DEFAULT_SCENARIO_ID);
+      currentSetup = Object.assign({
+        mode: save.mode || 'hotseat',
+        humanSide: save.humanSide === 'workers' ? 'workers' : 'police',
+        deployment: !save.setup || save.setup.deployment !== false,
+        scenarioId: currentScenario.id
+      }, save.setup || {});
+      localMode = save.mode || 'hotseat';
+      humanSide = save.humanSide === 'workers' ? 'workers' : 'police';
+      pendingEditorScenario = null;
+      lastEffectId = 0;
+      aiStepLabel = '';
+      hoverAttackId = null;
+      selectedId = null;
+      actionMode = null;
+      resultShown = game.status !== 'playing';
+      battleRecord = null;
+      beginBattleRecord(localMode);
+      if (els.resultDialog.open) els.resultDialog.close();
+      if (els.saveDialog.open) els.saveDialog.close();
+      if (els.setupDialog.open) els.setupDialog.close();
+      if (els.rulesDialog.open) els.rulesDialog.close();
+      hideStartScreen();
+      render();
+      setToast(currentLanguage() === 'en' ? 'Save loaded.' : '已读取存档。');
+    } catch (err) {
+      setToast('读取存档失败：' + (err && err.message ? err.message : '未知错误'));
+    }
+  }
+
+  function deleteSaveSlot(index) {
+    const slots = readSaveSlots();
+    if (!slots[index]) return;
+    if (!confirmLocalized('删除这个存档？')) return;
+    slots[index] = null;
+    if (!writeSaveSlots(slots)) return;
+    renderSaveSlots();
+    setToast(currentLanguage() === 'en' ? 'Save deleted.' : '已删除存档。');
   }
 
   function currentLanguage() {
@@ -617,6 +829,7 @@
         syncLanguageSelects();
         renderStartQuote();
         if (els.tutorialDialog && els.tutorialDialog.open) renderTutorial();
+        if (els.saveDialog && els.saveDialog.open) renderSaveSlots();
       });
     }
   }
@@ -841,10 +1054,12 @@
   }
 
   function scheduleAIIfNeeded() {
+    if (els.startScreen && !els.startScreen.hidden) return;
     if (online || !game || game.status !== 'playing' || !isAISide(game.phase)) return;
     if (aiTimer) return;
     aiTimer = window.setTimeout(function () {
       aiTimer = null;
+      if (els.startScreen && !els.startScreen.hidden) return;
       if (online || !game || game.status !== 'playing' || !isAISide(game.phase)) return;
       const side = game.phase;
       const stage = game.stage;
@@ -4239,6 +4454,29 @@
     els.startOnlineBtn.addEventListener('click', function () { openOnlineDialog('create'); });
     els.startRulesBtn.addEventListener('click', openRules);
     els.startQuickBtn.addEventListener('click', hideStartScreen);
+    if (els.startContinueBtn) els.startContinueBtn.addEventListener('click', continueFromMenu);
+    if (els.startLoadBtn) els.startLoadBtn.addEventListener('click', openSaveDialog);
+    if (els.saveBtn) els.saveBtn.addEventListener('click', openSaveDialog);
+    if (els.menuBtn) els.menuBtn.addEventListener('click', returnToMainMenu);
+    if (els.closeSaveX) els.closeSaveX.addEventListener('click', function () { if (els.saveDialog.open) els.saveDialog.close(); });
+    if (els.saveCloseBtn) els.saveCloseBtn.addEventListener('click', function () { if (els.saveDialog.open) els.saveDialog.close(); });
+    if (els.saveDialog) els.saveDialog.addEventListener('click', function (event) {
+      if (event.target === els.saveDialog) els.saveDialog.close();
+    });
+    if (els.saveSlots) els.saveSlots.addEventListener('click', function (event) {
+      const saveButton = event.target.closest('[data-save-slot]');
+      if (saveButton) {
+        saveCurrentGameToSlot(Number(saveButton.getAttribute('data-save-slot')) || 0);
+        return;
+      }
+      const loadButton = event.target.closest('[data-load-slot]');
+      if (loadButton) {
+        loadGameFromSlot(Number(loadButton.getAttribute('data-load-slot')) || 0);
+        return;
+      }
+      const deleteButton = event.target.closest('[data-delete-slot]');
+      if (deleteButton) deleteSaveSlot(Number(deleteButton.getAttribute('data-delete-slot')) || 0);
+    });
     if (els.startLanguageSelect) {
       els.startLanguageSelect.addEventListener('change', function () { setUiLanguage(els.startLanguageSelect.value); });
     }

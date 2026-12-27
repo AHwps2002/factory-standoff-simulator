@@ -2819,6 +2819,15 @@ body.start-screen-open {
   display: none;
 }
 
+.start-illustration {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 .start-grid {
   position: absolute;
   inset: 0;
@@ -3144,6 +3153,66 @@ body.start-screen-open {
 
 .tutorial-foot {
   align-items: center;
+}
+
+/* ---------- Game saves ---------- */
+.save-modal {
+  width: min(760px, calc(100vw - 32px));
+}
+
+.save-body {
+  min-height: 300px;
+}
+
+.save-slots {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.save-slot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.save-slot.occupied {
+  border-color: rgba(231, 163, 74, 0.24);
+  background: rgba(231, 163, 74, 0.05);
+}
+
+.save-slot-head {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.save-slot-kicker {
+  margin: 0 0 4px;
+  color: var(--worker);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.save-slot-summary {
+  margin: 0;
+  color: #b9c4cf;
+  font-size: 12px;
+  line-height: 1.65;
+  word-break: break-word;
+}
+
+.save-slot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
 }
 
 @media (max-width: 760px) {

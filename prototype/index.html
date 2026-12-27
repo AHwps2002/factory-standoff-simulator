@@ -41,13 +41,15 @@
 
       <div class="top-actions">
         <select class="lang-select" id="topLanguageSelect" aria-label="Language" data-no-i18n title="Language / 语言">
-          <option value="zh">简体中文</option>
-          <option value="en">English</option>
+          <option value="zh">中文</option>
+          <option value="en">EN</option>
         </select>
         <button class="btn btn-ghost" id="onlineBtn" type="button">联机对战</button>
         <button class="btn btn-ghost" id="tutorialBtn" type="button">教程</button>
         <button class="btn btn-ghost" id="rulesBtn" type="button">规则速览</button>
         <button class="btn btn-ghost" id="restartBtn" type="button">新对局</button>
+        <button class="btn btn-ghost" id="saveBtn" type="button">存档</button>
+        <button class="btn btn-ghost" id="menuBtn" type="button">主菜单</button>
         <button class="btn btn-warn" id="skipAiBtn" type="button" hidden title="立即完成 AI 本阶段剩余操作">跳过 AI</button>
         <button class="btn btn-primary" id="endPhaseBtn" type="button">结束警察阶段</button>
       </div>
@@ -181,6 +183,92 @@
 
   <section class="start-screen" id="startScreen" hidden>
     <div class="start-grid" aria-hidden="true"></div>
+    <svg class="start-illustration" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+      <defs>
+        <radialGradient id="fsStartWorkerGlow" cx="18%" cy="72%" r="46%">
+          <stop offset="0%" stop-color="#e7a34a" stop-opacity=".14"/>
+          <stop offset="100%" stop-color="#e7a34a" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="fsStartPoliceGlow" cx="82%" cy="72%" r="46%">
+          <stop offset="0%" stop-color="#5b90c9" stop-opacity=".14"/>
+          <stop offset="100%" stop-color="#5b90c9" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="fsStartGround" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#0b0e11" stop-opacity="0"/>
+          <stop offset="1" stop-color="#070a0d" stop-opacity=".98"/>
+        </linearGradient>
+        <linearGradient id="fsStartFactory" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#1b242d" stop-opacity=".62"/>
+          <stop offset="1" stop-color="#0d1013" stop-opacity=".94"/>
+        </linearGradient>
+        <g id="fsWorkerSign">
+          <path d="M-48 18 L-38 205 L-10 205 L-2 80 L8 205 L38 205 L48 18 Z" fill="currentColor"/>
+          <path d="M-66 -72 Q0 -128 66 -72 L58 30 L-58 30 Z" fill="currentColor"/>
+          <circle cx="0" cy="-132" r="34" fill="currentColor"/>
+          <path d="M-54 -82 L-142 -148 L-130 -170 L-34 -112 Z" fill="currentColor"/>
+          <rect x="-190" y="-320" width="156" height="104" rx="8" fill="#0f1419" fill-opacity=".82" stroke="currentColor" stroke-width="8"/>
+          <rect x="-154" y="-216" width="12" height="150" fill="currentColor"/>
+          <path d="M-170 -278 H-58 M-144 -250 H-92" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round" opacity=".8"/>
+        </g>
+        <g id="fsWorkerRaise">
+          <path d="M-48 18 L-38 205 L-10 205 L-2 80 L8 205 L38 205 L48 18 Z" fill="currentColor"/>
+          <path d="M-66 -72 Q0 -128 66 -72 L58 30 L-58 30 Z" fill="currentColor"/>
+          <circle cx="0" cy="-132" r="34" fill="currentColor"/>
+          <path d="M40 -80 L118 -178 L100 -198 L24 -118 Z" fill="currentColor"/>
+          <circle cx="118" cy="-190" r="22" fill="currentColor"/>
+        </g>
+        <g id="fsPoliceShield">
+          <path d="M-48 18 L-38 205 L-10 205 L-2 80 L8 205 L38 205 L48 18 Z" fill="currentColor"/>
+          <path d="M-62 -72 Q0 -125 62 -72 L56 30 L-56 30 Z" fill="currentColor"/>
+          <circle cx="0" cy="-126" r="32" fill="currentColor"/>
+          <path d="M-54 -122 Q0 -172 54 -122 L50 -98 L-50 -98 Z" fill="currentColor"/>
+          <rect x="-58" y="-128" width="116" height="18" rx="8" fill="currentColor"/>
+          <rect x="-110" y="-78" width="88" height="158" rx="22" fill="#0f1419" fill-opacity=".42" stroke="currentColor" stroke-width="8"/>
+          <path d="M70 -70 L150 -130" fill="none" stroke="currentColor" stroke-width="14" stroke-linecap="round"/>
+        </g>
+      </defs>
+      <rect width="1600" height="900" fill="url(#fsStartWorkerGlow)"/>
+      <rect width="1600" height="900" fill="url(#fsStartPoliceGlow)"/>
+      <g opacity=".65">
+        <path d="M0 760 L0 580 L140 580 L140 535 L220 535 L220 580 L340 580 L340 515 L420 515 L420 580 L600 580 L600 500 L690 500 L690 580 L820 580 L820 470 L940 470 L940 580 L1110 580 L1110 525 L1190 525 L1190 580 L1370 580 L1370 515 L1460 515 L1460 580 L1600 580 L1600 900 L0 900 Z" fill="url(#fsStartFactory)"/>
+        <rect x="780" y="390" width="50" height="190" fill="#131b22" opacity=".8"/>
+        <rect x="860" y="350" width="42" height="230" fill="#131b22" opacity=".8"/>
+        <path d="M790 360 C830 315 770 280 820 235 C850 205 815 180 850 155" fill="none" stroke="#64717c" stroke-width="22" stroke-linecap="round" opacity=".16"/>
+        <path d="M875 325 C910 285 850 255 895 215 C925 190 895 165 925 135" fill="none" stroke="#64717c" stroke-width="18" stroke-linecap="round" opacity=".14"/>
+        <g fill="#e7a34a" opacity=".34">
+          <rect x="170" y="625" width="34" height="44" rx="4"/>
+          <rect x="245" y="625" width="34" height="44" rx="4"/>
+          <rect x="365" y="605" width="34" height="44" rx="4"/>
+          <rect x="440" y="605" width="34" height="44" rx="4"/>
+          <rect x="640" y="625" width="34" height="44" rx="4"/>
+          <rect x="720" y="625" width="34" height="44" rx="4"/>
+          <rect x="860" y="600" width="34" height="44" rx="4"/>
+          <rect x="940" y="600" width="34" height="44" rx="4"/>
+          <rect x="1145" y="620" width="34" height="44" rx="4"/>
+          <rect x="1225" y="620" width="34" height="44" rx="4"/>
+          <rect x="1400" y="610" width="34" height="44" rx="4"/>
+          <rect x="1480" y="610" width="34" height="44" rx="4"/>
+        </g>
+      </g>
+      <g opacity=".42">
+        <path d="M0 742 H1600" stroke="#7b623f" stroke-width="10"/>
+        <path d="M0 782 H1600" stroke="#7b623f" stroke-width="4" opacity=".6"/>
+        <path d="M740 742 L780 640 L820 742 Z" fill="#0f1419" stroke="#e7a34a" stroke-width="4" opacity=".65"/>
+        <path d="M850 742 L890 640 L930 742 Z" fill="#0f1419" stroke="#e7a34a" stroke-width="4" opacity=".65"/>
+        <path d="M710 700 H960" stroke="#e7a34a" stroke-width="8" opacity=".45"/>
+      </g>
+      <g class="start-illustration-workers" color="#e7a34a" opacity=".30">
+        <use href="#fsWorkerSign" transform="translate(130 730) scale(.84)"/>
+        <use href="#fsWorkerRaise" transform="translate(270 730) scale(.84)"/>
+        <use href="#fsWorkerSign" transform="translate(410 730) scale(.84)"/>
+      </g>
+      <g class="start-illustration-police" color="#5b90c9" opacity=".30">
+        <use href="#fsPoliceShield" transform="translate(1190 730) scale(.84)"/>
+        <use href="#fsPoliceShield" transform="translate(1340 730) scale(.84)"/>
+        <use href="#fsPoliceShield" transform="translate(1490 730) scale(.84)"/>
+      </g>
+      <rect y="640" width="1600" height="260" fill="url(#fsStartGround)"/>
+    </svg>
     <div class="start-language" data-no-i18n>
       <label for="startLanguageSelect">LANGUAGE</label>
       <select class="lang-select" id="startLanguageSelect" aria-label="Language">
@@ -218,6 +306,8 @@
         </button>
       </div>
       <div class="start-links">
+        <button class="start-link" id="startContinueBtn" type="button" hidden>继续当前对局</button>
+        <button class="start-link" id="startLoadBtn" type="button">读取存档</button>
         <button class="start-link" id="startRulesBtn" type="button">规则速览</button>
         <button class="start-link" id="startQuickBtn" type="button">直接进入默认棋盘</button>
       </div>
@@ -250,6 +340,23 @@
       <button class="btn btn-ghost" id="tutorialCloseBtn" type="button">关闭</button>
       <button class="btn btn-primary" id="tutorialPracticeBtn" type="button">开始人机练习</button>
       <button class="btn btn-primary" id="tutorialNextBtn" type="button">下一步</button>
+    </div>
+  </dialog>
+
+  <dialog class="modal save-modal" id="saveDialog">
+    <div class="modal-head">
+      <div>
+        <p class="modal-eyebrow">SAVE / LOAD</p>
+        <h2>游戏存档</h2>
+      </div>
+      <button class="icon-btn" id="closeSaveX" type="button" aria-label="关闭存档">×</button>
+    </div>
+    <div class="modal-body save-body">
+      <p class="modal-lead">存档保存在当前浏览器，每个存档包含地图、阵营、回合、单位、地形和当前日志；联机对局与复盘模式下不能使用本地存档。</p>
+      <div class="save-slots" id="saveSlots"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" id="saveCloseBtn" type="button">关闭</button>
     </div>
   </dialog>
 

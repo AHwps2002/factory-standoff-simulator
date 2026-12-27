@@ -31,24 +31,24 @@
   };
 
   const START_QUOTES = [
-    { zh: '秩序不是让所有人沉默，而是让每一种声音都能被听见。', en: 'Order is not making everyone silent; it is making every voice heard.' },
-    { zh: '工厂的大门可以关闭，工人的申诉不能被关在门外。', en: "Factory gates can close; workers' grievances cannot be locked outside." },
-    { zh: '法律若只在围栏外生效，它就只是另一道路障。', en: 'If the law only applies outside the fence, it is just another barricade.' },
-    { zh: '警察的职责是保护人，而不是替权力遮住人。', en: 'The duty of police is to protect people, not to hide them from power.' },
-    { zh: '每一道路障背后，都有一句没有被听见的话。', en: 'Behind every barricade is a sentence that was not heard.' },
-    { zh: '没有正义的稳定，只是被推迟的冲突。', en: 'Stability without justice is only conflict postponed.' },
-    { zh: '把抗议者当敌人，和平就会离谈判桌更远。', en: 'Treat protesters as enemies, and peace moves farther from the table.' },
-    { zh: '真正的秩序不靠压住声音，而靠回应诉求。', en: 'True order is not built by suppressing voices, but by answering grievances.' },
-    { zh: '制服的分量，在于它站在谁的前面。', en: 'The weight of a uniform lies in whom it stands in front of.' },
-    { zh: '路障拦得住车辆，拦不住被忽视太久的人。', en: 'A barricade can stop a vehicle; it cannot stop people who have been ignored too long.' },
-    { zh: '工会不是麻烦，它是把冲突变成谈判的方式。', en: 'A union is not a nuisance; it is a way to turn conflict into negotiation.' },
-    { zh: '如果法律只服务于厂房，它就不是所有人的法律。', en: "If the law serves only the factory, it is not everyone's law." },
-    { zh: '秩序与自由并非天敌；滥用其一，才会制造另一个。', en: 'Order and liberty are not natural enemies; abusing one creates the other.' },
-    { zh: '每一条生产线背后，都是一群有名字的人。', en: 'Behind every production line is a group of people with names.' },
-    { zh: '政治的第一步，是承认冲突真实存在。', en: 'The first step of politics is to admit that conflict is real.' },
-    { zh: '警察和工人之间，不该只剩下盾牌与路障。', en: 'Between police and workers, there should be more than shields and barricades.' },
-    { zh: '和平不是没有冲突，而是冲突不必用暴力收场。', en: 'Peace is not the absence of conflict, but conflict that does not have to end in violence.' },
-    { zh: '权力需要边界，诉求需要出口。', en: 'Power needs limits; grievances need an exit.' }
+    { zh: '秩序不是让所有人沉默，而是让每一种声音都能被听见。', en: 'Order is not making everyone silent; it is making every voice heard.', sourceZh: '《哈兰工人报》创刊号社论', sourceEn: "Harlan Workers' Gazette, inaugural editorial" },
+    { zh: '工厂的大门可以关闭，工人的申诉不能被关在门外。', en: "Factory gates can close; workers' grievances cannot be locked outside.", sourceZh: '罢工委员会公开信', sourceEn: 'Strike Committee open letter' },
+    { zh: '法律若只在围栏外生效，它就只是另一道路障。', en: 'If the law only applies outside the fence, it is just another barricade.', sourceZh: '《厂区通讯》评论', sourceEn: 'Factory Dispatch, commentary' },
+    { zh: '警察的职责是保护人，而不是替权力遮住人。', en: 'The duty of police is to protect people, not to hide them from power.', sourceZh: '哈兰警局内部伦理备忘录', sourceEn: 'Harlan Police Department ethics memorandum' },
+    { zh: '每一道路障背后，都有一句没有被听见的话。', en: 'Behind every barricade is a sentence that was not heard.', sourceZh: '现场调解员笔记', sourceEn: "On-site mediator's notes" },
+    { zh: '没有正义的稳定，只是被推迟的冲突。', en: 'Stability without justice is only conflict postponed.', sourceZh: '地方调解委员会纪要', sourceEn: 'Local Mediation Committee minutes' },
+    { zh: '把抗议者当敌人，和平就会离谈判桌更远。', en: 'Treat protesters as enemies, and peace moves farther from the table.', sourceZh: '谈判桌边的便条', sourceEn: 'Note at the negotiation table' },
+    { zh: '真正的秩序不靠压住声音，而靠回应诉求。', en: 'True order is not built by suppressing voices, but by answering grievances.', sourceZh: '市长办公室备忘录', sourceEn: "Mayor's Office memorandum" },
+    { zh: '制服的分量，在于它站在谁的前面。', en: 'The weight of a uniform lies in whom it stands in front of.', sourceZh: '巡警值勤手册·边注', sourceEn: "Patrol Officer's Field Manual, marginal note" },
+    { zh: '路障拦得住车辆，拦不住被忽视太久的人。', en: 'A barricade can stop a vehicle; it cannot stop people who have been ignored too long.', sourceZh: '《工厂门口》现场笔记', sourceEn: 'Notes from the Factory Gate' },
+    { zh: '工会不是麻烦，它是把冲突变成谈判的方式。', en: 'A union is not a nuisance; it is a way to turn conflict into negotiation.', sourceZh: '工会夜校讲义', sourceEn: 'Union night-school handout' },
+    { zh: '如果法律只服务于厂房，它就不是所有人的法律。', en: "If the law serves only the factory, it is not everyone's law.", sourceZh: '工人代表会议记录', sourceEn: "Workers' Delegate Meeting minutes" },
+    { zh: '秩序与自由并非天敌；滥用其一，才会制造另一个。', en: 'Order and liberty are not natural enemies; abusing one creates the other.', sourceZh: '哈兰公共图书馆读书会记录', sourceEn: 'Harlan Public Library reading group minutes' },
+    { zh: '每一条生产线背后，都是一群有名字的人。', en: 'Behind every production line is a group of people with names.', sourceZh: '《哈兰信使报》社论', sourceEn: 'Harlan Courier editorial' },
+    { zh: '政治的第一步，是承认冲突真实存在。', en: 'The first step of politics is to admit that conflict is real.', sourceZh: '市议会听证记录', sourceEn: 'City Council hearing record' },
+    { zh: '警察和工人之间，不该只剩下盾牌与路障。', en: 'Between police and workers, there should be more than shields and barricades.', sourceZh: '匿名巡警', sourceEn: 'Anonymous patrol officer' },
+    { zh: '和平不是没有冲突，而是冲突不必用暴力收场。', en: 'Peace is not the absence of conflict, but conflict that does not have to end in violence.', sourceZh: '地方教堂调解会记录', sourceEn: 'Local church mediation record' },
+    { zh: '权力需要边界，诉求需要出口。', en: 'Power needs limits; grievances need an exit.', sourceZh: '独立观察员报告', sourceEn: 'Independent observer report' }
   ];
   let currentQuoteIndex = Math.floor(Math.random() * START_QUOTES.length);
 
@@ -148,6 +148,7 @@
     els.startQuickBtn = document.getElementById('startQuickBtn');
     els.startUnitStrip = document.getElementById('startUnitStrip');
     els.startQuote = document.getElementById('startQuote');
+    els.startQuoteSource = document.getElementById('startQuoteSource');
     els.startLanguageSelect = document.getElementById('startLanguageSelect');
     els.topLanguageSelect = document.getElementById('topLanguageSelect');
     els.tutorialBtn = document.getElementById('tutorialBtn');
@@ -577,7 +578,10 @@
   function renderStartQuote() {
     if (!els.startQuote) return;
     const quote = START_QUOTES[currentQuoteIndex % START_QUOTES.length];
-    els.startQuote.textContent = quote[currentLanguage()] || quote.zh;
+    const lang = currentLanguage();
+    const source = lang === 'en' ? quote.sourceEn : quote.sourceZh;
+    els.startQuote.textContent = '“' + (quote[lang] || quote.zh) + '”';
+    if (els.startQuoteSource) els.startQuoteSource.textContent = source ? '— ' + source : '';
   }
 
   function syncLanguageSelects() {

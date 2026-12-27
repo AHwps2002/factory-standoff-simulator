@@ -2769,25 +2769,36 @@ body.start-screen-open {
   background: rgba(18, 24, 30, 0.82);
 }
 
-.start-quote {
-  position: relative;
-  max-width: 760px;
+.start-quote-wrap {
+  max-width: 800px;
   margin: 26px auto 0;
+}
+
+.start-quote-label {
+  margin: 0 0 8px;
+  color: #b08a5d;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+}
+
+.start-quote {
+  max-width: 760px;
+  margin: 0 auto;
   color: #d5d0c5;
   font-family: var(--font-display);
   font-size: clamp(16px, 2vw, 20px);
   font-style: italic;
-  line-height: 1.85;
+  line-height: 1.75;
 }
 
-.start-quote::before {
-  content: "“";
+.start-quote-source {
   display: block;
-  margin-bottom: -18px;
-  color: rgba(231, 163, 74, 0.55);
-  font-family: Georgia, serif;
-  font-size: 52px;
-  line-height: 1;
+  margin: 10px auto 0;
+  color: #8f9aa5;
+  font-size: 12px;
+  font-style: normal;
+  letter-spacing: 0.02em;
 }
 
 .start-screen {

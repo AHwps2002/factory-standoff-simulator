@@ -2389,7 +2389,7 @@
     return neighbors(state, u.r, u.c).filter(function (p) {
       if (!BUILDABLE_TERRAIN.has(getTerrainId(state, p.r, p.c))) return false;
       if (!isPassableTerrain(state, p.r, p.c)) return false;
-      if (unitAt(state, p.r, p.c) || airUnitAt(state, p.r, p.c)) return false;
+      if (unitAt(state, p.r, p.c)) return false;
       return !state.builds.some(function (b) { return b.r === p.r && b.c === p.c; });
     });
   }
@@ -2407,7 +2407,7 @@
     if (!BUILDABLE_TERRAIN.has(getTerrainId(state, r, c)) || !isPassableTerrain(state, r, c)) {
       return { ok: false, message: '只能在自己相邻的道路、水泥地或草地上设立路障。' };
     }
-    if (unitAt(state, r, c) || airUnitAt(state, r, c)) {
+    if (unitAt(state, r, c)) {
       return { ok: false, message: '目标格不是空格。' };
     }
     if (state.builds.some(function (b) { return b.r === r && b.c === c; })) {
@@ -2510,7 +2510,7 @@
       } else if (!reason) {
         if (!BUILDABLE_TERRAIN.has(getTerrainId(state, b.r, b.c))) {
           reason = 'terrain';
-        } else if (unitAt(state, b.r, b.c) || airUnitAt(state, b.r, b.c)) {
+        } else if (unitAt(state, b.r, b.c)) {
           reason = 'occupied';
         } else if (!neighbors(state, builder.r, builder.c).some(function (p) { return p.r === b.r && p.c === b.c; })) {
           reason = 'displaced';

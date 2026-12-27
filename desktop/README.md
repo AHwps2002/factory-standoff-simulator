@@ -17,7 +17,7 @@ Open:
 
 The distribution zip is:
 
-`webview2/dist/Factory-Standoff-Simulator-0.14.0-win32-x64.zip`
+`webview2/dist/Factory-Standoff-Simulator-0.15.0-win32-x64.zip`
 
 The executable is currently unsigned. Windows SmartScreen may show a warning until a code-signing certificate is configured.
 
@@ -41,7 +41,8 @@ If the WebView2 SDK download is blocked, download `Microsoft.Web.WebView2` 1.0.4
 
 - Loads the web prototype from a local virtual host (`https://app.local/index.html?desktop=1`).
 - Stores WebView2 data under `%LOCALAPPDATA%\Factory Standoff Simulator\WebView2`; if that location is unavailable, it falls back to a `userdata/` folder beside the executable or the temp folder.
-- Routes map exports through a native Save dialog.
+- Routes JSON exports (maps and battle reports) through a native Save dialog using a chunked WebMessage bridge, independent of WebView2 download permissions. The default save location is the Downloads folder.
+- Includes the embedded Chinese/English language selector and offline translation data.
 - Opens external links in the system browser.
 - Keeps map saves in the WebView2 profile, so the desktop app retains locally saved maps between runs.
 - Copies invite links as the public web URL because the app is a desktop shell, not a local file URL. Web players can join rooms hosted by the desktop app.

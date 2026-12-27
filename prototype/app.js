@@ -30,6 +30,28 @@
     gate: '开'
   };
 
+  const START_QUOTES = [
+    { zh: '秩序不是让所有人沉默，而是让每一种声音都能被听见。', en: 'Order is not making everyone silent; it is making every voice heard.' },
+    { zh: '工厂的大门可以关闭，工人的申诉不能被关在门外。', en: "Factory gates can close; workers' grievances cannot be locked outside." },
+    { zh: '法律若只在围栏外生效，它就只是另一道路障。', en: 'If the law only applies outside the fence, it is just another barricade.' },
+    { zh: '警察的职责是保护人，而不是替权力遮住人。', en: 'The duty of police is to protect people, not to hide them from power.' },
+    { zh: '每一道路障背后，都有一句没有被听见的话。', en: 'Behind every barricade is a sentence that was not heard.' },
+    { zh: '没有正义的稳定，只是被推迟的冲突。', en: 'Stability without justice is only conflict postponed.' },
+    { zh: '把抗议者当敌人，和平就会离谈判桌更远。', en: 'Treat protesters as enemies, and peace moves farther from the table.' },
+    { zh: '真正的秩序不靠压住声音，而靠回应诉求。', en: 'True order is not built by suppressing voices, but by answering grievances.' },
+    { zh: '制服的分量，在于它站在谁的前面。', en: 'The weight of a uniform lies in whom it stands in front of.' },
+    { zh: '路障拦得住车辆，拦不住被忽视太久的人。', en: 'A barricade can stop a vehicle; it cannot stop people who have been ignored too long.' },
+    { zh: '工会不是麻烦，它是把冲突变成谈判的方式。', en: 'A union is not a nuisance; it is a way to turn conflict into negotiation.' },
+    { zh: '如果法律只服务于厂房，它就不是所有人的法律。', en: "If the law serves only the factory, it is not everyone's law." },
+    { zh: '秩序与自由并非天敌；滥用其一，才会制造另一个。', en: 'Order and liberty are not natural enemies; abusing one creates the other.' },
+    { zh: '每一条生产线背后，都是一群有名字的人。', en: 'Behind every production line is a group of people with names.' },
+    { zh: '政治的第一步，是承认冲突真实存在。', en: 'The first step of politics is to admit that conflict is real.' },
+    { zh: '警察和工人之间，不该只剩下盾牌与路障。', en: 'Between police and workers, there should be more than shields and barricades.' },
+    { zh: '和平不是没有冲突，而是冲突不必用暴力收场。', en: 'Peace is not the absence of conflict, but conflict that does not have to end in violence.' },
+    { zh: '权力需要边界，诉求需要出口。', en: 'Power needs limits; grievances need an exit.' }
+  ];
+  let currentQuoteIndex = Math.floor(Math.random() * START_QUOTES.length);
+
   const VEHICLE_TYPES = { water: true, jammer: true, engineer: true };
   const UNIT_ICON_SHAPES = {
     worker: `
@@ -125,6 +147,9 @@
     els.startRulesBtn = document.getElementById('startRulesBtn');
     els.startQuickBtn = document.getElementById('startQuickBtn');
     els.startUnitStrip = document.getElementById('startUnitStrip');
+    els.startQuote = document.getElementById('startQuote');
+    els.startLanguageSelect = document.getElementById('startLanguageSelect');
+    els.topLanguageSelect = document.getElementById('topLanguageSelect');
     els.tutorialBtn = document.getElementById('tutorialBtn');
     els.tutorialDialog = document.getElementById('tutorialDialog');
     els.closeTutorialX = document.getElementById('closeTutorialX');
@@ -155,6 +180,7 @@
     els.replayNextBtn = document.getElementById('replayNextBtn');
     els.replayCloseBtn = document.getElementById('replayCloseBtn');
     els.exportReportBtn = document.getElementById('exportReportBtn');
+    els.exportGlobalReportBtn = document.getElementById('exportGlobalReportBtn');
     els.importReplayBtn = document.getElementById('importReplayBtn');
     els.replayFileInput = document.getElementById('replayFileInput');
     els.unitLegend = document.getElementById('unitLegend');
@@ -332,10 +358,87 @@
   }
 
   function tutorialUnit(type, side) {
-    return '<span class="tutorial-unit" title="' + esc(E.UNIT_TYPES[type].label) + '">' + unitLegendIcon(type, side) + '</span>';
+    const label = window.FactoryI18n ? window.FactoryI18n.translateUnitName(E.UNIT_TYPES[type].label) : E.UNIT_TYPES[type].label;
+    return '<span class="tutorial-unit" title="' + esc(label) + '">' + unitLegendIcon(type, side) + '</span>';
   }
 
   function tutorialSteps() {
+    if (currentLanguage() === 'en') {
+      return [
+        {
+          kicker: '01 / Objective',
+          title: 'Know what each side is fighting for',
+          body:
+            '<p class="tutorial-text">This is a <strong>Police vs. Workers</strong> hexagonal turn-based standoff. Police act first, then Workers.</p>' +
+            '<div class="tutorial-card-grid">' +
+              '<div class="tutorial-card"><h4>Police</h4><p>Arrest both organizers. Officers, the water cannon and the engineer vehicle must open entrances, squeeze space and finish captures with melee attacks.</p></div>' +
+              '<div class="tutorial-card"><h4>Workers</h4><p>Protect organizers and info officers, and win when public pressure reaches the maximum. The first police breach starts the pressure clock.</p></div>' +
+            '</div>' +
+            '<div class="tutorial-icon-row">' +
+              tutorialUnit('organizer', 'workers') + tutorialUnit('info', 'workers') +
+              tutorialUnit('officer', 'police') + tutorialUnit('water', 'police') +
+            '</div>' +
+            '<p class="tutorial-tip">Each unit normally activates once per round. Timing and stamina matter more than a single hit.</p>'
+        },
+        {
+          kicker: '02 / Board',
+          title: 'Terrain, vision and fog of war',
+          body:
+            '<p class="tutorial-text">The board is made of hexes, split into the factory floor and the outside. Shutters, gaps and wire change the routes you can take.</p>' +
+            '<div class="tutorial-callout">Fog of war hides enemy units, not terrain. You cannot target a unit you cannot see.</div>' +
+            '<p class="tutorial-text">After selecting a unit, green hexes show where it can move. Hover over an enemy to preview an attack.</p>' +
+            '<p class="tutorial-tip">Barricades and construction markers are public. Unit positions, stamina and organizer links are what you need to scout.</p>'
+        },
+        {
+          kicker: '03 / Movement',
+          title: 'Activation, movement and forced march',
+          body:
+            '<p class="tutorial-text">Click one of your units, then click a green hex to move. After moving, you may attack or use an ability; click End Activation when you are done.</p>' +
+            '<p class="tutorial-text">Grass, gaps and special terrain cost more movement. Roads, concrete and open factory gates are easier to cross.</p>' +
+            '<div class="tutorial-callout">Forced March costs 1 stamina for +1 movement, once per unit per round. You must keep at least 1 stamina.</div>' +
+            '<p class="tutorial-tip">Do not push every unit to the front at once. Claim the entrances first, then bring up organizers or the water cannon.</p>'
+        },
+        {
+          kicker: '04 / Attacks',
+          title: 'Attack preview, flanking and arrests',
+          body:
+            '<p class="tutorial-text">Select an attacker, then click an enemy in vision. Officers need to be adjacent for melee; the water cannon and drone can attack at range.</p>' +
+            '<p class="tutorial-text">Flanked or surrounded targets take extra damage. A target at 0 stamina still needs one more melee attack to be arrested or shot down.</p>' +
+            '<div class="tutorial-callout">The water cannon cannot attack a target that is already exhausted, so the final hit usually belongs to an officer.</div>' +
+            '<p class="tutorial-tip">Getting a target to 0 is only the first step. Keep a melee unit ready for the final hit, or the other side may heal it back with Coordinated Balance.</p>'
+        },
+        {
+          kicker: '05 / Key Units',
+          title: 'Organizers, info officers and jammers',
+          body:
+            '<p class="tutorial-text">An organizer links worker units within 2 hexes through adjacent worker units and can use Coordinated Balance: redistribute stamina across the network and heal the lowest unit by 1.</p>' +
+            '<p class="tutorial-text">An info officer increases pressure at the end of the round unless jammed. A jammer suppresses nearby info officers.</p>' +
+            '<div class="tutorial-callout">Organizers and info officers can move through friendly units but cannot stop on a friendly unit\'s hex.</div>' +
+            '<p class="tutorial-tip">Police should hunt organizers; Workers should keep them inside a support network.</p>'
+        },
+        {
+          kicker: '06 / Terrain and Cards',
+          title: 'Barricades, breaches and event cards',
+          body:
+            '<p class="tutorial-text">Workers can build barricades. The builder cannot activate next round, and being pushed cancels construction. Engineer vehicles breach obstacles; officers dismantle wooden barricades.</p>' +
+            '<p class="tutorial-text">The first police breach starts public pressure. Event cards provide one-off tactical options; standard presets give each side 1 use, at most 1 per phase.</p>' +
+            '<div class="tutorial-icon-row">' +
+              tutorialUnit('engineer', 'police') + tutorialUnit('jammer', 'police') +
+              tutorialUnit('worker', 'workers') + tutorialUnit('info', 'workers') +
+            '</div>' +
+            '<p class="tutorial-tip">A barricade is both an obstacle and cover. Before breaching, ask whether the open route also lets the enemy in.</p>'
+        },
+        {
+          kicker: '07 / Start',
+          title: 'Multiplayer, reports and your first game',
+          body:
+            '<p class="tutorial-text">Multiplayer is available from the start menu and the top bar. The host creates a room; the opponent joins with a room code or invite link. Spectators can watch the same game.</p>' +
+            '<p class="tutorial-text">During play the battle report is filtered to your current view and will not show hidden enemy actions. Export JSON to replay every step.</p>' +
+            '<div class="tutorial-callout">Ready to practice: click "Start AI Practice" below to enter the standard map as Police against AI.</div>' +
+            '<p class="tutorial-tip">To change sides, map or deployment, close the tutorial and choose "Start Game".</p>'
+        }
+      ];
+    }
     return [
       {
         kicker: '01 / 目标',
@@ -445,7 +548,7 @@
       return;
     }
     if (game && game.status === 'playing' && game.log.length > 1) {
-      if (!window.confirm('开始人机练习？当前棋盘进度会丢失。')) return;
+      if (!confirmLocalized('开始人机练习？当前棋盘进度会丢失。')) return;
     }
     closeTutorial();
     hideStartScreen();
@@ -465,6 +568,39 @@
   function hideStartScreen() {
     if (els.startScreen) els.startScreen.hidden = true;
     document.body.classList.remove('start-screen-open');
+  }
+
+  function currentLanguage() {
+    return window.FactoryI18n ? window.FactoryI18n.getLanguage() : 'zh';
+  }
+
+  function renderStartQuote() {
+    if (!els.startQuote) return;
+    const quote = START_QUOTES[currentQuoteIndex % START_QUOTES.length];
+    els.startQuote.textContent = quote[currentLanguage()] || quote.zh;
+  }
+
+  function syncLanguageSelects() {
+    const lang = currentLanguage();
+    if (els.startLanguageSelect) els.startLanguageSelect.value = lang;
+    if (els.topLanguageSelect) els.topLanguageSelect.value = lang;
+  }
+
+  function setUiLanguage(lang) {
+    if (window.FactoryI18n) window.FactoryI18n.setLanguage(lang === 'en' ? 'en' : 'zh');
+  }
+
+  function initLanguageState() {
+    syncLanguageSelects();
+    renderStartQuote();
+    if (window.FactoryI18n && !initLanguageState.registered) {
+      initLanguageState.registered = true;
+      window.FactoryI18n.onChange(function () {
+        syncLanguageSelects();
+        renderStartQuote();
+        if (els.tutorialDialog && els.tutorialDialog.open) renderTutorial();
+      });
+    }
   }
 
   function isPristine(u) {
@@ -810,8 +946,84 @@
     });
   }
 
-  function downloadJsonFile(filename, data) {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  let desktopSaveProbe = null;
+
+  function sanitizeExportFilename(filename) {
+    return String(filename || 'factory-standoff-export.json').replace(/[\\/:*?"<>|]+/g, '_');
+  }
+
+  function hasDesktopSaveBridge() {
+    if (!window.chrome || !window.chrome.webview || !window.chrome.webview.postMessage) return Promise.resolve(false);
+    if (desktopSaveProbe) return desktopSaveProbe;
+    desktopSaveProbe = new Promise(function (resolve) {
+      let done = false;
+      function finish(value) {
+        if (done) return;
+        done = true;
+        window.chrome.webview.removeEventListener('message', listener);
+        resolve(value);
+      }
+      function listener(event) {
+        if (event.data === 'fs-save-pong') finish(true);
+      }
+      window.chrome.webview.addEventListener('message', listener);
+      try { window.chrome.webview.postMessage('fs-save-ping'); } catch (e) { finish(false); return; }
+      window.setTimeout(function () { finish(false); }, 700);
+    });
+    return desktopSaveProbe;
+  }
+
+  function utf8ToBase64(text) {
+    const bytes = new TextEncoder().encode(text);
+    let binary = '';
+    const step = 0x8000;
+    for (let i = 0; i < bytes.length; i += step) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + step, bytes.length)));
+    }
+    return btoa(binary);
+  }
+
+  function desktopSaveFile(filename, text) {
+    return new Promise(function (resolve) {
+      let done = false;
+      function finish(value) {
+        if (done) return;
+        done = true;
+        window.chrome.webview.removeEventListener('message', listener);
+        resolve(value);
+      }
+      function listener(event) {
+        const message = event.data;
+        if (typeof message !== 'string') return;
+        if (message === 'fs-save-cancel') finish({ ok: false, canceled: true });
+        else if (message === 'fs-save-ready') {
+          try {
+            const base64 = utf8ToBase64(text);
+            const chunkSize = 180000;
+            for (let i = 0; i < base64.length; i += chunkSize) {
+              window.chrome.webview.postMessage('fs-save-chunk|' + base64.slice(i, i + chunkSize));
+            }
+            window.chrome.webview.postMessage('fs-save-end');
+          } catch (err) {
+            finish({ ok: false, error: err && err.message ? err.message : String(err) });
+          }
+        } else if (message.indexOf('fs-save-finished|') === 0) {
+          finish({ ok: true, path: message.slice('fs-save-finished|'.length) });
+        } else if (message.indexOf('fs-save-error|') === 0) {
+          finish({ ok: false, error: message.slice('fs-save-error|'.length) });
+        }
+      }
+      window.chrome.webview.addEventListener('message', listener);
+      try {
+        window.chrome.webview.postMessage('fs-save-begin|' + currentLanguage() + '|' + sanitizeExportFilename(filename));
+      } catch (err) {
+        finish({ ok: false, error: err && err.message ? err.message : String(err) });
+      }
+    });
+  }
+
+  function downloadJsonAnchor(filename, text) {
+    const blob = new Blob([text], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -822,7 +1034,36 @@
     window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
 
-  function buildBattleReportData() {
+  async function saveJsonFile(filename, data) {
+    const safeName = sanitizeExportFilename(filename);
+    const text = JSON.stringify(data, null, 2);
+    if (await hasDesktopSaveBridge()) {
+      const result = await desktopSaveFile(safeName, text);
+      if (result.ok) return true;
+      if (result.canceled) return false;
+      setToast((currentLanguage() === 'en' ? 'Export failed: ' : '导出失败：') + (result.error || (currentLanguage() === 'en' ? 'permission denied' : '权限不足')));
+      return false;
+    }
+    if (window.showSaveFilePicker) {
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: safeName,
+          types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }]
+        });
+        const writable = await handle.createWritable();
+        await writable.write(text);
+        await writable.close();
+        return true;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return false;
+        // Fall through to a normal browser download when the file picker is unavailable or blocked.
+      }
+    }
+    downloadJsonAnchor(safeName, text);
+    return true;
+  }
+
+  function buildBattleReportData(globalMode) {
     if (!game) return null;
     if (!replay) {
       if (!battleRecord) beginBattleRecord();
@@ -830,33 +1071,55 @@
     }
     const record = replay ? replay.record : battleRecord;
     if (!record || !record.snapshots.length) return null;
-    const viewerSide = replay ? (replay.viewerSide || null) : viewingSide();
+    const viewerSide = globalMode ? null : (replay ? (replay.viewerSide || null) : viewingSide());
     const fullLog = replay ? (record.log || []) : game.log.slice();
-    const log = filterLogEntriesForSide(fullLog, viewerSide);
+    const rawLog = filterLogEntriesForSide(fullLog, viewerSide);
+    const log = rawLog.map(function (entry) {
+      const copy = Object.assign({}, entry);
+      if (window.FactoryI18n) copy.text = window.FactoryI18n.translateText(entry.text);
+      return copy;
+    });
     const snapshots = record.snapshots.map(function (snapshot) {
       const originalCount = snapshot.state.logCount || 0;
       const state = snapshotForSide(snapshot.state, viewerSide);
       state.logCount = filterLogEntriesForSide(fullLog.slice(0, originalCount), viewerSide).length;
       return {
         index: snapshot.index,
-        label: snapshot.label,
+        label: window.FactoryI18n ? window.FactoryI18n.translateText(snapshot.label || '进行中') : (snapshot.label || '进行中'),
         state: state
       };
     });
     const lastSnapshot = snapshots[snapshots.length - 1].state;
     const now = new Date();
-    const lines = [
-      '工厂对峙模拟器 · 战报',
-      '地图：' + record.scenarioName + '（' + record.cols + '×' + record.rows + '）',
-      '模式：' + battleSourceLabel(record.source),
-      '视角：' + (viewerSide ? E.getSideName(viewerSide) + '视野' : '全局'),
-      '结果：' + battleResultLabel(lastSnapshot),
-      '回合：' + lastSnapshot.round + ' / ' + lastSnapshot.roundLimit + ' · 压力：' + lastSnapshot.pressure + ' / ' + lastSnapshot.pressureMax,
-      '',
-      '--- 战报 ---'
-    ];
+    const english = currentLanguage() === 'en';
+    const phaseName = function (phase, stage) {
+      const name = E.getPhaseName(phase, { stage: stage });
+      return window.FactoryI18n ? window.FactoryI18n.translateText(name) : name;
+    };
+    const sideView = viewerSide ? E.getSideName(viewerSide) : '';
+    const lines = english
+      ? [
+          'Factory Standoff Simulator · Battle Report',
+          'Map: ' + (window.FactoryI18n ? window.FactoryI18n.translateText(record.scenarioName) : record.scenarioName) + ' (' + record.cols + '×' + record.rows + ')',
+          'Mode: ' + (window.FactoryI18n ? window.FactoryI18n.translateText(battleSourceLabel(record.source)) : battleSourceLabel(record.source)),
+          'View: ' + (viewerSide ? (window.FactoryI18n ? window.FactoryI18n.translateText(sideView) : sideView) + ' view' : 'Global'),
+          'Result: ' + (window.FactoryI18n ? window.FactoryI18n.translateText(battleResultLabel(lastSnapshot)) : battleResultLabel(lastSnapshot)),
+          'Round: ' + lastSnapshot.round + ' / ' + lastSnapshot.roundLimit + ' · Pressure: ' + lastSnapshot.pressure + ' / ' + lastSnapshot.pressureMax,
+          '',
+          '--- Battle Report ---'
+        ]
+      : [
+          '工厂对峙模拟器 · 战报',
+          '地图：' + record.scenarioName + '（' + record.cols + '×' + record.rows + '）',
+          '模式：' + battleSourceLabel(record.source),
+          '视角：' + (viewerSide ? E.getSideName(viewerSide) + '视野' : '全局'),
+          '结果：' + battleResultLabel(lastSnapshot),
+          '回合：' + lastSnapshot.round + ' / ' + lastSnapshot.roundLimit + ' · 压力：' + lastSnapshot.pressure + ' / ' + lastSnapshot.pressureMax,
+          '',
+          '--- 战报 ---'
+        ];
     log.forEach(function (entry) {
-      lines.push('R' + entry.round + ' ' + E.getPhaseName(entry.phase, { stage: entry.stage }) + ' · ' + entry.text);
+      lines.push('R' + entry.round + ' ' + phaseName(entry.phase, entry.stage) + ' · ' + entry.text);
     });
     return {
       format: 'factory-standoff-replay',
@@ -867,6 +1130,7 @@
       sourceLabel: battleSourceLabel(record.source),
       humanSide: record.humanSide || null,
       viewerSide: viewerSide,
+      reportScope: globalMode ? 'global' : 'view',
       scenario: {
         id: record.scenarioId,
         name: record.scenarioName,
@@ -890,19 +1154,23 @@
     };
   }
 
-  function exportBattleReport() {
-    const data = buildBattleReportData();
+  async function exportBattleReport(globalMode) {
+    if (globalMode && replay && replay.record.viewerSide) {
+      setToast('当前复盘是视角战报，无法恢复视野外的信息。请从对局中导出全局战报。');
+      return;
+    }
+    const data = buildBattleReportData(globalMode);
     if (!data) {
       setToast('当前没有可导出的战报。');
       return;
     }
     const now = new Date();
     function pad(value) { return String(value).padStart(2, '0'); }
-    const filename = 'factory-standoff-report-' +
+    const filename = 'factory-standoff-report' + (globalMode ? '-global' : '') + '-' +
       now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + '-' +
       pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds()) + '.json';
-    downloadJsonFile(filename, data);
-    setToast('战报已导出（含文字战报与复盘步骤）。');
+    const saved = await saveJsonFile(filename, data);
+    if (saved) setToast(globalMode ? '全局战报已导出。' : '战报已导出（含文字战报与复盘步骤）。');
   }
 
   function validateReplayRecord(record) {
@@ -1238,14 +1506,14 @@
         return;
       }
       if (online.started && game.log.length > 1 && game.status === 'playing') {
-        if (!window.confirm('开始联机新对局？当前对局进度会丢失。')) return;
+        if (!confirmLocalized('开始联机新对局？当前对局进度会丢失。')) return;
       }
       startOnlineGame(true, setup);
       if (els.setupDialog.open) els.setupDialog.close();
       return;
     }
     if (game && game.status === 'playing' && game.log.length > 1) {
-      if (!window.confirm('开始新对局？当前棋盘进度会丢失。')) return;
+      if (!confirmLocalized('开始新对局？当前棋盘进度会丢失。')) return;
     }
     startLocalGame(setup);
   }
@@ -1506,14 +1774,14 @@
   function deleteEditorMap() {
     const id = els.editorSavedSelect.value;
     if (!id) return;
-    if (!window.confirm('删除本地地图“' + els.editorSavedSelect.options[els.editorSavedSelect.selectedIndex].text + '”？')) return;
+    if (!confirmLocalized('删除本地地图“' + els.editorSavedSelect.options[els.editorSavedSelect.selectedIndex].text + '”？')) return;
     writeSavedMaps(readSavedMaps().filter(function (sc) { return sc.id !== id; }));
     renderEditorSaved();
     if (els.setupDialog.open) populateSetupMaps('__pending__');
     setToast('已删除本地地图。');
   }
 
-  function exportEditorMap() {
+  async function exportEditorMap() {
     let norm;
     try {
       norm = editorValidate();
@@ -1522,16 +1790,8 @@
       return;
     }
     norm.name = norm.name || '自定义地图';
-    const blob = new Blob([JSON.stringify(norm, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = norm.name.replace(/[\\/:*?"<>|]+/g, '_') + '.json';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-    setToast('地图文件已导出。');
+    const saved = await saveJsonFile(norm.name.replace(/[\\/:*?"<>|]+/g, '_') + '.json', norm);
+    if (saved) setToast('地图文件已导出。');
   }
 
   function importEditorMap(file) {
@@ -1562,7 +1822,7 @@
     const rows = Math.max(6, Math.min(10, Math.floor(Number(els.editorRows.value) || 8)));
     const cols = Math.max(6, Math.min(13, Math.floor(Number(els.editorCols.value) || 9)));
     if (rows === editorDraft.board.length && cols === editorDraft.board[0].length) return;
-    if (!window.confirm('调整尺寸会重新生成地形，继续吗？')) return;
+    if (!confirmLocalized('调整尺寸会重新生成地形，继续吗？')) return;
     editorDraft.board = defaultBoardFor(rows, cols);
     editorDraft.droneCharger = null;
     renderEditor();
@@ -1594,9 +1854,13 @@
     return '双方妥协';
   }
 
+  function confirmLocalized(message) {
+    return window.confirm(window.FactoryI18n ? window.FactoryI18n.t(message) : message);
+  }
+
   function setToast(text) {
     if (!els.toast) return;
-    els.toast.textContent = text;
+    els.toast.textContent = window.FactoryI18n ? window.FactoryI18n.t(text) : text;
     els.toast.classList.add('show');
     window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(function () {
@@ -2095,7 +2359,7 @@
       return;
     }
     if (!skipConfirm && game.log.length > 1 && game.status === 'playing') {
-      if (!window.confirm('开始新对局？当前棋盘进度会丢失。')) return;
+      if (!confirmLocalized('开始新对局？当前棋盘进度会丢失。')) return;
     }
     if (!online.started) {
       online.hostSide = els.onlineSideSelect.value === 'workers' ? 'workers' : 'police';
@@ -3836,13 +4100,13 @@
         return;
       }
       if (!skipConfirm && game.log.length > 1 && game.status === 'playing') {
-        if (!window.confirm('重新开始联机对局？当前对局进度会丢失。')) return;
+        if (!confirmLocalized('重新开始联机对局？当前对局进度会丢失。')) return;
       }
       startOnlineGame(true);
       return;
     }
     if (!skipConfirm && game.status === 'playing' && game.log.length > 1) {
-      if (!window.confirm('重新开始？当前对局进度会丢失。')) return;
+      if (!confirmLocalized('重新开始？当前对局进度会丢失。')) return;
     }
     startLocalGame(Object.assign({}, currentSetup, {
       scenario: currentScenario,
@@ -3853,7 +4117,7 @@
   function requestLeaveOnline() {
     if (!online) return;
     if (online.started && game.status === 'playing' && game.log.length > 1) {
-      if (!window.confirm('离开联机房间？当前联机对局会结束。')) return;
+      if (!confirmLocalized('离开联机房间？当前联机对局会结束。')) return;
     }
     leaveOnline(false);
   }
@@ -3916,7 +4180,8 @@
     if (els.skipAiBtn) els.skipAiBtn.addEventListener('click', skipAI);
     if (els.eventPoliceBtn) els.eventPoliceBtn.addEventListener('click', function () { handleUseEventCard('police'); });
     if (els.eventWorkersBtn) els.eventWorkersBtn.addEventListener('click', function () { handleUseEventCard('workers'); });
-    if (els.exportReportBtn) els.exportReportBtn.addEventListener('click', exportBattleReport);
+    if (els.exportReportBtn) els.exportReportBtn.addEventListener('click', function () { exportBattleReport(false); });
+    if (els.exportGlobalReportBtn) els.exportGlobalReportBtn.addEventListener('click', function () { exportBattleReport(true); });
     if (els.importReplayBtn) els.importReplayBtn.addEventListener('click', function () {
       if (online && online.started) {
         setToast('联机对局进行中，结束或离开房间后再复盘战报。');
@@ -3956,6 +4221,12 @@
     els.startOnlineBtn.addEventListener('click', function () { openOnlineDialog('create'); });
     els.startRulesBtn.addEventListener('click', openRules);
     els.startQuickBtn.addEventListener('click', hideStartScreen);
+    if (els.startLanguageSelect) {
+      els.startLanguageSelect.addEventListener('change', function () { setUiLanguage(els.startLanguageSelect.value); });
+    }
+    if (els.topLanguageSelect) {
+      els.topLanguageSelect.addEventListener('change', function () { setUiLanguage(els.topLanguageSelect.value); });
+    }
     els.tutorialBtn.addEventListener('click', openTutorial);
     els.closeTutorialX.addEventListener('click', closeTutorial);
     els.tutorialCloseBtn.addEventListener('click', closeTutorial);
@@ -4104,6 +4375,7 @@
     ensurePressureBar();
     els.board.setAttribute('viewBox', '0 0 ' + boardViewWidth(game.cols) + ' ' + boardViewHeight(game.rows));
     bindEvents();
+    initLanguageState();
     render();
     showTerrain(1, 4);
     showStartScreen();

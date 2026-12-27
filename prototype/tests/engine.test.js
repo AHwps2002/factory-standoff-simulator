@@ -1259,6 +1259,20 @@ test('攻击预览：伤害、力竭、击退与逮捕信息不修改局面', fu
   assert.strictEqual(E.getUnit(s2, 'w-worker-1').alive, true);
 });
 
+test('无人机作为空中单位不阻止工人设立路障', function () {
+  const s = setupCustom([
+    { id: 'w-worker-1', r: 3, c: 1 },
+    { id: 'p-drone-1', r: 3, c: 2 }
+  ]);
+  s.phase = 'workers';
+  assert(E.getBuildOptions(s, 'w-worker-1').some(function (p) { return p.r === 3 && p.c === 2; }));
+  assert.strictEqual(E.startBuild(s, 'w-worker-1', 3, 2).ok, true);
+  E.endPhase(s);
+  E.endPhase(s);
+  E.endPhase(s);
+  assert.strictEqual(E.getTerrainId(s, 3, 2), 'barricade');
+});
+
 test('战报日志按视野过滤：隐藏单位行动不暴露给另一方', function () {
   const hidden = setupCustom([
     { id: 'w-worker-1', r: 2, c: 1 },

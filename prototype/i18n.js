@@ -1,0 +1,473 @@
+/* global FactoryI18nData */
+(function () {
+  'use strict';
+
+  const DATA = window.FactoryI18nData || { exact: {}, phrases: [] };
+  const OVERRIDES = {
+    '部署阶段': 'Deployment Phase',
+    '部署完成': 'Deployment complete',
+    '预设地图': 'Preset Maps',
+    '阻挡视线': 'Blocks line of sight',
+    '重新生成地形。': 'Regenerate terrain.',
+    '重新开始联机对局？当前对局进度会丢失。': 'Restart the online game? Current progress will be lost.',
+    '重新开始？当前对局进度会丢失。': 'Restart? Current progress will be lost.',
+    '部署阶段：从右侧列表选择单位，并在己方区域放置。': 'Deployment: select a unit from the right list and place it in your deployment zone.',
+    '部署阶段：点击绿色高亮格放置': 'Deployment: click a green highlighted hex to place',
+    '信息员 · 舆论：': 'Info Officer · Pressure:',
+    '组织者 · 串联：': 'Organizer · Link:',
+    '工程车 · 破障：': 'Engineer Vehicle · Breach:',
+    '屏蔽车 · 屏蔽：': 'Jammer · Jam:',
+    '组织者、信息员和屏蔽车': 'Organizer, Info Officer and Jammer',
+    '警察方视野': 'Police Vision',
+    '全局观战视角': 'Spectator View',
+    '网络公关：舆论压力降低': 'Network PR: public pressure reduced',
+    '警方 · 网络公关：': 'Police · Network PR:',
+    '工人 · 即兴演讲：': 'Workers · Impromptu Speech:',
+    '警察方获胜': 'Police win',
+    '工人方获胜': 'Workers win',
+    '警察方：': 'Police:',
+    '工人方：': 'Workers:',
+    '组织者、信息员和屏蔽车': 'Organizer, Info Officer and Jammer',
+    '导出视角战报': 'Export View Report',
+    '导出全局战报': 'Export Global Report',
+    '本回合尚未结束激活': 'Activation not ended this round',
+    '−1 耐力 / +1 移动': '−1 Stamina / +1 Movement',
+    '准备 1 回合': '1 round to prepare',
+    '选择对战模式、地图与开局规则。地图与单位数量可在“地图工坊”中继续调整。': 'Select battle mode, map and starting rules. The map and unit counts can be adjusted further in the Map Workshop.',
+    '关闭自由部署时，双方使用该地图的默认开局位置，第 1 回合由警察方先行动。': "When Free Deployment is off, both sides use the map's default starting positions. Police act first in Round 1.",
+    '空中单位与路障：': 'Air units and barricades:',
+    '无人机不占据地面格，不会阻止工人设立路障，也不会阻止路障施工完成；只有地面单位会阻止施工。': 'A drone does not occupy a ground hex. It does not prevent Workers from starting a barricade or completing construction; only ground units block construction.',
+    '空中单位与路障：无人机不占据地面格，不会阻止工人设立路障，也不会阻止路障施工完成；只有地面单位会阻止施工。': 'Air units and barricades: a drone does not occupy a ground hex. It does not prevent Workers from starting a barricade or completing construction; only ground units block construction.',
+    '当前相邻可破障地形': 'Currently adjacent destructible terrain',
+    '相邻可设立路障': 'Adjacent buildable barricade spots',
+    '相邻可拆除路障': 'Adjacent barricades to dismantle',
+    '（没有本地地图）': '(No local maps)',
+    '充': 'C',
+    '处。': ' locations.',
+    '工程车破障': 'Engineer Breach',
+    '能力': 'Ability',
+    '射程': 'Range',
+    '不行动': 'No action',
+    '本回合': 'this round',
+    '激活': 'activation',
+    '尚未': 'not yet',
+    '移动': 'Movement',
+    '相邻': 'Adjacent',
+    '部署阶段：警察方先在己方区域放置全部单位，然后工人方部署；部署完成后第 1 回合由警察方先行动。': 'Deployment: Police place all units in their zone first, then Workers deploy; after deployment, Round 1 begins with Police acting first.',
+    '点击绘制': 'Click to paint',
+    '导出当前视角的战报和复盘步骤': 'Export the current-view battle report and review steps',
+    '导出包含全部迷雾信息与复盘步骤的全局战报': 'Export a global battle report including all fog-of-war information and review steps',
+    '当前复盘是视角战报，无法恢复视野外的信息。请从对局中导出全局战报。': 'This replay is a view report and cannot recover hidden information. Export a global report from the match instead.',
+    '全局战报已导出。': 'Global battle report exported.',
+    '开始人机练习': 'Start AI Practice',
+    '单位': 'Unit',
+    '个': '',
+    '鞋带': 'Shoelace'
+  };
+  Object.keys(OVERRIDES).forEach(function (zh) {
+    DATA.exact[zh] = OVERRIDES[zh];
+    const existing = DATA.phrases.find(function (pair) { return pair.zh === zh; });
+    if (existing) existing.en = OVERRIDES[zh];
+    else DATA.phrases.push({ zh: zh, en: OVERRIDES[zh] });
+  });
+  DATA.phrases.sort(function (a, b) { return b.zh.length - a.zh.length; });
+  const STORAGE_KEY = 'factoryStandoffLanguage';
+  const SUPPORTED = ['zh', 'en'];
+  const SKIP_TAGS = { SCRIPT: true, STYLE: true, TEXTAREA: true, CODE: true, PRE: true };
+  const ATTRS = ['title', 'placeholder', 'aria-label', 'alt'];
+
+  let language = (function () {
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY);
+      return SUPPORTED.indexOf(saved) >= 0 ? saved : 'zh';
+    } catch (e) {
+      return 'zh';
+    }
+  })();
+  let observer = null;
+  let applying = false;
+  const listeners = [];
+  const originalText = new WeakMap();
+  const originalAttrs = new WeakMap();
+
+  const UNIT_NAMES = [
+    ['罢工工人', 'Striking Worker'],
+    ['组织者', 'Organizer'],
+    ['信息员', 'Info Officer'],
+    ['警员', 'Officer'],
+    ['水炮车', 'Water Cannon'],
+    ['屏蔽车', 'Jammer'],
+    ['工程车', 'Engineer Vehicle'],
+    ['无人机', 'Drone']
+  ];
+
+  const TERRAIN_NAMES = [
+    ['卷帘门', 'Shutter door'],
+    ['厂门', 'Factory gate'],
+    ['铁丝网', 'Wire'],
+    ['路障', 'Barricade'],
+    ['缺口', 'Gap'],
+    ['厂房', 'Factory building'],
+    ['水泥地', 'Concrete'],
+    ['草地', 'Grass'],
+    ['道路', 'Road'],
+    ['墙', 'Wall'],
+    ['建筑', 'Building']
+  ];
+
+  function hasChinese(text) {
+    return /[\u3400-\u9fff]/.test(text || '');
+  }
+
+  function translateUnitName(text) {
+    let result = String(text || '');
+    UNIT_NAMES.forEach(function (entry) {
+      result = result.split(entry[0]).join(entry[1]);
+    });
+    return result;
+  }
+
+  function translateTerrainName(text) {
+    let result = String(text || '');
+    TERRAIN_NAMES.forEach(function (entry) {
+      result = result.split(entry[0]).join(entry[1]);
+    });
+    return result;
+  }
+
+  function translateBonus(text) {
+    return String(text || '')
+      .replace(/夹击/g, 'flanked')
+      .replace(/围攻/g, 'surrounded')
+      .replace(/，/g, ', ');
+  }
+
+  function translateNamesInText(text) {
+    let result = translateUnitName(text);
+    for (let i = 0; i < DATA.phrases.length; i++) {
+      const pair = DATA.phrases[i];
+      if (pair.zh.length < 2) continue;
+      result = result.split(pair.zh).join(pair.en);
+    }
+    return result;
+  }
+
+  function translateLogText(text) {
+    if (!hasChinese(text)) return text;
+    let m;
+
+    m = text.match(/^(.+?) 移动到 ([A-Z]\d+)。$/);
+    if (m) return translateUnitName(m[1]) + ' moves to ' + m[2] + '.';
+
+    m = text.match(/^(.+?) 攻击 (.+?)(（.*?）)?：耐力 (\d+)→(\d+)。$/);
+    if (m) {
+      return translateUnitName(m[1]) + ' attacks ' + translateUnitName(m[2]) +
+        (m[3] ? ' (' + translateBonus(m[3].slice(1, -1)) + ')' : '') +
+        ': stamina ' + m[4] + '→' + m[5] + '.';
+    }
+
+    m = text.match(/^(.+?) 的击退被阻挡，留在原地。$/);
+    if (m) return translateUnitName(m[1]) + "'s push is blocked; stays in place.";
+
+    m = text.match(/^(.+?) 被击退到 ([A-Z]\d+)。$/);
+    if (m) return translateUnitName(m[1]) + ' is pushed to ' + m[2] + '.';
+
+    m = text.match(/^(.+?) 可以被击退到多个方向，等待攻击方选择。$/);
+    if (m) return translateUnitName(m[1]) + ' can be pushed in several directions; waiting for the attacker to choose.';
+
+    m = text.match(/^(.+?) 在力竭状态下遭到近战攻击，被捕！$/);
+    if (m) return translateUnitName(m[1]) + ' is arrested by a melee attack while exhausted!';
+
+    m = text.match(/^(.+?) 在力竭状态下遭到近战攻击，退出战斗。$/);
+    if (m) return translateUnitName(m[1]) + ' is removed by a melee attack while exhausted.';
+
+    m = text.match(/^(.+?) 在力竭状态下遭到正下方攻击，被击落！$/);
+    if (m) return translateUnitName(m[1]) + ' is shot down from directly below while exhausted!';
+
+    m = text.match(/^(.+?) 结束激活。$/);
+    if (m) return translateUnitName(m[1]) + ' ends activation.';
+
+    m = text.match(/^(.+?) 强行军：耐力 (\d+)→(\d+)，本回合移动力 \+1。$/);
+    if (m) return translateUnitName(m[1]) + ' uses Forced March: stamina ' + m[2] + '→' + m[3] + ', +1 movement this turn.';
+
+    m = text.match(/^(.+?) 撤销强行军：耐力恢复为 (\d+)。$/);
+    if (m) return translateUnitName(m[1]) + ' cancels Forced March: stamina restored to ' + m[2] + '.';
+
+    m = text.match(/^(.+?) 破障（([A-Z]\d+)）：(.+?) → (.+?)。$/);
+    if (m) return translateUnitName(m[1]) + ' breaches ' + m[2] + ': ' + translateTerrainName(m[3]) + ' → ' + translateTerrainName(m[4]) + '.';
+
+    m = text.match(/^(.+?) 拆除路障（([A-Z]\d+)），形成缺口。$/);
+    if (m) return translateUnitName(m[1]) + ' dismantles the barricade at ' + m[2] + ', creating a gap.';
+
+    m = text.match(/^(.+?) 开始在 ([A-Z]\d+) 设立路障。下一回合该单位不能激活；若被击退，施工失败。$/);
+    if (m) return translateUnitName(m[1]) + ' starts building a barricade at ' + m[2] + '. This unit cannot activate next round; if pushed, construction fails.';
+
+    m = text.match(/^(.+?) 处于屏蔽范围内，未增加舆论压力。$/);
+    if (m) return translateUnitName(m[1]) + " is inside a jammer's range and does not increase pressure.";
+
+    m = text.match(/^(.+?) 在充电桩充电，电量恢复至 (\d+)\/(\d+)。$/);
+    if (m) return translateUnitName(m[1]) + ' charges at the station: charge restored to ' + m[2] + '/' + m[3] + '.';
+
+    m = text.match(/^(.+?) 电量耗尽，坠毁。$/);
+    if (m) return translateUnitName(m[1]) + ' runs out of charge and crashes.';
+
+    m = text.match(/^(.+?) 电量下降至 (\d+)\/(\d+)。$/);
+    if (m) return translateUnitName(m[1]) + ' charge drops to ' + m[2] + '/' + m[3] + '.';
+
+    m = text.match(/^回合结束休整：(.+) 各回复 1 点耐力。$/);
+    if (m) {
+      const names = m[1].split('、').map(function (name) {
+        const inner = name.match(/^(.+?)（(\d+)\/(\d+)）$/);
+        return inner ? translateUnitName(inner[1]) + ' (' + inner[2] + '/' + inner[3] + ')' : translateUnitName(name);
+      }).join(', ');
+      return 'End-of-round rest: ' + names + ' each recover 1 stamina.';
+    }
+
+    m = text.match(/^(.+?) 发动串联平衡（(\d+) 人，总耐力 (\d+)）：(.*?)(；回复最低者 (.+?) (\d+) 点耐力)?。$/);
+    if (m) {
+      const summary = m[4].split(/[，、]/).map(function (entry) {
+        const inner = entry.match(/^(.+?) (\d+)\/(\d+)$/);
+        return inner ? translateUnitName(inner[1]) + ' ' + inner[2] + '/' + inner[3] : translateUnitName(entry);
+      }).join(', ');
+      const heal = m[5] ? '; heals lowest-unit ' + translateUnitName(m[6]) + ' by ' + m[7] + ' stamina' : '';
+      return translateUnitName(m[1]) + ' uses Coordinated Balance (' + m[2] + ' units, total stamina ' + m[3] + '): ' + summary + heal + '.';
+    }
+
+    m = text.match(/^警方使用事件卡「(.+?)」：舆论压力 (\d+)→(\d+)。$/);
+    if (m) return 'Police use Event Card "' + m[1] + '": public pressure ' + m[2] + '→' + m[3] + '.';
+
+    m = text.match(/^工人方使用事件卡「(.+?)」：所有被串联单位回复 1 点耐力。$/);
+    if (m) return 'Workers use Event Card "' + m[1] + '": all linked units recover 1 stamina.';
+
+    m = text.match(/^舆论结算：(\d+) 名信息员未被屏蔽，压力 \+(\d+)（(\d+)\/(\d+)）。$/);
+    if (m) return 'Pressure: ' + m[1] + ' Info Officer(s) unjammed, pressure +' + m[2] + ' (' + m[3] + '/' + m[4] + ').';
+
+    m = text.match(/^第 (\d+) 回合开始。警察方先行动。$/);
+    if (m) return 'Round ' + m[1] + ' begins. Police move first.';
+
+    m = text.match(/^第 (\d+) 回合结束，舆论压力未满 (\d+)。双方接受妥协，对局结束。$/);
+    if (m) return 'Round ' + m[1] + ' ends with pressure below ' + m[2] + '. Both sides accept a compromise; the game ends.';
+
+    m = text.match(/^警察阶段结束，工人阶段开始。$/);
+    if (m) return 'Police phase ends. Workers\' phase begins.';
+
+    m = text.match(/^双方部署完成。第 1 回合开始，警察方先行动。$/);
+    if (m) return 'Deployment complete. Round 1 begins. Police move first.';
+
+    m = text.match(/^路障施工完成：(.+?) 变为路障。$/);
+    if (m) return 'Barricade complete: ' + m[1] + ' is now a barricade.';
+
+    m = text.match(/^路障施工受阻：(.+?) 被单位占据，未能成功设立路障。$/);
+    if (m) return 'Barricade blocked: ' + m[1] + ' is occupied by a unit.';
+
+    m = text.match(/^路障施工失败：(.+?) 的地形已经改变。$/);
+    if (m) return 'Barricade failed: the terrain at ' + m[1] + ' has changed.';
+
+    m = text.match(/^路障施工失败：(.+?) 已不在目标格旁。$/);
+    if (m) return 'Barricade failed: ' + translateUnitName(m[1]) + ' is no longer adjacent to the target tile.';
+
+    m = text.match(/^(.+?) 被移除，正在准备的路障施工中止。$/);
+    if (m) return translateUnitName(m[1]) + ' is removed; barricade construction is cancelled.';
+
+    m = text.match(/^(.+?) 被击退，正在准备的路障施工失败。$/);
+    if (m) return translateUnitName(m[1]) + ' is pushed; barricade construction fails.';
+
+    m = text.match(/^(.+?) 失去自由。工人方失败。$/);
+    if (m) return 'All organizers are in custody. Workers lose.';
+
+    return null;
+  }
+
+  function translateText(text) {
+    if (language === 'zh') return text;
+    if (!text || !hasChinese(text)) return text;
+    const trimmed = String(text).replace(/\s+/g, ' ').trim();
+    if (!trimmed) return text;
+    let countMatch = trimmed.match(/^(\d+) 条$/);
+    if (countMatch) return countMatch[1] + (countMatch[1] === '1' ? ' item' : ' items');
+    countMatch = trimmed.match(/^(\d+) 人$/);
+    if (countMatch) return countMatch[1] + ' people';
+    countMatch = trimmed.match(/^(\d+) 个$/);
+    if (countMatch) return countMatch[1] + ' units';
+    if (Object.prototype.hasOwnProperty.call(DATA.exact, trimmed)) return DATA.exact[trimmed];
+    const log = translateLogText(trimmed);
+    if (log) return log;
+    let result = text;
+    for (let i = 0; i < DATA.phrases.length; i++) {
+      const pair = DATA.phrases[i];
+      if (pair.zh.length < 2) continue;
+      if (result.indexOf(pair.zh) >= 0) result = result.split(pair.zh).join(pair.en);
+    }
+    return result;
+  }
+
+  function shouldSkipElement(element) {
+    if (!element || element.nodeType !== 1) return false;
+    if (SKIP_TAGS[element.tagName]) return true;
+    if (element.hasAttribute && element.hasAttribute('data-no-i18n')) return true;
+    return false;
+  }
+
+  function translateTextNode(node) {
+    if (!node || node.nodeType !== 3) return;
+    const parent = node.parentNode;
+    if (parent && parent.nodeType === 1 && shouldSkipElement(parent)) return;
+    const value = node.nodeValue;
+    if (!value || !hasChinese(value)) return;
+    const leading = value.match(/^\s*/)[0];
+    const trailing = value.match(/\s*$/)[0];
+    const core = value.slice(leading.length, value.length - trailing.length);
+    if (!core) return;
+    const translated = translateText(core);
+    if (!translated || translated === core) return;
+    const next = leading + translated + trailing;
+    if (next === value) return;
+    originalText.set(node, { zh: value, en: next });
+    node.nodeValue = next;
+  }
+
+  function translateAttrs(element) {
+    if (!element || element.nodeType !== 1 || shouldSkipElement(element)) return;
+    if (element.closest && element.closest('[data-no-i18n]')) return;
+    let map = originalAttrs.get(element);
+    for (let i = 0; i < ATTRS.length; i++) {
+      const name = ATTRS[i];
+      const value = element.getAttribute(name);
+      if (!value || !hasChinese(value)) continue;
+      const translated = translateText(value);
+      if (!translated || translated === value) continue;
+      if (!map) { map = {}; originalAttrs.set(element, map); }
+      map[name] = { zh: value, en: translated };
+      element.setAttribute(name, translated);
+    }
+  }
+
+  function walkElement(element) {
+    if (!element || element.nodeType !== 1 || shouldSkipElement(element)) return;
+    translateAttrs(element);
+    for (let child = element.firstChild; child; child = child.nextSibling) {
+      if (child.nodeType === 3) translateTextNode(child);
+      else if (child.nodeType === 1) walkElement(child);
+    }
+  }
+
+  function walkRestore(element) {
+    if (!element) return;
+    if (element.nodeType === 3) {
+      const data = originalText.get(element);
+      if (data && element.nodeValue === data.en) element.nodeValue = data.zh;
+      return;
+    }
+    if (element.nodeType !== 1) return;
+    for (let child = element.firstChild; child; child = child.nextSibling) walkRestore(child);
+    const map = originalAttrs.get(element);
+    if (map) {
+      Object.keys(map).forEach(function (name) {
+        const data = map[name];
+        if (element.getAttribute(name) === data.en) element.setAttribute(name, data.zh);
+      });
+    }
+  }
+
+  function applyDom(root) {
+    if (language !== 'en') return;
+    walkElement(root || document.body);
+  }
+
+  function restoreDom(root) {
+    walkRestore(root || document.body);
+  }
+
+  function startObserver() {
+    if (observer || !document.body || typeof MutationObserver === 'undefined') return;
+    observer = new MutationObserver(function (mutations) {
+      if (language !== 'en' || applying) return;
+      applying = true;
+      try {
+        mutations.forEach(function (mutation) {
+          if (mutation.type === 'characterData') translateTextNode(mutation.target);
+          else if (mutation.type === 'attributes') translateAttrs(mutation.target);
+          else if (mutation.type === 'childList') {
+            mutation.addedNodes.forEach(function (node) {
+              if (node.nodeType === 3) translateTextNode(node);
+              else if (node.nodeType === 1) walkElement(node);
+            });
+          }
+        });
+      } finally {
+        applying = false;
+      }
+    });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ATTRS
+    });
+  }
+
+  function stopObserver() {
+    if (observer) {
+      observer.disconnect();
+      observer = null;
+    }
+  }
+
+  function notify() {
+    listeners.slice().forEach(function (fn) {
+      try { fn(language); } catch (e) {}
+    });
+  }
+
+  function updateDocumentLanguage() {
+    document.documentElement.lang = language === 'en' ? 'en' : 'zh-CN';
+    document.title = language === 'en'
+      ? 'Factory Standoff Simulator · Hex Wargame Prototype'
+      : '工厂对峙模拟器 · 六边形兵棋原型';
+  }
+
+  function setLanguage(next) {
+    next = SUPPORTED.indexOf(next) >= 0 ? next : 'zh';
+    if (next === language) {
+      updateDocumentLanguage();
+      return;
+    }
+    stopObserver();
+    if (next === 'zh') {
+      language = 'zh';
+      restoreDom();
+      updateDocumentLanguage();
+      notify();
+    } else {
+      language = 'en';
+      updateDocumentLanguage();
+      notify();
+      applyDom();
+    }
+    try { window.localStorage.setItem(STORAGE_KEY, language); } catch (e) {}
+    startObserver();
+  }
+
+  function init() {
+    updateDocumentLanguage();
+    if (language === 'en') applyDom();
+    startObserver();
+  }
+
+  window.FactoryI18n = {
+    getLanguage: function () { return language; },
+    setLanguage: setLanguage,
+    t: translateText,
+    translateText: translateText,
+    translateUnitName: translateUnitName,
+    translateLogText: translateLogText,
+    applyDom: applyDom,
+    restoreDom: restoreDom,
+    onChange: function (fn) {
+      if (typeof fn === 'function') listeners.push(fn);
+    }
+  };
+
+  init();
+})();

@@ -30,6 +30,8 @@ namespace FactoryStandoffDesktop
         private readonly string smokeOut;
         private readonly string userDataOverride;
         private bool smokeDone;
+        private FileStream saveStream;
+        private string savePath;
 
         public MainForm(string[] args)
         {
@@ -55,6 +57,12 @@ namespace FactoryStandoffDesktop
             Controls.Add(webView);
 
             Load += OnFormLoad;
+            FormClosing += OnFormClosing;
+        }
+
+        private void OnFormClosing(object sender, FormClosingEventArgs e)
+        {
+            CloseSaveStream(true);
         }
 
         private async void OnFormLoad(object sender, EventArgs e)
@@ -87,6 +95,7 @@ namespace FactoryStandoffDesktop
                 core.NavigationStarting += OnNavigationStarting;
                 core.DownloadStarting += OnDownloadStarting;
                 core.NavigationCompleted += OnNavigationCompleted;
+                core.WebMessageReceived += OnWebMessageReceived;
 
                 webView.Source = new Uri("https://app.local/index.html?desktop=1");
             }
@@ -143,6 +152,161 @@ namespace FactoryStandoffDesktop
             OpenExternal(uri);
         }
 
+        private void OnWebMessageReceived(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            string message = e.TryGetWebMessageAsString();
+            if (string.IsNullOrEmpty(message)) return;
+
+            if (message == "fs-save-ping")
+            {
+                PostWebMessage("fs-save-pong");
+                return;
+            }
+            if (message.StartsWith("fs-save-begin|", StringComparison.Ordinal))
+            {
+                BeginHostSave(message.Substring("fs-save-begin|".Length));
+                return;
+            }
+            if (message.StartsWith("fs-save-chunk|", StringComparison.Ordinal))
+            {
+                if (saveStream == null)
+                {
+                    PostWebMessage("fs-save-error|No active save.");
+                    return;
+                }
+                try
+                {
+                    byte[] data = Convert.FromBase64String(message.Substring("fs-save-chunk|".Length));
+                    saveStream.Write(data, 0, data.Length);
+                }
+                catch (Exception ex)
+                {
+                    CloseSaveStream(true);
+                    PostWebMessage("fs-save-error|" + CleanMessage(ex.Message));
+                }
+                return;
+            }
+            if (message == "fs-save-end")
+            {
+                if (saveStream == null)
+                {
+                    PostWebMessage("fs-save-error|No active save.");
+                    return;
+                }
+                string completedPath = savePath;
+                try
+                {
+                    saveStream.Flush();
+                    CloseSaveStream(false);
+                    savePath = null;
+                    PostWebMessage("fs-save-finished|" + completedPath);
+                }
+                catch (Exception ex)
+                {
+                    CloseSaveStream(true);
+                    PostWebMessage("fs-save-error|" + CleanMessage(ex.Message));
+                }
+                return;
+            }
+            if (message == "fs-save-cancel")
+            {
+                CloseSaveStream(true);
+                PostWebMessage("fs-save-cancel");
+            }
+        }
+
+        private void BeginHostSave(string payload)
+        {
+            if (saveStream != null)
+            {
+                PostWebMessage("fs-save-error|A save is already in progress.");
+                return;
+            }
+            string language = "zh";
+            string suggested = "factory-standoff-export.json";
+            int separator = payload.IndexOf('|');
+            if (separator >= 0)
+            {
+                language = payload.Substring(0, separator);
+                suggested = payload.Substring(separator + 1);
+            }
+            else if (!string.IsNullOrEmpty(payload))
+            {
+                suggested = payload;
+            }
+            suggested = Path.GetFileName(suggested ?? string.Empty);
+            if (string.IsNullOrWhiteSpace(suggested)) suggested = "factory-standoff-export.json";
+
+            using (SaveFileDialog dialog = new SaveFileDialog())
+            {
+                bool english = string.Equals(language, "en", StringComparison.OrdinalIgnoreCase);
+                dialog.Title = english ? "Save file" : "保存文件";
+                dialog.FileName = suggested;
+                dialog.InitialDirectory = GetDownloadsFolder();
+                dialog.Filter = english
+                    ? "JSON files (*.json)|*.json|All files (*.*)|*.*"
+                    : "JSON 文件 (*.json)|*.json|所有文件 (*.*)|*.*";
+                dialog.DefaultExt = "json";
+                dialog.AddExtension = true;
+                dialog.OverwritePrompt = true;
+                if (dialog.ShowDialog(this) != DialogResult.OK)
+                {
+                    PostWebMessage("fs-save-cancel");
+                    return;
+                }
+                try
+                {
+                    savePath = dialog.FileName;
+                    saveStream = new FileStream(savePath, FileMode.Create, FileAccess.Write, FileShare.None);
+                    PostWebMessage("fs-save-ready");
+                }
+                catch (Exception ex)
+                {
+                    savePath = null;
+                    saveStream = null;
+                    PostWebMessage("fs-save-error|" + CleanMessage(ex.Message));
+                }
+            }
+        }
+
+        private string GetDownloadsFolder()
+        {
+            string downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            if (Directory.Exists(downloads)) return downloads;
+            return Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        }
+
+        private void PostWebMessage(string message)
+        {
+            try
+            {
+                if (webView != null && webView.CoreWebView2 != null)
+                {
+                    webView.CoreWebView2.PostWebMessageAsString(message);
+                }
+            }
+            catch (Exception) { }
+        }
+
+        private void CloseSaveStream(bool deleteFile)
+        {
+            if (saveStream != null)
+            {
+                try { saveStream.Dispose(); } catch (Exception) { }
+                saveStream = null;
+            }
+            if (deleteFile && !string.IsNullOrEmpty(savePath))
+            {
+                try { File.Delete(savePath); } catch (Exception) { }
+                savePath = null;
+            }
+        }
+
+        private static string CleanMessage(string message)
+        {
+            return (message ?? string.Empty).Replace("|", " ").Replace("\r", " ").Replace("\n", " ");
+        }
+
         private void OnDownloadStarting(object sender, CoreWebView2DownloadStartingEventArgs e)
         {
             if (smokeTest)
@@ -164,8 +328,10 @@ namespace FactoryStandoffDesktop
             {
                 dialog.Title = "保存文件";
                 dialog.FileName = suggested;
-                dialog.InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-                dialog.Filter = "地图文件 (*.json)|*.json|所有文件 (*.*)|*.*";
+                dialog.InitialDirectory = GetDownloadsFolder();
+                dialog.Filter = "JSON 文件 (*.json)|*.json|所有文件 (*.*)|*.*";
+                dialog.DefaultExt = "json";
+                dialog.AddExtension = true;
                 dialog.OverwritePrompt = true;
 
                 if (dialog.ShowDialog(this) == DialogResult.OK)

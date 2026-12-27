@@ -4,7 +4,7 @@
 
 ![游戏启动界面](prototype/preview-start.png)
 
-*启动界面：写实的工人、组织者、警察、水炮车、工程车和无人机对峙背景，底部功能关键词已移除；保留快速开始、新手教程、联机对战、规则速览、读取存档与随机政治格言，格言可点击“刷新格言”切换。*
+*启动界面：左侧红底黄色交叉锤子与扳手，右侧蓝底白色警徽，中央为闪电形黄黑条纹警戒带和白色描边；底部功能关键词已移除，保留快速开始、新手教程、联机对战、规则速览、读取存档与随机政治格言，格言可点击“刷新格言”切换。*
 
 ![新手教程](prototype/preview-tutorial.png)
 
@@ -56,7 +56,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 输出位于 `desktop/webview2/dist/`：
 
 - `Factory Standoff Simulator/Factory Standoff Simulator.exe`
-- `Factory-Standoff-Simulator-0.18.0-win32-x64.zip`
+- `Factory-Standoff-Simulator-0.19.0-win32-x64.zip`
 
 桌面版需要 Windows 10/11、.NET Framework 4.8 和 Microsoft Edge WebView2 Runtime（Windows 11 通常已内置）。本地地图保存在 WebView2 用户数据目录；地图导出使用系统保存对话框；桌面房主复制的邀请链接会使用公开网页地址，网页玩家也能加入。当前可执行程序未签名，SmartScreen 可能提示；签名和 Steamworks 集成属于后续发布步骤。详见 [desktop/README.md](desktop/README.md)。
 
@@ -86,10 +86,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 | [prototype/preview-start.png](prototype/preview-start.png) | 启动界面截图 |
 | [prototype/preview-tutorial.png](prototype/preview-tutorial.png) | 新手教程截图 |
 | [prototype/preview-save.png](prototype/preview-save.png) | 本地存档界面截图 |
-| [prototype/assets/worker-silhouette.svg](prototype/assets/worker-silhouette.svg) | 启动界面工人剪影素材 |
-| [prototype/assets/organizer-silhouette.svg](prototype/assets/organizer-silhouette.svg) | 启动界面组织者剪影素材 |
-| [prototype/assets/drone-silhouette.png](prototype/assets/drone-silhouette.png) | 启动界面无人机剪影素材 |
-| [prototype/assets/CREDITS.md](prototype/assets/CREDITS.md) | 背景剪影素材来源与许可 |
 | [prototype/preview-setup.png](prototype/preview-setup.png) | 新对局设置截图 |
 | [prototype/preview-deploy.png](prototype/preview-deploy.png) | 自由部署阶段截图 |
 | [prototype/preview-editor.png](prototype/preview-editor.png) | 地图工坊截图 |
@@ -170,14 +166,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 - **限制**：联机对局和复盘模式下不能使用本地存档；写入失败时会显示本地存储错误。
 - **主菜单**：开始游戏后顶栏新增“主菜单”按钮。返回主菜单会暂停 AI 计时器并保留当前对局，主菜单会显示“继续当前对局”。
 - **联机返回**：联机中返回主菜单会先确认，然后离开房间；当前棋盘会保留为本地双人同屏。
-- **主界面背景**：启动界面使用内嵌矢量插图，左侧为举牌的工人群像，右侧为持盾的警察队列，中间为工厂和路障；插图位于界面文字后方，不拦截点击。
-
-### 背景素材与许可
-
-- 工人剪影：Openclipart “Protester” by `worker`，Public Domain；本项目改为单色并叠加安全帽。来源：https://openclipart.org/detail/213870/protester
-- 组织者剪影：Openclipart “Woman protester demonstrator” by `nerdy`，Public Domain。来源：https://openclipart.org/detail/349672/woman-protester-demonstrator
-- 无人机剪影：根据项目所有者提供的参考图转换并裁切为透明剪影。
-- 其余矢量场景（警察、水炮车、工程车、工厂、围栏、路障）为项目内绘制。
+- **主界面背景**：启动界面使用内嵌 SVG 矢量背景：左侧红底黄色交叉锤子和扳手，右侧蓝底白色警徽，分界处为闪电形黄黑条纹警戒带，并与左右区域用白色描边分隔；背景位于界面文字后方，不拦截点击。
 
 ## 规则速览
 

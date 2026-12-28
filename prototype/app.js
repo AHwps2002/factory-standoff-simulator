@@ -5153,7 +5153,7 @@
     if (online.role !== 'host' && online.role !== 'guest') return;
     if (action !== 'egg' && action !== 'flower') return;
     const now = Date.now();
-    if (now - lastInteractionAt < 650) return;
+    if (now - lastInteractionAt < 100) return;
     const selfId = onlineSelfPlayerId();
     if (!selfId || !targetId || targetId === selfId) return;
     if (!currentPlayers().some(function (player) { return player.id === targetId; })) return;

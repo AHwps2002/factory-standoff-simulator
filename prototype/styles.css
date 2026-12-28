@@ -5439,3 +5439,15 @@ body[data-theme="light"] .terrain-head span {
   width: 56px;
   height: 56px;
 }
+
+/* Keep player strips free of interaction-triggered scrollbars. */
+.game-center > .player-cards {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.game-center > .player-cards::-webkit-scrollbar {
+  display: none;
+}

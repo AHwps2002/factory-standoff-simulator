@@ -17,9 +17,11 @@ Open:
 
 The distribution zip is:
 
-`webview2/dist/Factory-Standoff-Simulator-0.25.0-win32-x64.zip`
+`webview2/dist/Factory-Standoff-Simulator-0.25.1-win32-x64.zip`
 
-The executable is currently unsigned. Windows SmartScreen may show a warning until a code-signing certificate is configured.
+The executable is signed with an Authenticode certificate (`CN=Factory Standoff Simulator, O=AHwps2002`) and shows the publisher as **Factory Standoff Simulator**. The certificate is self-signed; on a machine that has never trusted it, run `Install-PublisherCertificate.ps1` from the distribution folder once (current-user trust, no administrator rights) to avoid the “Unknown publisher” prompt.
+
+For public distribution without any publisher warning, replace the self-signed certificate with a publicly trusted code-signing certificate or a trusted signing service. The signing setup is documented in `codesign/README.md`.
 
 ## Build
 
@@ -33,7 +35,9 @@ The build script:
 1. Copies the web prototype into the app's `web/` folder.
 2. Downloads the WebView2 SDK into `webview2/packages/` if needed.
 3. Compiles the WinForms host with the .NET Framework C# compiler.
-4. Writes the unpacked app and a portable zip under `webview2/dist/`.
+4. Signs the executable with the certificate in `codesign/` (skip with `-SkipSign`).
+5. Copies the public publisher certificate and its install script into the app folder.
+6. Writes the unpacked app and a portable zip under `webview2/dist/`.
 
 If the WebView2 SDK download is blocked, download `Microsoft.Web.WebView2` 1.0.4443.33 from NuGet and place the extracted package at `desktop/webview2/packages/Microsoft.Web.WebView2.1.0.4443.33/`.
 

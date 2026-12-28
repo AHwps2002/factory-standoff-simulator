@@ -1,7 +1,12 @@
-Factory Standoff Simulator 0.25.0
+Factory Standoff Simulator 0.25.1
 
 Run:
   Factory Standoff Simulator.exe
+
+Publisher:
+  The executable is signed by "Factory Standoff Simulator".
+  On a new machine, run Install-PublisherCertificate.ps1 once to trust the
+  included self-signed publisher certificate for the current user.
 
 Requirements:
   - Windows 10 or Windows 11 (x64)

@@ -1,5 +1,6 @@
 param(
-  [string]$Version
+  [string]$Version,
+  [switch]$SkipSign
 )
 
 $ErrorActionPreference = 'Stop'
@@ -80,6 +81,29 @@ if ($LASTEXITCODE -ne 0) {
   throw "C# compilation failed with exit code $LASTEXITCODE"
 }
 
+$signature = $null
+if (-not $SkipSign) {
+  & (Join-Path $webviewDir 'sign.ps1') -FilePath $exe
+  $signature = Get-AuthenticodeSignature -LiteralPath $exe
+  if (-not $signature -or $signature.Status -ne 'Valid') {
+    throw 'The executable signature is not valid.'
+  }
+}
+
+$certFile = Join-Path $desktopDir 'codesign\FactoryStandoffSimulator.cer'
+$installCertScript = Join-Path $desktopDir 'codesign\Install-PublisherCertificate.ps1'
+if (Test-Path -LiteralPath $certFile) {
+  Copy-Item -LiteralPath $certFile -Destination (Join-Path $outDir 'FactoryStandoffSimulator.cer') -Force
+}
+if (Test-Path -LiteralPath $installCertScript) {
+  Copy-Item -LiteralPath $installCertScript -Destination (Join-Path $outDir 'Install-PublisherCertificate.ps1') -Force
+}
+
+$signatureLine = if ($signature) {
+  "Signature: Valid ($($signature.SignerCertificate.Subject))"
+} else {
+  'Signature: skipped'
+}
 @"
 Factory Standoff Simulator $Version
 Windows x64 / .NET Framework 4.8 + WebView2
@@ -87,6 +111,7 @@ Windows x64 / .NET Framework 4.8 + WebView2
 Renderer files: web\
 WebView2 SDK: $sdkVersion
 Build date: $([DateTime]::UtcNow.ToString('o'))
+$signatureLine
 "@ | Set-Content -Encoding utf8 (Join-Path $outDir 'BUILD_INFO.txt')
 
 $zip = Join-Path $webviewDir ("dist\Factory-Standoff-Simulator-{0}-win32-x64.zip" -f $Version)

@@ -2,7 +2,7 @@
 
 > 英文名：**Factory Standoff Simulator**  
 > 副标题：一场关于工厂大门的非对称兵棋  
-> 版本：0.25.0 规则草案 + 可玩原型  
+> 版本：0.25.1 规则草案 + 可玩原型  
 > 类型：单人 / 双人 / 联机、零随机、回合制、六边形网格兵棋
 
 ![工人阶段视角](prototype/preview.png)
@@ -582,7 +582,7 @@ AI 会在条件合适时使用事件卡：警方在压力接近上限时使用�
 
 ## 10. 平衡旋钮与可选规则
 
-当前数值是 0.25.0 版设计值，尚未经过大量对局统计。建议按以下顺序调整：
+当前数值是 0.25.1 版设计值，尚未经过大量对局统计。建议按以下顺序调整：
 
 | 想解决的问题 | 优先调整 |
 | --- | --- |
@@ -677,7 +677,7 @@ AI 会在条件合适时使用事件卡：警方在压力接近上限时使用�
 - **Windows 外壳**：使用 .NET Framework 4.8 WinForms 宿主和系统 Microsoft Edge WebView2 运行现有网页原型，避免打包整套 Chromium；需要 Windows 10/11 x64、.NET Framework 4.8 和 WebView2 Runtime。
 - **本地集成**：WebView2 用户数据目录保存地图与设置；外部链接交给默认浏览器；桌面默认使用本地虚拟主机加载，因此联机邀请与观战链接会回退到公开网页地址。
 - **文件导出**：网页通过 `postMessage` 与桌面宿主建立分块保存协议。宿主弹出原生保存对话框，默认定位到下载文件夹，Base64 分块写入 UTF-8 JSON；失败时返回明确错误，不再依赖 WebView2 下载权限。网页版优先使用 File System Access API，失败时回退到浏览器下载。
-- **构建**：`desktop/webview2/build.ps1` 复制网页资源、下载 WebView2 SDK、编译宿主并生成未打包目录和可分发 zip。该目录可作为后续 SteamPipe 的 Windows depot 基础。
+- **构建与签名**：`desktop/webview2/build.ps1` 复制网页资源、下载 WebView2 SDK、编译宿主、调用 `sign.ps1` 签名可执行文件，并把发布者证书与信任脚本一起放入发行目录，最后生成 zip。当前使用自签名证书 `CN=Factory Standoff Simulator, O=AHwps2002`；本机当前用户已信任该证书，其他机器可运行发行包内的 `Install-PublisherCertificate.ps1`。公开分发需公共 CA 证书。该目录可作为后续 SteamPipe 的 Windows depot 基础。
 - **尚未完成的发行层**：Steamworks 成就、Steam Cloud、Steam Lobby/P2P 与 Workshop 地图分享，以及代码签名和安装器（MSIX/NSIS 等）。当前版本是可直接运行的未签名便携版。
 
 ### 11.6 战报与复盘

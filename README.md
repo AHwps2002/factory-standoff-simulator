@@ -60,7 +60,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 输出位于 `desktop/webview2/dist/`：
 
 - `Factory Standoff Simulator/Factory Standoff Simulator.exe`
-- `Factory-Standoff-Simulator-0.31.0-win32-x64.zip`
+- `Factory-Standoff-Simulator-0.32.0-win32-x64.zip`
 
 桌面版需要 Windows 10/11、.NET Framework 4.8 和 Microsoft Edge WebView2 Runtime（Windows 11 通常已内置）。本地地图保存在 WebView2 用户数据目录；地图导出使用系统保存对话框；桌面房主复制的邀请链接会使用公开网页地址，网页玩家也能加入。可执行程序已使用 Authenticode 证书签名，发布者显示为 **Factory Standoff Simulator**；该证书为项目自签名证书，新机器首次运行前可执行发行包内的 `Install-PublisherCertificate.ps1` 信任该证书（当前用户范围，无需管理员权限）。公开分发若希望完全避免 SmartScreen，需要换用公共 CA 代码签名证书或可信签名服务。详见 [desktop/README.md](desktop/README.md) 和 [desktop/codesign/README.md](desktop/codesign/README.md)。
 
@@ -177,7 +177,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 
 ### 全屏界面、配色主题与头像互动
 
-对局界面改为全屏三栏布局：左侧是可部署/当前阵营单位列表、事件卡和小地图；中间上方是敌方阵营玩家、地图和下方我方阵营玩家；右侧是菜单栏、战报、地形与图例；底部是当前单位信息和技能栏。地图默认按可用高度完整显示，缩放后可以拖动平移；剧情关卡开始时，关卡引言会在地图上的半透明对话框区域短暂显示。
+对局界面改为全屏三栏布局：左侧是可部署/当前阵营单位列表、事件卡和小地图；中间上方是敌方阵营玩家、地图和下方我方阵营玩家；右侧是菜单栏、战报、地形与图例；底部是当前单位栏，分为“单位名称/图标”“单位属性”和“单位技能”三块。单位介绍不再占用底部空间，技能改为方形图标网格，全部技能无需滚动即可看到。
+
+地图默认按可用高度完整显示，缩放后可以拖动平移；剧情关卡开始时，关卡引言会在地图上的半透明对话框区域短暂显示。
 
 主菜单和游戏内菜单都提供“设置”。设置中可以修改游戏配色主题（深色、浅色、档案黄、高对比），也可以切换按阵营或按玩家编号分配单位与玩家卡配色；设置会保存在浏览器本地。
 

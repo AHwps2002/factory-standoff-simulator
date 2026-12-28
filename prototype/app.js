@@ -5730,7 +5730,6 @@
           '</div>' +
         '</div>' +
         '<div class="badge-row"><span class="badge badge-' + sel.side + '">' + esc(E.getSideName(sel.side)) + '</span><span class="badge">' + esc(def.label) + (sel.airborne ? ' · 空中单位' : '') + '</span></div>' +
-        '<div class="ability-box ' + sel.side + '"><strong><span class="ability-icon">' + esc(def.abilityIcon || '·') + '</span>能力</strong><p>' + esc(def.desc) + '</p></div>' +
         '<div class="action-list"><button class="btn btn-small btn-ghost" type="button" data-action="cancel-deploy">返回部署列表</button></div>' +
         '<p class="action-note">请点击棋盘上绿色高亮的己方部署区格子。部署后仍可继续选择下一个单位。</p>' +
       '</div>';
@@ -5875,84 +5874,79 @@
       abilityDynamic.push('相邻可拆除地形 ' + dismantleOptions.length + ' 处。');
     }
 
-    let actionHtml = '';
+    const skillButtons = [];
+    const addSkill = function (icon, label, action, disabled, title, warn) {
+      skillButtons.push({
+        icon: icon,
+        label: label,
+        action: action,
+        disabled: !!disabled,
+        title: (label || action) + (title ? ' · ' + title : ''),
+        warn: !!warn
+      });
+    };
     if (actionMode) {
       const modeName = actionMode === 'breach' ? '破障/破拆' : (actionMode === 'build' ? '设立路障' : (actionMode === 'charger' ? '修建充电桩' : '拆除/破坏'));
-      actionHtml +=
-        '<div class="action-list">' +
-          '<button class="btn btn-small btn-warn" type="button" data-action="cancel-mode">取消' + modeName + '选择 <span class="btn-key">Esc</span></button>' +
-        '</div>' +
-        '<p class="action-note">请在地图上点击高亮地形。选中的单位还没有消耗行动。</p>';
+      addSkill('✕', '取消', 'cancel-mode', false, '取消' + modeName + '选择（Esc）', true);
     } else {
-      const buttons = [];
-      if (E.canBoost(game, sel.id)) {
-        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="boost">强行军 <span class="btn-key">−1 耐力 / +1 移动</span></button>');
-      }
-      if (E.canUndoForceMarch(game, sel.id)) {
-        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="undo-boost">撤销强行军 <span class="btn-key">恢复 1 耐力</span></button>');
-      }
+      if (E.canBoost(game, sel.id)) addSkill('⏩', '强行军', 'boost', false, '−1 耐力 / +1 移动');
+      if (E.canUndoForceMarch(game, sel.id)) addSkill('↩', '撤销强行军', 'undo-boost', false, '恢复 1 耐力');
       if (sel.type === 'organizer') {
-        const canBalance = network.length >= 2;
-        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="balance"' + (canBalance ? '' : ' disabled') + '><span class="btn-icon">' + esc(def.abilityIcon || '🔗') + '</span>串联平衡 <span class="btn-key">' + network.length + ' 人</span></button>');
+        addSkill(def.abilityIcon || '🔗', '串联平衡', 'balance', network.length < 2, network.length + ' 人');
       }
       if (sel.type === 'engineer') {
-        const canBreach = breachOptions.length > 0;
-        const canCharger = chargerOptions.length > 0;
-        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="breach"' + (canBreach ? '' : ' disabled') + '><span class="btn-icon">🛠</span>破障/破拆 <span class="btn-key">相邻 ' + breachOptions.length + '</span></button>');
-        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="charger"' + (canCharger ? '' : ' disabled') + '><span class="btn-icon">🔌</span>修建充电桩 <span class="btn-key">相邻 ' + chargerOptions.length + ' / 1 行动</span></button>');
+        addSkill('🛠', '破障/破拆', 'breach', breachOptions.length === 0, '相邻 ' + breachOptions.length + ' 处');
+        addSkill('🔌', '修建充电桩', 'charger', chargerOptions.length === 0, '相邻 ' + chargerOptions.length + ' 处 / 1 行动');
       }
       if (sel.type === 'worker') {
-        const canBuild = buildOptions.length > 0;
-        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="build"' + (canBuild ? '' : ' disabled') + '><span class="btn-icon">' + esc(def.abilityIcon || '🧱') + '</span>设立路障 <span class="btn-key">相邻 ' + buildOptions.length + ' / 准备 1 回合</span></button>');
+        addSkill(def.abilityIcon || '🧱', '设立路障', 'build', buildOptions.length === 0, '相邻 ' + buildOptions.length + ' 处 / 准备 1 回合');
       }
       if (sel.side === 'workers' || sel.type === 'officer') {
-        const canDismantle = dismantleOptions.length > 0;
-        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="dismantle"' + (canDismantle ? '' : ' disabled') + '><span class="btn-icon">🧰</span>拆除/破坏 <span class="btn-key">相邻 ' + dismantleOptions.length + '</span></button>');
+        addSkill('🧰', '拆除/破坏', 'dismantle', dismantleOptions.length === 0, '相邻 ' + dismantleOptions.length + ' 处');
       }
-      buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="end-activation"><span class="btn-icon">⏹</span>结束激活 <span class="btn-key">不行动</span></button>');
-      actionHtml = '<div class="action-list">' + buttons.join('') + '</div>';
-      if (targets.length > 0) {
-        actionHtml += '<p class="action-note"><strong>可攻击目标 ' + targets.length + ' 个。</strong>悬停敌方单位可预览伤害，点击地图上红色描边目标即攻击。</p>';
-      } else if (sel.attack > 0) {
-        actionHtml += '<p class="action-note">' + (sel.type === 'water'
-          ? '当前没有可攻击目标。水炮车不能攻击已力竭的目标；需要警员近身补刀，或先压制其他目标。'
-          : '当前没有可攻击目标。你可以先移动，或结束激活。') + '</p>';
-      } else {
-        actionHtml += '<p class="action-note">该单位没有攻击能力，依靠移动与能力发挥作用。</p>';
-      }
+      addSkill('⏹', '结束激活', 'end-activation', false, '不行动');
     }
+
+    const skillHtml = skillButtons.map(function (skill) {
+      return '<button class="skill-btn' + (skill.warn ? ' skill-btn-warn' : '') + '" type="button" data-action="' + esc(skill.action) + '"' +
+        (skill.disabled ? ' disabled' : '') + ' title="' + esc(skill.title) + '" aria-label="' + esc(skill.label) + '">' +
+        '<span class="skill-icon">' + esc(skill.icon) + '</span>' +
+      '</button>';
+    }).join('');
 
     const modeKicker = actionMode === 'breach' ? '选择破障地形' : (actionMode === 'build' ? '选择路障位置' : (actionMode === 'charger' ? '选择充电桩位置' : '选择要拆除的地形'));
     els.selectionKicker.textContent = actionMode ? modeKicker : '已选中';
     els.selectionPanel.innerHTML =
-      '<div class="unit-card">' +
-        '<div class="unit-card-head">' +
-          '<div class="mini-token ' + sel.side + (vehicle ? ' vehicle' : '') + (air ? ' air' : '') + '">' + esc(sel.short) + '</div>' +
-          '<div class="unit-card-name">' +
+      '<div class="unit-bottom">' +
+        '<div class="unit-bottom-identity">' +
+          '<div class="bottom-token mini-token ' + sel.side + (vehicle ? ' vehicle' : '') + (air ? ' air' : '') + '">' + esc(sel.short) + '</div>' +
+          '<div class="unit-bottom-name">' +
             '<h3>' + esc(sel.name) + '</h3>' +
-            '<p>' + esc(E.coordLabel(sel.r, sel.c)) + ' · ' + (air ? '空中单位' : (vehicle ? '车辆' : '人员')) + ' · 本回合尚未结束激活</p>' +
+            '<p>' + esc(E.coordLabel(sel.r, sel.c)) + ' · ' + (air ? '空中单位' : (vehicle ? '车辆' : '人员')) + '</p>' +
           '</div>' +
         '</div>' +
-        '<div class="badge-row">' + badges.join('') + '</div>' +
-        '<div class="stamina-row ' + sel.side + '">' +
-          '<span>耐力 ' + sel.sta + ' / ' + sel.maxSta + '</span>' +
-          '<div class="stamina-track">' + pips.join('') + '</div>' +
+        '<div class="unit-bottom-attrs">' +
+          '<span class="bottom-section-label">单位属性</span>' +
+          '<div class="badge-row">' + badges.join('') + '</div>' +
+          '<div class="stamina-row ' + sel.side + '">' +
+            '<span>耐力 ' + sel.sta + ' / ' + sel.maxSta + '</span>' +
+            '<div class="stamina-track">' + pips.join('') + '</div>' +
+          '</div>' +
+          '<div class="stat-grid">' +
+            '<div class="stat-cell"><span>移动力</span><strong>' + effectiveMp + (sel.boostUsed ? ' (+1)' : '') + '</strong></div>' +
+            '<div class="stat-cell"><span>耐力</span><strong>' + sel.sta + '/' + sel.maxSta + '</strong></div>' +
+            '<div class="stat-cell"><span>攻击</span><strong>' + (sel.attack > 0 ? sel.attack : '—') + '</strong></div>' +
+            '<div class="stat-cell"><span>射程</span><strong>' + (sel.attack > 0 ? sel.range : '—') + '</strong></div>' +
+            '<div class="stat-cell"><span>视野</span><strong>' + sel.vision + '</strong></div>' +
+            '<div class="stat-cell"><span>观察力</span><strong>' + (sel.obs || 0) + '</strong></div>' +
+            '<div class="stat-cell"><span>隐蔽性</span><strong>' + E.unitStealth(game, sel) + '</strong></div>' +
+            '<div class="stat-cell"><span>地块高度</span><strong>' + E.heightAt(game, sel.r, sel.c) + '</strong></div>' +
+          '</div>' +
         '</div>' +
-        '<div class="stat-grid">' +
-          '<div class="stat-cell"><span>移动力</span><strong>' + effectiveMp + (sel.boostUsed ? ' (+1)' : '') + '</strong></div>' +
-          '<div class="stat-cell"><span>耐力</span><strong>' + sel.sta + '/' + sel.maxSta + '</strong></div>' +
-          '<div class="stat-cell"><span>攻击</span><strong>' + (sel.attack > 0 ? sel.attack : '—') + '</strong></div>' +
-          '<div class="stat-cell"><span>射程</span><strong>' + (sel.attack > 0 ? sel.range : '—') + '</strong></div>' +
-          '<div class="stat-cell"><span>视野</span><strong>' + sel.vision + '</strong></div>' +
-          '<div class="stat-cell"><span>观察力</span><strong>' + (sel.obs || 0) + '</strong></div>' +
-          '<div class="stat-cell"><span>隐蔽性</span><strong>' + E.unitStealth(game, sel) + '</strong></div>' +
-          '<div class="stat-cell"><span>地块高度</span><strong>' + E.heightAt(game, sel.r, sel.c) + '</strong></div>' +
+        '<div class="unit-bottom-skills">' +
+          '<span class="bottom-section-label">单位技能</span>' +
+          '<div class="skill-grid">' + skillHtml + '</div>' +
         '</div>' +
-        '<div class="ability-box ' + sel.side + '">' +
-          '<strong><span class="ability-icon">' + esc(def.abilityIcon || '·') + '</span>能力</strong>' +
-          '<p>' + esc(def.desc) + (abilityDynamic.length ? '<br>' + esc(abilityDynamic.join(' ')) : '') + '</p>' +
-        '</div>' +
-        actionHtml +
       '</div>';
   }
 

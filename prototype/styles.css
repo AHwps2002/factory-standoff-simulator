@@ -5088,3 +5088,235 @@ body[data-theme="light"] .modal-head {
     grid-template-rows: minmax(0, 1fr) 160px;
   }
 }
+
+/* ---------- Bottom unit bar: identity / attributes / skills ---------- */
+.game-bottom #selectionPanel {
+  overflow: hidden;
+}
+
+.unit-bottom {
+  display: grid;
+  grid-template-columns: minmax(190px, 0.85fr) minmax(330px, 1.5fr) auto;
+  gap: 16px;
+  align-items: stretch;
+  height: 100%;
+  min-height: 0;
+}
+
+.unit-bottom-identity {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  padding-right: 12px;
+  border-right: 1px solid var(--line-soft);
+}
+
+.bottom-token.mini-token {
+  width: 66px;
+  height: 66px;
+  border-radius: 14px;
+  font-size: 24px;
+}
+
+.unit-bottom-name {
+  min-width: 0;
+}
+
+.unit-bottom-name h3 {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 19px;
+  font-weight: 850;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unit-bottom-name p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.unit-bottom-attrs {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  padding-right: 14px;
+  border-right: 1px solid var(--line-soft);
+}
+
+.unit-bottom-attrs .badge-row {
+  gap: 4px;
+  margin: 0;
+}
+
+.unit-bottom-attrs .badge {
+  padding: 2px 7px;
+  font-size: 9.5px;
+}
+
+.unit-bottom-attrs .stamina-row {
+  gap: 7px;
+  margin: 0;
+}
+
+.unit-bottom-attrs .stamina-row span {
+  font-size: 10px;
+}
+
+.unit-bottom-attrs .stat-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+}
+
+.unit-bottom-attrs .stat-cell {
+  padding: 4px 5px;
+  border-radius: 7px;
+}
+
+.unit-bottom-attrs .stat-cell span {
+  font-size: 8.5px;
+  letter-spacing: 0.02em;
+}
+
+.unit-bottom-attrs .stat-cell strong {
+  margin-top: 1px;
+  font-size: 11.5px;
+}
+
+.unit-bottom-skills {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.skill-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 50px);
+  grid-auto-rows: 50px;
+  gap: 5px;
+}
+
+.skill-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 7px;
+  color: #dce5ed;
+  background:
+    radial-gradient(circle at 50% 20%, rgba(255, 255, 255, 0.12), transparent 58%),
+    linear-gradient(160deg, #25303a, #141a20);
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.38), 0 3px 8px rgba(0, 0, 0, 0.22);
+}
+
+.skill-btn:hover:not(:disabled) {
+  border-color: rgba(255, 194, 112, 0.65);
+  background:
+    radial-gradient(circle at 50% 20%, rgba(255, 220, 160, 0.2), transparent 60%),
+    linear-gradient(160deg, #354451, #1c252d);
+}
+
+.skill-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.skill-btn:disabled {
+  opacity: 0.34;
+  cursor: not-allowed;
+  filter: saturate(0.55);
+}
+
+.skill-btn-warn {
+  border-color: rgba(235, 101, 87, 0.58);
+  background:
+    radial-gradient(circle at 50% 20%, rgba(255, 120, 100, 0.2), transparent 60%),
+    linear-gradient(160deg, #3b2320, #211311);
+}
+
+.skill-icon {
+  display: block;
+  font-size: 23px;
+  line-height: 1;
+  text-shadow: 0 2px 3px rgba(0, 0, 0, 0.5);
+}
+
+body[data-theme="light"] .skill-btn {
+  color: #332d24;
+  background:
+    radial-gradient(circle at 50% 20%, rgba(255, 255, 255, 0.55), transparent 60%),
+    linear-gradient(160deg, #eee7db, #d8d0c1);
+  border-color: rgba(77, 65, 46, 0.22);
+}
+
+body[data-theme="light"] .skill-btn:hover:not(:disabled) {
+  border-color: rgba(160, 103, 34, 0.6);
+  background:
+    radial-gradient(circle at 50% 20%, rgba(255, 255, 255, 0.75), transparent 60%),
+    linear-gradient(160deg, #fff9ee, #e5dccb);
+}
+
+body[data-theme="light"] .unit-bottom-identity,
+body[data-theme="light"] .unit-bottom-attrs {
+  border-color: var(--line-soft);
+}
+
+@media (max-width: 1200px) {
+  .unit-bottom {
+    grid-template-columns: minmax(150px, .8fr) minmax(250px, 1.3fr) auto;
+    gap: 10px;
+  }
+
+  .skill-grid {
+    grid-template-columns: repeat(4, 44px);
+    grid-auto-rows: 44px;
+    gap: 4px;
+  }
+
+  .skill-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .skill-icon {
+    font-size: 20px;
+  }
+}
+
+@media (max-width: 900px) {
+  .unit-bottom {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}
+
+.bottom-section-label {
+  color: var(--muted-2);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.unit-bottom-skills {
+  flex-direction: column;
+  gap: 5px;
+}
+
+.unit-bottom-attrs .bottom-section-label {
+  color: var(--muted-2);
+}

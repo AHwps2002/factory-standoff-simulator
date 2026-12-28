@@ -152,6 +152,8 @@
     '可选地图': 'Optional Maps',
     '剧情模式': 'Story Mode',
     '可部署单位': 'Deployable Units',
+    '单位属性': 'Unit Attributes',
+    '单位技能': 'Unit Skills',
     '当前阵营单位': 'Faction Units',
     '设置': 'Settings',
     '配色主题': 'Color Theme',

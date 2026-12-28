@@ -12,6 +12,22 @@
     '重新开始联机对局？当前对局进度会丢失。': 'Restart the online game? Current progress will be lost.',
     '重新开始？当前对局进度会丢失。': 'Restart? Current progress will be lost.',
     '部署阶段：从右侧列表选择单位，并在己方区域放置。': 'Deployment: select a unit from the right list and place it in your deployment zone.',
+    '部署区': 'Deployment Zones',
+    '部署区绘制': 'Deployment-zone painting',
+    '关闭（绘制地形）': 'Off (paint terrain)',
+    '绘制工人部署区': 'Paint Worker deployment zone',
+    '绘制警察部署区': 'Paint Police deployment zone',
+    '恢复自动部署区': 'Restore automatic deployment zones',
+    '不可通行地形不能设为部署区。': 'Impassable terrain cannot be part of a deployment zone.',
+    '每方部署区至少需要保留一格。': 'Each side must keep at least one deployment-zone hex.',
+    '已恢复自动部署区。': 'Automatic deployment zones restored.',
+    '部署区绘制模式：点击格子切换工人方部署区；再次点击可移除。': 'Deployment-zone painting: click a hex to toggle it in the Worker deployment zone; click again to remove it.',
+    '部署区绘制模式：点击格子切换警察方部署区；再次点击可移除。': 'Deployment-zone painting: click a hex to toggle it in the Police deployment zone; click again to remove it.',
+    '部署区数据缺少': 'Deployment-zone data is missing',
+    '部署区包含无效坐标。': 'The deployment zone contains invalid coordinates.',
+    '部署区包含不可通行地形：': 'The deployment zone contains impassable terrain: ',
+    '工人方与警察方部署区不能重叠：': 'Worker and Police deployment zones cannot overlap: ',
+    '至少需要一格部署区。': ' needs at least one deployment-zone hex.',
     '部署阶段：点击绿色高亮格放置': 'Deployment: click a green highlighted hex to place',
     '信息员 · 舆论：': 'Info Officer · Pressure:',
     '组织者 · 串联：': 'Organizer · Link:',
@@ -424,6 +440,10 @@
     if (Object.prototype.hasOwnProperty.call(DATA.exact, trimmed)) return DATA.exact[trimmed];
     countMatch = trimmed.match(/^当前充电桩 (\d+) 个；充电桩已作为可编辑地形，可用地形刷放置或移除。工程车可耗费 1 个行动修建或破拆。$/);
     if (countMatch) return 'Chargers: ' + countMatch[1] + '. Chargers are now editable terrain; paint or erase them with the terrain brush. The engineer vehicle can build or demolish one in 1 action.';
+    countMatch = trimmed.match(/^工人部署区 (\d+) 格；警察部署区 (\d+) 格。当前为(自动|自定义)部署区。$/);
+    if (countMatch) return 'Worker deployment zone: ' + countMatch[1] + ' hexes; Police deployment zone: ' + countMatch[2] + ' hexes. Currently ' + (countMatch[3] === '自动' ? 'automatic' : 'custom') + '.';
+    countMatch = trimmed.match(/^部署区容量：工人 (\d+) \/ (\d+)，警察 (\d+) \/ (\d+)。$/);
+    if (countMatch) return 'Deployment capacity: Workers ' + countMatch[1] + ' / ' + countMatch[2] + ', Police ' + countMatch[3] + ' / ' + countMatch[4] + '.';
     const log = translateLogText(trimmed);
     if (log) return log;
     let result = text;

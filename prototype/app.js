@@ -172,6 +172,7 @@
   let editorDraft = null;
   let editorPaint = 'road';
   let editorHeightMode = false;
+  let editorDeploySide = null;
   let pendingEditorScenario = null;
 
   function cacheEls() {
@@ -336,6 +337,9 @@
     els.editorRows = document.getElementById('editorRows');
     els.editorHeightMode = document.getElementById('editorHeightMode');
     els.editorHeightValue = document.getElementById('editorHeightValue');
+    els.editorDeployMode = document.getElementById('editorDeployMode');
+    els.editorDeployReset = document.getElementById('editorDeployReset');
+    els.editorDeployInfo = document.getElementById('editorDeployInfo');
     els.editorApplySize = document.getElementById('editorApplySize');
     els.editorBoard = document.getElementById('editorBoard');
     els.editorHint = document.getElementById('editorHint');
@@ -2114,20 +2118,64 @@
     return board;
   }
 
-  function deployCapacityFor(board) {
+  function deployCapacityFor(board, zones) {
     const rows = board.length;
     const cols = board[0].length;
     const fenceRow = Math.floor(rows / 2);
-    let workers = 0;
-    let police = 0;
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        if (!E.isPassableTerrain({ board: board, rows: rows, cols: cols }, r, c)) continue;
-        if (r >= 1 && r < fenceRow) workers++;
-        else if (r > fenceRow && r < rows) police++;
-      }
+    const activeZones = zones || E.deriveDeployZones(board, rows, cols);
+    const countPassable = function (list) {
+      return (list || []).filter(function (p) {
+        return E.isPassableTerrain({ board: board, rows: rows, cols: cols }, p.r, p.c);
+      }).length;
+    };
+    return {
+      workers: countPassable(activeZones.workers),
+      police: countPassable(activeZones.police),
+      fenceRow: fenceRow
+    };
+  }
+
+  function editorZones() {
+    const rows = editorDraft.board.length;
+    const cols = editorDraft.board[0].length;
+    if (editorDraft.deployZonesCustom && editorDraft.deployZones) return editorDraft.deployZones;
+    return E.deriveDeployZones(editorDraft.board, rows, cols);
+  }
+
+  function ensureEditorDeployZones() {
+    if (!editorDraft.deployZonesCustom || !editorDraft.deployZones) {
+      editorDraft.deployZones = E.deriveDeployZones(editorDraft.board, editorDraft.board.length, editorDraft.board[0].length);
+      editorDraft.deployZonesCustom = true;
     }
-    return { workers: workers, police: police, fenceRow: fenceRow };
+    return editorDraft.deployZones;
+  }
+
+  function toggleEditorDeployZone(pos) {
+    if (!editorDeploySide) return;
+    const terrain = E.TERRAIN[editorDraft.board[pos.r][pos.c]];
+    if (!terrain || !terrain.passable) {
+      setToast('不可通行地形不能设为部署区。');
+      return;
+    }
+    const zones = ensureEditorDeployZones();
+    const side = editorDeploySide;
+    const list = zones[side] || (zones[side] = []);
+    const index = list.findIndex(function (p) { return p.r === pos.r && p.c === pos.c; });
+    if (index >= 0) {
+      if (list.length <= 1) {
+        setToast('每方部署区至少需要保留一格。');
+        return;
+      }
+      list.splice(index, 1);
+    } else {
+      const otherSide = side === 'workers' ? 'police' : 'workers';
+      zones[otherSide] = (zones[otherSide] || []).filter(function (p) {
+        return !(p.r === pos.r && p.c === pos.c);
+      });
+      list.push({ r: pos.r, c: pos.c });
+      list.sort(function (a, b) { return a.r - b.r || a.c - b.c; });
+    }
+    renderEditor();
   }
 
   function readEditorDraftInputs() {
@@ -2193,7 +2241,8 @@
   }
 
   function renderEditorInfo() {
-    const cap = deployCapacityFor(editorDraft.board);
+    const activeZones = editorZones();
+    const cap = deployCapacityFor(editorDraft.board, activeZones);
     const workersTotal = E.UNIT_TYPE_ORDER.workers.reduce(function (sum, type) { return sum + (editorDraft.unitCounts.workers[type] || 0); }, 0);
     const policeTotal = E.UNIT_TYPE_ORDER.police.reduce(function (sum, type) { return sum + (editorDraft.unitCounts.police[type] || 0); }, 0);
     let valid = true;
@@ -2209,6 +2258,10 @@
     if (valid) {
       els.editorCapacity.textContent = '部署区容量：工人 ' + workersTotal + ' / ' + cap.workers + '，警察 ' + policeTotal + ' / ' + cap.police + '。';
     }
+    if (els.editorDeployInfo) {
+      els.editorDeployInfo.textContent = '工人部署区 ' + cap.workers + ' 格；警察部署区 ' + cap.police + ' 格。' +
+        (editorDraft.deployZonesCustom ? '当前为自定义部署区。' : '当前为自动部署区。');
+    }
     els.editorChargerInfo.textContent = '当前充电桩 ' + chargerCount + ' 个；充电桩已作为可编辑地形，可用地形刷放置或移除。工程车可耗费 1 个行动修建或破拆。';
     return chargerCount;
   }
@@ -2217,6 +2270,9 @@
     const board = editorDraft.board;
     const rows = board.length;
     const cols = board[0].length;
+    const zones = editorZones();
+    const workerZone = new Set((zones.workers || []).map(function (p) { return p.r + ',' + p.c; }));
+    const policeZone = new Set((zones.police || []).map(function (p) { return p.r + ',' + p.c; }));
     const w = boardViewWidth(cols);
     const h = boardViewHeight(rows);
     els.editorBoard.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
@@ -2228,11 +2284,16 @@
         const center = centerFor(r, c);
         const points = hexPoints(center.x, center.y);
         const isCharger = terrain === 'charger';
+        const zoneKey = r + ',' + c;
+        const isWorkerZone = workerZone.has(zoneKey);
+        const isPoliceZone = policeZone.has(zoneKey);
         const height = editorDraft.heights && editorDraft.heights[r] ? editorDraft.heights[r][c] : 0;
         parts.push(
           '<g class="hex-group editor-hex" data-editor-hex="' + r + ',' + c + '">',
-          '<title>点击绘制' + t.name + ' · ' + E.coordLabel(r, c) + ' · 高度 ' + height + '</title>',
+          '<title>点击绘制' + t.name + ' · ' + E.coordLabel(r, c) + ' · 高度 ' + height + (isWorkerZone ? ' · 工人部署区' : (isPoliceZone ? ' · 警察部署区' : '')) + '</title>',
           '<polygon class="hex-base" points="' + points + '" fill="url(#pat-' + terrain + ')"/>',
+          isWorkerZone ? '<polygon class="editor-zone workers" points="' + points + '"/>' : '',
+          isPoliceZone ? '<polygon class="editor-zone police" points="' + points + '"/>' : '',
           '<text class="coord-label" x="' + center.x.toFixed(1) + '" y="' + (center.y - 33).toFixed(1) + '">' + E.coordLabel(r, c) + '</text>',
           '<text class="terrain-label" x="' + center.x.toFixed(1) + '" y="' + (center.y + 35).toFixed(1) + '">' + (TERRAIN_GLYPH[terrain] || '?') + '</text>',
           height > 0 ? '<text class="height-label" x="' + (center.x + 27).toFixed(1) + '" y="' + (center.y - 17).toFixed(1) + '">H' + height + '</text>' : '',
@@ -2253,6 +2314,7 @@
     els.editorRows.value = editorDraft.board.length;
     els.editorCols.value = editorDraft.board[0].length;
     if (els.editorHeightMode) els.editorHeightMode.checked = editorHeightMode;
+    if (els.editorDeployMode) els.editorDeployMode.value = editorDeploySide || '';
     renderEditorCounts();
     renderEditorPalette();
     renderEditorSaved();
@@ -2260,9 +2322,11 @@
     renderEditorBoard(charger);
     els.editorHint.textContent = editorHeightMode
       ? '高度绘制模式：点击格子写入当前高度；数值范围 0–9。'
-      : (editorDraft.id && editorDraft.id.indexOf('custom-') === 0
-        ? '自定义地图。选择地形后点击棋盘绘制；更改尺寸会重新生成地形。'
-        : '选择地形后点击棋盘绘制；更改尺寸会重新生成地形。');
+      : (editorDeploySide
+        ? '部署区绘制模式：点击格子切换' + (editorDeploySide === 'workers' ? '工人方' : '警察方') + '部署区；再次点击可移除。'
+        : (editorDraft.id && editorDraft.id.indexOf('custom-') === 0
+          ? '自定义地图。选择地形后点击棋盘绘制；更改尺寸会重新生成地形。'
+          : '选择地形后点击棋盘绘制；更改尺寸会重新生成地形。'));
   }
 
   function openEditorDialog() {
@@ -2284,6 +2348,7 @@
     }
     editorPaint = 'road';
     editorHeightMode = false;
+    editorDeploySide = null;
     renderEditor();
     if (!els.editorDialog.open) els.editorDialog.showModal();
   }
@@ -2336,6 +2401,7 @@
     }
     editorPaint = 'road';
     editorHeightMode = false;
+    editorDeploySide = null;
     renderEditor();
     setToast('已读取本地地图。');
   }
@@ -2375,6 +2441,7 @@
         editorDraft.id = editorDraft.id || makeCustomMapId();
         editorPaint = 'road';
         editorHeightMode = false;
+        editorDeploySide = null;
         renderEditor();
         setToast('已读取地图文件。');
       } catch (err) {
@@ -2397,6 +2464,9 @@
     editorDraft.board = defaultBoardFor(rows, cols);
     editorDraft.heights = Array.from({ length: rows }, function () { return new Array(cols).fill(0); });
     editorDraft.droneCharger = null;
+    editorDraft.deployZones = null;
+    editorDraft.deployZonesCustom = false;
+    editorDeploySide = null;
     renderEditor();
     setToast('已按 ' + cols + '×' + rows + ' 重新生成地形。');
   }
@@ -5706,6 +5776,7 @@
       if (!btn) return;
       editorPaint = btn.getAttribute('data-editor-terrain');
       editorHeightMode = false;
+      editorDeploySide = null;
       if (els.editorHeightMode) els.editorHeightMode.checked = false;
       renderEditorPalette();
       renderEditor();
@@ -5719,15 +5790,47 @@
         if (!editorDraft.heights) editorDraft.heights = editorDraft.board.map(function (row) { return new Array(row.length).fill(0); });
         const raw = Number(els.editorHeightValue.value);
         editorDraft.heights[pos.r][pos.c] = Math.max(0, Math.min(E.MAX_HEIGHT, Number.isFinite(raw) ? Math.floor(raw) : 0));
+      } else if (editorDeploySide) {
+        toggleEditorDeployZone(pos);
+        return;
       } else {
         editorDraft.board[pos.r][pos.c] = editorPaint;
+        const painted = E.TERRAIN[editorPaint];
+        if (editorDraft.deployZonesCustom && editorDraft.deployZones && (!painted || !painted.passable)) {
+          ['workers', 'police'].forEach(function (side) {
+            editorDraft.deployZones[side] = (editorDraft.deployZones[side] || []).filter(function (p) {
+              return !(p.r === pos.r && p.c === pos.c);
+            });
+          });
+        }
       }
       renderEditor();
     });
     els.editorApplySize.addEventListener('click', applyEditorSize);
     if (els.editorHeightMode) els.editorHeightMode.addEventListener('change', function () {
       editorHeightMode = els.editorHeightMode.checked;
+      if (editorHeightMode) {
+        editorDeploySide = null;
+        if (els.editorDeployMode) els.editorDeployMode.value = '';
+      }
       renderEditor();
+    });
+    if (els.editorDeployMode) els.editorDeployMode.addEventListener('change', function () {
+      editorDeploySide = els.editorDeployMode.value || null;
+      if (editorDeploySide) {
+        editorHeightMode = false;
+        if (els.editorHeightMode) els.editorHeightMode.checked = false;
+      }
+      renderEditor();
+    });
+    if (els.editorDeployReset) els.editorDeployReset.addEventListener('click', function () {
+      if (!editorDraft) return;
+      editorDraft.deployZones = null;
+      editorDraft.deployZonesCustom = false;
+      editorDeploySide = null;
+      if (els.editorDeployMode) els.editorDeployMode.value = '';
+      renderEditor();
+      setToast('已恢复自动部署区。');
     });
     if (els.editorHeightValue) els.editorHeightValue.addEventListener('change', function () {
       if (!editorDraft) return;

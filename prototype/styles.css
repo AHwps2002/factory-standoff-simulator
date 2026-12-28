@@ -1949,6 +1949,23 @@ body[data-phase="workers"] .board-wrap {
   filter: brightness(1.25);
 }
 
+.editor-zone {
+  pointer-events: none;
+  stroke-width: 2;
+}
+
+.editor-zone.workers {
+  fill: rgba(240, 179, 95, 0.2);
+  stroke: #f0b35f;
+  stroke-dasharray: 5 3;
+}
+
+.editor-zone.police {
+  fill: rgba(124, 198, 255, 0.2);
+  stroke: #7cc6ff;
+  stroke-dasharray: 5 3;
+}
+
 .editor-hint {
   margin: 8px 0 0;
   color: var(--muted);

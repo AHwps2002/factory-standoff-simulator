@@ -486,6 +486,41 @@
     return zones;
   }
 
+  function normalizeDeployZones(rawZones, board, rows, cols) {
+    const zones = { workers: [], police: [] };
+    const used = new Set();
+    ['workers', 'police'].forEach(function (side) {
+      const list = rawZones && rawZones[side];
+      if (!Array.isArray(list)) {
+        throw new Error('部署区数据缺少' + SIDE_NAMES[side] + '。');
+      }
+      const seen = new Set();
+      list.forEach(function (p) {
+        if (!p || !Number.isInteger(p.r) || !Number.isInteger(p.c)
+          || p.r < 0 || p.r >= rows || p.c < 0 || p.c >= cols) {
+          throw new Error(SIDE_NAMES[side] + '部署区包含无效坐标。');
+        }
+        const key = posKey(p.r, p.c);
+        if (seen.has(key)) return;
+        const terrain = TERRAIN[board[p.r][p.c]];
+        if (!terrain || !terrain.passable) {
+          throw new Error(SIDE_NAMES[side] + '部署区包含不可通行地形：' + coordLabel(p.r, p.c) + '。');
+        }
+        if (used.has(key)) {
+          throw new Error('工人方与警察方部署区不能重叠：' + coordLabel(p.r, p.c) + '。');
+        }
+        seen.add(key);
+        used.add(key);
+        zones[side].push({ r: p.r, c: p.c });
+      });
+      zones[side].sort(function (a, b) { return a.r - b.r || a.c - b.c; });
+      if (!zones[side].length) {
+        throw new Error(SIDE_NAMES[side] + '至少需要一格部署区。');
+      }
+    });
+    return zones;
+  }
+
   function inferDroneCharger(rows, cols, board, zones) {
     const candidates = zones.police.length ? zones.police : zones.workers;
     let best = null;
@@ -562,7 +597,11 @@
     const unitCounts = cloneUnitCounts(raw.unitCounts || DEFAULT_UNIT_COUNTS);
     unitCounts.workers.organizer = Math.max(1, unitCounts.workers.organizer);
     unitCounts.police.officer = Math.max(1, unitCounts.police.officer);
-    const deployZones = deriveDeployZones(board, rows, cols);
+    const hasCustomDeployZones = !!(raw.deployZones && raw.deployZonesCustom !== false);
+    const deployZones = hasCustomDeployZones
+      ? normalizeDeployZones(raw.deployZones, board, rows, cols)
+      : deriveDeployZones(board, rows, cols);
+    const deployZonesCustom = hasCustomDeployZones;
     const workerTotal = UNIT_TYPE_ORDER.workers.reduce(function (sum, type) { return sum + unitCounts.workers[type]; }, 0);
     const policeTotal = UNIT_TYPE_ORDER.police.reduce(function (sum, type) { return sum + unitCounts.police[type]; }, 0);
     if (workerTotal > deployZones.workers.length) throw new Error('工人方单位数量超过部署区容量（' + deployZones.workers.length + ' 格）。');
@@ -581,6 +620,7 @@
       heights: heights,
       unitCounts: unitCounts,
       deployZones: deployZones,
+      deployZonesCustom: deployZonesCustom,
       droneCharger: droneCharger
     };
   }
@@ -3157,6 +3197,7 @@
     MAX_HEIGHT: MAX_HEIGHT,
     DRONE_ENERGY_MAX: DRONE_ENERGY_MAX,
     DRONE_CHARGER: DRONE_CHARGER,
+    deriveDeployZones: deriveDeployZones,
     COL_LABELS: COL_LABELS,
     TERRAIN: TERRAIN,
     UNIT_TYPES: UNIT_TYPES,

@@ -121,6 +121,57 @@ test('预设地图：提供 5 种尺寸，部署区容量足够，充电桩在�
   });
 });
 
+test('部署区：地图自定义的部署区用于初始单位位置，并可拒绝重叠或不可通行区域', function () {
+  const board = Array.from({ length: 8 }, function () { return new Array(9).fill('road'); });
+  const custom = E.normalizeScenario({
+    id: 'custom-zones', name: '自定义部署区', rows: 8, cols: 9, board: board,
+    unitCounts: {
+      workers: { worker: 1, organizer: 1, info: 0 },
+      police: { officer: 1, water: 0, jammer: 0, engineer: 0, drone: 0 }
+    },
+    deployZonesCustom: true,
+    deployZones: {
+      workers: [{ r: 1, c: 1 }, { r: 1, c: 2 }],
+      police: [{ r: 6, c: 7 }]
+    }
+  });
+  assert.strictEqual(custom.deployZonesCustom, true);
+  assert.deepStrictEqual(custom.deployZones.workers, [{ r: 1, c: 1 }, { r: 1, c: 2 }]);
+  assert.deepStrictEqual(custom.deployZones.police, [{ r: 6, c: 7 }]);
+  const state = E.createGame({ scenario: custom });
+  assert.deepStrictEqual(state.units.filter(function (u) { return u.side === 'workers'; }).map(function (u) { return [u.r, u.c]; }).sort(), [[1, 1], [1, 2]]);
+  assert.deepStrictEqual(state.units.filter(function (u) { return u.side === 'police'; }).map(function (u) { return [u.r, u.c]; }), [[6, 7]]);
+
+  assert.throws(function () {
+    E.normalizeScenario({
+      id: 'overlap-zones', name: '重叠部署区', rows: 8, cols: 9, board: board,
+      unitCounts: E.DEFAULT_UNIT_COUNTS,
+      deployZonesCustom: true,
+      deployZones: { workers: [{ r: 1, c: 1 }], police: [{ r: 1, c: 1 }] }
+    });
+  }, /不能重叠/);
+  assert.throws(function () {
+    const walls = board.map(function (row) { return row.slice(); });
+    walls[6][7] = 'building';
+    E.normalizeScenario({
+      id: 'wall-zones', name: '不可通行部署区', rows: 8, cols: 9, board: walls,
+      unitCounts: E.DEFAULT_UNIT_COUNTS,
+      deployZonesCustom: true,
+      deployZones: { workers: [{ r: 1, c: 1 }], police: [{ r: 6, c: 7 }] }
+    });
+  }, /不可通行地形/);
+
+  const auto = E.normalizeScenario({
+    id: 'auto-zones', name: '自动部署区', rows: 8, cols: 9, board: board,
+    unitCounts: E.DEFAULT_UNIT_COUNTS,
+    deployZonesCustom: false,
+    deployZones: { workers: [{ r: 1, c: 1 }], police: [{ r: 6, c: 7 }] }
+  });
+  assert.strictEqual(auto.deployZonesCustom, false);
+  assert.strictEqual(auto.deployZones.workers.some(function (p) { return p.r === 1 && p.c === 1 && p.r !== 0; }), true);
+  assert(auto.deployZones.workers.length > 1);
+});
+
 test('部署阶段：单位先不上场，各方只能在自己的区域部署，完成后进入第 1 回合', function () {
   const s = E.createGame({ scenario: 'standard-9x8', deployment: true });
   assert.strictEqual(s.stage, 'deploy');

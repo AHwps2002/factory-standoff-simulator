@@ -643,7 +643,20 @@
             <p class="editor-hint">这里的保存只写入当前浏览器。地图文件可以通过底部按钮导入或导出。</p>
           </section>
           <section class="editor-section">
-            <h3>开局区</h3>
+            <h3>部署区</h3>
+            <label class="online-field">
+              <span>部署区绘制</span>
+              <select id="editorDeployMode">
+                <option value="">关闭（绘制地形）</option>
+                <option value="workers">绘制工人部署区</option>
+                <option value="police">绘制警察部署区</option>
+              </select>
+            </label>
+            <button class="btn btn-small btn-ghost" id="editorDeployReset" type="button">恢复自动部署区</button>
+            <p class="editor-hint" id="editorDeployInfo"></p>
+          </section>
+          <section class="editor-section">
+            <h3>充电桩</h3>
             <p class="editor-hint" id="editorChargerInfo"></p>
           </section>
         </div>

@@ -3700,6 +3700,9 @@
       const remaining = deploying
         ? game.units.filter(function (u) { return u.alive && u.side === game.phase && !u.placed; }).length
         : 0;
+      const remainingOwn = deploying
+        ? game.units.filter(function (u) { return u.alive && u.side === game.phase && !u.placed && canControlUnit(u); }).length
+        : 0;
       if (!canLocalAct()) {
         if (online) {
           els.endPhaseBtn.textContent = online.role === 'spectator'
@@ -3710,9 +3713,9 @@
           els.endPhaseBtn.textContent = lock ? lock.title : '等待 AI';
         }
       } else if (deploying) {
-        els.endPhaseBtn.textContent = remaining > 0
-          ? '还需部署 ' + remaining + ' 个单位'
-          : '完成' + E.getSideName(game.phase) + '部署';
+        els.endPhaseBtn.textContent = remainingOwn > 0
+          ? '还需部署 ' + remainingOwn + ' 个单位'
+          : (remaining > 0 ? '等待同阵营其他玩家/AI部署' : '完成' + E.getSideName(game.phase) + '部署');
       } else {
         els.endPhaseBtn.textContent = game.phase === 'police'
           ? '结束警察阶段'
@@ -4638,11 +4641,11 @@
     const sel = selectedUnit();
 
     if (unplaced.length === 0 && aiUnplaced) {
-      els.selectionKicker.textContent = '等待 AI 部署';
+      els.selectionKicker.textContent = '等待同阵营部署';
       els.selectionPanel.innerHTML =
         '<div class="empty-state">' +
           '<p class="empty-title">你的单位已全部部署</p>' +
-          '<p>还有 AI 控制的单位正在部署，完成后即可继续。</p>' +
+          '<p>还有同阵营的其他玩家或 AI 尚未部署，完成后即可继续。</p>' +
           '<div class="empty-tip">部署阶段不能移动、攻击或使用能力。</div>' +
         '</div>';
       return;
@@ -5004,7 +5007,10 @@
       return;
     }
     if (game.pendingPush) {
-      els.hintBar.textContent = '击退方向未定：点击紫色高亮格完成击退。';
+      const attacker = E.getUnit(game, game.pendingPush.attackerId);
+      els.hintBar.textContent = attacker && !canControlUnit(attacker)
+        ? '等待其他玩家或 AI 完成击退方向选择。'
+        : '击退方向未定：点击紫色高亮格完成击退。';
       return;
     }
     if (actionMode) {
@@ -5070,7 +5076,10 @@
       return;
     }
     if (game.pendingPush) {
-      setToast('请先选择紫色高亮的击退格。');
+      const pushAttacker = E.getUnit(game, game.pendingPush.attackerId);
+      setToast(pushAttacker && !canControlUnit(pushAttacker)
+        ? '等待其他玩家或 AI 完成击退方向选择。'
+        : '请先选择紫色高亮的击退格。');
       return;
     }
     if (actionMode) {
@@ -5157,6 +5166,11 @@
   }
 
   function doChoosePush(r, c) {
+    const attacker = game.pendingPush ? E.getUnit(game, game.pendingPush.attackerId) : null;
+    if (!attacker || !canControlUnit(attacker)) {
+      setToast('该击退选择属于其他玩家或 AI。');
+      return;
+    }
     const res = E.choosePush(game, r, c);
     if (!res.ok) {
       setToast(res.message);
@@ -5310,7 +5324,7 @@
     }
     if (game.stage === 'deploy') {
       const sel = selectedUnit();
-      if (!sel || sel.placed) {
+      if (!sel || sel.placed || !canControlUnit(sel)) {
         showTerrain(r, c);
         return;
       }
@@ -5325,7 +5339,7 @@
         return;
       }
       const next = game.units.find(function (u) {
-        return u.alive && u.side === game.phase && !u.placed;
+        return u.alive && u.side === game.phase && !u.placed && canControlUnit(u);
       });
       selectedId = next ? next.id : null;
       sendOnlineState();

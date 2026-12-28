@@ -205,6 +205,13 @@
         check('guest can now act in worker phase', guestDoc.getElementById('endPhaseBtn').disabled === false);
         check('host remains on police-side view while guest acts', hostDoc.getElementById('visionSide').textContent === '警察方视野');
 
+        const teammateUnit = findMove(guestWin, online(guest2Win).myId);
+        check('second player owns units', !!teammateUnit);
+        click(guestWin, guestDoc, '[data-unit="' + teammateUnit.unitId + '"]');
+        await sleep(150);
+        check('player cannot control a teammate unit', guestDoc.querySelectorAll('.unit.selected').length === 0
+          && guestDoc.getElementById('toast').textContent.indexOf('其他玩家或 AI') >= 0);
+
         const guestMove = findMove(guestWin, online(guestWin).myId);
         check('guest owns movable units', !!guestMove);
         const guestMovePos = guestMove.hex.split(',');

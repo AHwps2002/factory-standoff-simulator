@@ -62,6 +62,11 @@
       name: '柏油路', passable: true, cost: 1,
       desc: '进入消耗 1 点移动力。'
     },
+    charger: {
+      name: '充电桩', passable: true, cost: 1, charger: true, breachTo: 'concrete', breachNoPressure: true,
+      dismantlable: true, dismantleSides: ['workers'], dismantleTo: 'concrete',
+      desc: '可通行，进入消耗 1 点移动力；无人机停在此格时回合结束自动充满电量。工人可拆除，工程车可破拆或耗费 1 个行动修建。'
+    },
     concrete: {
       name: '水泥地', passable: true, cost: 1,
       desc: '进入消耗 1 点移动力。'
@@ -522,6 +527,21 @@
         if (!TERRAIN[cell]) throw new Error('未知地形：' + cell + '（' + columnLabel(c) + (r + 1) + '）。');
       });
     });
+    const findCharger = function () {
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (board[r][c] === 'charger') return { r: r, c: c };
+        }
+      }
+      return null;
+    };
+    let chargerPos = findCharger();
+    if (!chargerPos && raw.droneCharger && Number.isInteger(raw.droneCharger.r) && Number.isInteger(raw.droneCharger.c)
+      && raw.droneCharger.r >= 0 && raw.droneCharger.r < rows && raw.droneCharger.c >= 0 && raw.droneCharger.c < cols
+      && TERRAIN[board[raw.droneCharger.r][raw.droneCharger.c]].passable) {
+      board[raw.droneCharger.r][raw.droneCharger.c] = 'charger';
+      chargerPos = { r: raw.droneCharger.r, c: raw.droneCharger.c };
+    }
     const heights = [];
     for (let r = 0; r < rows; r++) {
       const row = [];
@@ -547,13 +567,7 @@
     const policeTotal = UNIT_TYPE_ORDER.police.reduce(function (sum, type) { return sum + unitCounts.police[type]; }, 0);
     if (workerTotal > deployZones.workers.length) throw new Error('工人方单位数量超过部署区容量（' + deployZones.workers.length + ' 格）。');
     if (policeTotal > deployZones.police.length) throw new Error('警察方单位数量超过部署区容量（' + deployZones.police.length + ' 格）。');
-    let droneCharger = raw.droneCharger && Number.isInteger(raw.droneCharger.r) && Number.isInteger(raw.droneCharger.c)
-      ? { r: raw.droneCharger.r, c: raw.droneCharger.c }
-      : null;
-    if (!droneCharger || droneCharger.r < 0 || droneCharger.r >= rows || droneCharger.c < 0 || droneCharger.c >= cols ||
-        !TERRAIN[board[droneCharger.r][droneCharger.c]].passable) {
-      droneCharger = inferDroneCharger(rows, cols, board, deployZones);
-    }
+    const droneCharger = chargerPos ? { r: chargerPos.r, c: chargerPos.c } : null;
     return {
       id: raw.id || 'custom',
       name: raw.name || '自定义地图',
@@ -728,7 +742,9 @@
   }
 
   function aiBreach(state, engineer) {
-    const options = getBreachOptions(state, engineer.id);
+    const options = getBreachOptions(state, engineer.id).filter(function (p) {
+      return !getTerrain(state, p.r, p.c).charger;
+    });
     if (!options.length) return false;
     let best = null;
     let bestScore = -Infinity;
@@ -752,7 +768,7 @@
     for (let r = 0; r < state.rows; r++) {
       for (let c = 0; c < state.cols; c++) {
         const terrain = getTerrain(state, r, c);
-        if (!terrain || !terrain.breachTo) continue;
+        if (!terrain || !terrain.breachTo || terrain.charger) continue;
         const distance = hexDistance(unit, { r: r, c: c });
         let priority = 0;
         if (terrain.name === '卷帘门') priority = -2;
@@ -1724,7 +1740,7 @@
         workers: scenario.deployZones.workers.map(clonePos),
         police: scenario.deployZones.police.map(clonePos)
       },
-      droneCharger: clonePos(scenario.droneCharger),
+      droneCharger: scenario.droneCharger ? clonePos(scenario.droneCharger) : null,
       breachesUsed: 0,
       pendingPush: null,
       eventCardUses: scenario.eventCardUses,
@@ -2727,10 +2743,10 @@
     const t = TERRAIN[terrainId];
     if (!t || !t.breachTo) return { ok: false, message: '该地形不能被破障。' };
     const targetId = t.breachTo;
-    const firstBreach = !state.pressureStarted;
+    const firstBreach = !state.pressureStarted && t.breachNoPressure !== true;
     state.board[r][c] = targetId;
     state.breachesUsed += 1;
-    state.pressureStarted = true;
+    state.pressureStarted = state.pressureStarted || firstBreach;
     u.acted = true;
     u.activated = true;
     addLog(state, u.name + ' 破障（' + coordLabel(r, c) + '）：' + TERRAIN[terrainId].name + ' → ' + TERRAIN[targetId].name + '。', 'terrain', actorLogSides(state, u));
@@ -2751,13 +2767,50 @@
     return { ok: true, terrain: targetId };
   }
 
+  function getChargerBuildOptions(state, engineerId) {
+    const u = getUnit(state, engineerId);
+    if (!u || !u.alive || u.type !== 'engineer') return [];
+    if (activationError(state, u) || u.acted) return [];
+    return neighbors(state, u.r, u.c).filter(function (p) {
+      if (!BUILDABLE_TERRAIN.has(getTerrainId(state, p.r, p.c))) return false;
+      return !unitAt(state, p.r, p.c);
+    });
+  }
+
+  function performBuildCharger(state, engineerId, r, c) {
+    const u = getUnit(state, engineerId);
+    const err = activationError(state, u);
+    if (err) return { ok: false, message: err };
+    if (u.acted) return { ok: false, message: '该单位本回合已经行动过了。' };
+    if (u.type !== 'engineer') return { ok: false, message: '只有工程车可以修建充电桩。' };
+    const option = getChargerBuildOptions(state, engineerId).some(function (p) { return p.r === r && p.c === c; });
+    if (!option) return { ok: false, message: '只能在该单位相邻的空道路、水泥地或草地上修建充电桩。' };
+    const fromTerrain = getTerrainId(state, r, c);
+    state.board[r][c] = 'charger';
+    u.acted = true;
+    u.activated = true;
+    addLog(state, u.name + ' 修建充电桩（' + coordLabel(r, c) + '）：' + TERRAIN[fromTerrain].name + ' → 充电桩。', 'terrain', actorLogSides(state, u));
+    emitEffect(state, {
+      type: 'chargerBuild',
+      unitId: u.id,
+      unitType: u.type,
+      side: u.side,
+      unitPos: { r: u.r, c: u.c },
+      target: { r: r, c: c },
+      fromTerrain: fromTerrain,
+      toTerrain: 'charger'
+    });
+    return { ok: true, terrain: 'charger' };
+  }
+
   function getDismantleOptions(state, unitId) {
     const u = getUnit(state, unitId);
     if (!u || !u.alive || !u.placed) return [];
     if (u.side !== 'workers' && u.type !== 'officer') return [];
     return neighbors(state, u.r, u.c).filter(function (p) {
       const t = getTerrain(state, p.r, p.c);
-      return !!(t && t.dismantlable);
+      if (!t || !t.dismantlable) return false;
+      return !t.dismantleSides || t.dismantleSides.indexOf(u.side) >= 0;
     });
   }
 
@@ -2766,16 +2819,19 @@
     const err = activationError(state, u);
     if (err) return { ok: false, message: err };
     if (u.acted) return { ok: false, message: '该单位本回合已经行动过了。' };
-    if (u.side !== 'workers' && u.type !== 'officer') return { ok: false, message: '只有工人方或警员可以拆除路障。' };
+    if (u.side !== 'workers' && u.type !== 'officer') return { ok: false, message: '只有工人方或警员可以拆除地形。' };
     const adj = neighbors(state, u.r, u.c).some(function (p) { return p.r === r && p.c === c; });
-    if (!adj) return { ok: false, message: '只能拆除相邻的路障。' };
+    if (!adj) return { ok: false, message: '只能拆除相邻的地形。' };
     const terrainId = getTerrainId(state, r, c);
     const t = TERRAIN[terrainId];
-    if (!t || !t.dismantlable) return { ok: false, message: '该地形不能被拆除。' };
-    state.board[r][c] = 'gap';
+    if (!t || !t.dismantlable || (t.dismantleSides && t.dismantleSides.indexOf(u.side) < 0)) {
+      return { ok: false, message: '该地形不能被该方拆除。' };
+    }
+    const targetId = t.dismantleTo || 'gap';
+    state.board[r][c] = targetId;
     u.acted = true;
     u.activated = true;
-    addLog(state, u.name + ' 拆除路障（' + coordLabel(r, c) + '），形成缺口。', 'terrain', actorLogSides(state, u));
+    addLog(state, u.name + ' 拆除' + t.name + '（' + coordLabel(r, c) + '）：' + t.name + ' → ' + TERRAIN[targetId].name + '。', 'terrain', actorLogSides(state, u));
     emitEffect(state, {
       type: 'dismantle',
       unitId: u.id,
@@ -2784,7 +2840,7 @@
       unitPos: { r: u.r, c: u.c },
       target: { r: r, c: c },
       fromTerrain: terrainId,
-      toTerrain: 'gap'
+      toTerrain: targetId
     });
     return { ok: true };
   }
@@ -2953,8 +3009,7 @@
       if (!u.alive || u.type !== 'drone') return;
       if (u.energyMax === undefined) u.energyMax = DRONE_ENERGY_MAX;
       if (u.energy === undefined) u.energy = u.energyMax;
-      const charger = state.droneCharger || DRONE_CHARGER;
-      if (u.r === charger.r && u.c === charger.c) {
+      if (getTerrainId(state, u.r, u.c) === 'charger') {
         if (u.energy < u.energyMax) {
           u.energy = u.energyMax;
           addLog(state, u.name + ' 在充电桩充电，电量恢复至 ' + u.energy + '/' + u.energyMax + '。', 'system', actorLogSides(state, u));
@@ -3171,6 +3226,8 @@
     performBalance: performBalance,
     getBreachOptions: getBreachOptions,
     performBreach: performBreach,
+    getChargerBuildOptions: getChargerBuildOptions,
+    performBuildCharger: performBuildCharger,
     getDismantleOptions: getDismantleOptions,
     performDismantle: performDismantle,
     getBuildOptions: getBuildOptions,

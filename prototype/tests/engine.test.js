@@ -167,15 +167,18 @@ test('AI：能自动完成部署并走完双方一个回合', function () {
 
 test('自定义场景参数：地图尺寸、舆论上限、回合上限与单位数量可独立设置', function () {
   const base = E.normalizeScenario('standard-9x8');
+  const board = base.board.map(function (row) {
+    return row.map(function (cell) { return cell === 'charger' ? 'concrete' : cell; });
+  });
+  board[6][3] = 'charger';
   const sc = {
     id: 'custom-test', name: '测试地图', rows: 8, cols: 9,
     pressureMax: 7, roundLimit: 9,
-    board: base.board,
+    board: board,
     unitCounts: {
       workers: { worker: 3, organizer: 1, info: 1 },
       police: { officer: 4, water: 1, jammer: 1, engineer: 1, drone: 1 }
-    },
-    droneCharger: { r: 6, c: 3 }
+    }
   };
   const s = E.createGame({ scenario: sc, deployment: true });
   assert.strictEqual(s.rows, 8);
@@ -1027,6 +1030,83 @@ test('无人机电量：在充电桩结束回合会自动充满', function () {
   assert.strictEqual(drone.alive, true);
   assert.strictEqual(drone.energy, 3);
   assert(s.log.some(function (entry) { return entry.text.indexOf('在充电桩充电') >= 0; }));
+});
+
+test('充电桩地形：支持多个充电桩，旧地图的 droneCharger 会转换为地形', function () {
+  const makeBoard = function () {
+    return Array.from({ length: 8 }, function () { return new Array(9).fill('road'); });
+  };
+  const board = makeBoard();
+  board[6][1] = 'charger';
+  board[6][7] = 'charger';
+  const norm = E.normalizeScenario({
+    id: 'multi-charger', name: '多充电桩', rows: 8, cols: 9, board: board, unitCounts: E.DEFAULT_UNIT_COUNTS
+  });
+  assert.strictEqual(norm.board[6][1], 'charger');
+  assert.strictEqual(norm.board[6][7], 'charger');
+  assert.deepStrictEqual(norm.droneCharger, { r: 6, c: 1 });
+
+  const legacyBoard = makeBoard();
+  const legacy = E.normalizeScenario({
+    id: 'legacy-charger', name: '旧版充电桩', rows: 8, cols: 9, board: legacyBoard,
+    unitCounts: E.DEFAULT_UNIT_COUNTS, droneCharger: { r: 6, c: 4 }
+  });
+  assert.strictEqual(legacy.board[6][4], 'charger');
+  assert.deepStrictEqual(legacy.droneCharger, { r: 6, c: 4 });
+
+  const zero = E.normalizeScenario({
+    id: 'zero-charger', name: '无充电桩', rows: 8, cols: 9, board: makeBoard(), unitCounts: E.DEFAULT_UNIT_COUNTS
+  });
+  assert.strictEqual(zero.droneCharger, null);
+});
+
+test('无人机电量：在任意一个充电桩地形上都能自动充满', function () {
+  const s = setupOpen([{ id: 'p-drone-1', r: 3, c: 3 }], 8, 9);
+  s.board[3][3] = 'charger';
+  s.phase = 'police';
+  const drone = E.getUnit(s, 'p-drone-1');
+  drone.energy = 1;
+  E.endPhase(s);
+  const res = E.endPhase(s);
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(drone.alive, true);
+  assert.strictEqual(drone.energy, 3);
+  assert.strictEqual(E.getTerrainId(s, 3, 3), 'charger');
+});
+
+test('工程车：耗费 1 个行动修建充电桩', function () {
+  const s = setupOpen([{ id: 'p-engineer-1', r: 3, c: 3 }], 8, 9);
+  s.phase = 'police';
+  const engineer = E.getUnit(s, 'p-engineer-1');
+  assert(E.getChargerBuildOptions(s, engineer.id).some(function (p) { return p.r === 3 && p.c === 2; }));
+  const res = E.performBuildCharger(s, engineer.id, 3, 2);
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(E.getTerrainId(s, 3, 2), 'charger');
+  assert.strictEqual(engineer.acted, true);
+  assert.strictEqual(engineer.activated, true);
+  assert.strictEqual(E.getChargerBuildOptions(s, engineer.id).length, 0);
+  assert(s.log.some(function (entry) { return entry.text.indexOf('修建充电桩') >= 0; }));
+});
+
+test('充电桩可破坏：工人拆除与工程车破拆都不会触发舆论', function () {
+  const workerState = setupOpen([{ id: 'w-worker-1', r: 3, c: 2 }], 8, 9);
+  workerState.phase = 'workers';
+  workerState.board[3][1] = 'charger';
+  assert(E.getDismantleOptions(workerState, 'w-worker-1').some(function (p) { return p.r === 3 && p.c === 1; }));
+  assert.strictEqual(E.performDismantle(workerState, 'w-worker-1', 3, 1).ok, true);
+  assert.strictEqual(E.getTerrainId(workerState, 3, 1), 'concrete');
+  assert.strictEqual(workerState.pressureStarted, false);
+
+  const engineerState = setupOpen([
+    { id: 'p-engineer-1', r: 3, c: 2 },
+    { id: 'w-worker-1', r: 1, c: 1 }
+  ], 8, 9);
+  engineerState.phase = 'police';
+  engineerState.board[3][1] = 'charger';
+  assert(E.getBreachOptions(engineerState, 'p-engineer-1').some(function (p) { return p.r === 3 && p.c === 1; }));
+  assert.strictEqual(E.performBreach(engineerState, 'p-engineer-1', 3, 1).ok, true);
+  assert.strictEqual(E.getTerrainId(engineerState, 3, 1), 'concrete');
+  assert.strictEqual(engineerState.pressureStarted, false);
 });
 
 test('无人机可以停在不可通行的厂房上空', function () {

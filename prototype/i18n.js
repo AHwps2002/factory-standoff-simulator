@@ -16,6 +16,23 @@
     '信息员 · 舆论：': 'Info Officer · Pressure:',
     '组织者 · 串联：': 'Organizer · Link:',
     '工程车 · 破障：': 'Engineer Vehicle · Breach:',
+    '工程车 · 修建充电桩：': 'Engineer Vehicle · Build Charger:',
+    '工人 / 警员 · 拆除地形：': 'Worker / Officer · Dismantle Terrain:',
+    '修建充电桩': 'Build Charger',
+    '破障/破拆': 'Breach/Demolish',
+    '拆除/破坏': 'Dismantle/Destroy',
+    '选择充电桩位置': 'Select Charger Location',
+    '选择要拆除的地形': 'Select Terrain to Dismantle',
+    '没有相邻的可拆除地形。': 'There is no adjacent terrain to dismantle.',
+    '没有相邻的空道路、水泥地或草地可以修建充电桩。': 'There is no adjacent empty road, concrete, or grass on which to build a charger.',
+    '只能在该单位相邻的空道路、水泥地或草地上修建充电桩。': 'A charger can only be built on an empty road, concrete, or grass tile adjacent to this unit.',
+    '只有工程车可以修建充电桩。': 'Only the engineer vehicle can build a charger.',
+    '只有工人方或警员可以拆除地形。': 'Only workers or officers can dismantle terrain.',
+    '只能拆除相邻的地形。': 'Only adjacent terrain can be dismantled.',
+    '该地形不能被该方拆除。': 'This side cannot dismantle that terrain.',
+    '选择相邻的可破障/破拆地形（路障、铁丝网、卷帘门或充电桩）。': 'Select adjacent terrain to breach or demolish (barricade, wire, shutter, or charger).',
+    '选择相邻的空道路、水泥地或草地修建充电桩；本回合行动结束。': 'Select an adjacent empty road, concrete, or grass tile to build a charger; this unit’s action ends.',
+    '选择相邻的可拆除地形（路障或充电桩）。': 'Select adjacent terrain to dismantle (barricade or charger).',
     '屏蔽车 · 屏蔽：': 'Jammer · Jam:',
     '组织者、信息员和屏蔽车': 'Organizer, Info Officer and Jammer',
     '警察方视野': 'Police Vision',
@@ -142,7 +159,7 @@
     '空中单位与路障：无人机不占据地面格，不会阻止工人设立路障，也不会阻止路障施工完成；只有地面单位会阻止施工。': 'Air units and barricades: a drone does not occupy a ground hex. It does not prevent Workers from starting a barricade or completing construction; only ground units block construction.',
     '当前相邻可破障地形': 'Currently adjacent destructible terrain',
     '相邻可设立路障': 'Adjacent buildable barricade spots',
-    '相邻可拆除路障': 'Adjacent barricades to dismantle',
+    '相邻可拆除地形': 'Adjacent terrain to dismantle',
     '（没有本地地图）': '(No local maps)',
     '充': 'C',
     '处。': ' locations.',
@@ -205,6 +222,7 @@
 
   const TERRAIN_NAMES = [
     ['卷帘门', 'Shutter door'],
+    ['充电桩', 'Charger'],
     ['厂门', 'Factory gate'],
     ['铁丝网', 'Wire'],
     ['路障', 'Barricade'],
@@ -301,8 +319,17 @@
     m = text.match(/^(.+?) 破障（([A-Z]\d+)）：(.+?) → (.+?)。$/);
     if (m) return translateUnitName(m[1]) + ' breaches ' + m[2] + ': ' + translateTerrainName(m[3]) + ' → ' + translateTerrainName(m[4]) + '.';
 
-    m = text.match(/^(.+?) 拆除路障（([A-Z]\d+)），形成缺口。$/);
-    if (m) return translateUnitName(m[1]) + ' dismantles the barricade at ' + m[2] + ', creating a gap.';
+    m = text.match(/^(.+?) 拆除(.+?)（([A-Z]\d+)）：(.+?) → (.+?)。$/);
+    if (m) return translateUnitName(m[1]) + ' dismantles the ' + translateTerrainName(m[2]) + ' at ' + m[3] + ': ' + translateTerrainName(m[4]) + ' → ' + translateTerrainName(m[5]) + '.';
+
+    m = text.match(/^(.+?) 修建充电桩（([A-Z]\d+)）：(.+?) → 充电桩。$/);
+    if (m) return translateUnitName(m[1]) + ' builds a charger at ' + m[2] + ': ' + translateTerrainName(m[3]) + ' → Charger.';
+
+    m = text.match(/^(.+?) 遭到 (.+?) 伏击，停在 ([A-Z]\d+)。$/);
+    if (m) return translateUnitName(m[1]) + ' is ambushed by ' + translateUnitName(m[2]) + ' and stops at ' + m[3] + '.';
+
+    m = text.match(/^(.+?) 被 (.+?) 拦截，停在 ([A-Z]\d+)。$/);
+    if (m) return translateUnitName(m[1]) + ' is intercepted by ' + translateUnitName(m[2]) + ' and stops at ' + m[3] + '.';
 
     m = text.match(/^(.+?) 开始在 ([A-Z]\d+) 设立路障。下一回合该单位不能激活；若被击退，施工失败。$/);
     if (m) return translateUnitName(m[1]) + ' starts building a barricade at ' + m[2] + '. This unit cannot activate next round; if pushed, construction fails.';
@@ -395,6 +422,8 @@
     countMatch = trimmed.match(/^(\d+) 个$/);
     if (countMatch) return countMatch[1] + ' units';
     if (Object.prototype.hasOwnProperty.call(DATA.exact, trimmed)) return DATA.exact[trimmed];
+    countMatch = trimmed.match(/^当前充电桩 (\d+) 个；充电桩已作为可编辑地形，可用地形刷放置或移除。工程车可耗费 1 个行动修建或破拆。$/);
+    if (countMatch) return 'Chargers: ' + countMatch[1] + '. Chargers are now editable terrain; paint or erase them with the terrain brush. The engineer vehicle can build or demolish one in 1 action.';
     const log = translateLogText(trimmed);
     if (log) return log;
     let result = text;

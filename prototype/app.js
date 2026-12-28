@@ -30,7 +30,8 @@
     gate: '开',
     bush: '灌',
     forest: '林',
-    house: '楼'
+    house: '楼',
+    charger: '充'
   };
 
   const START_QUOTES = [
@@ -1340,7 +1341,6 @@
         workers: (game.deployZones && game.deployZones.workers || []).map(function (p) { return Object.assign({}, p); }),
         police: (game.deployZones && game.deployZones.police || []).map(function (p) { return Object.assign({}, p); })
       },
-      droneCharger: Object.assign({}, game.droneCharger),
       breachesUsed: game.breachesUsed,
       pendingPush: game.pendingPush ? JSON.parse(JSON.stringify(game.pendingPush)) : null,
       eventCardUses: game.eventCardUses,
@@ -2106,6 +2106,11 @@
       }
       board.push(row);
     }
+    const chargerRow = Math.min(rows - 1, fenceRow + 2);
+    const chargerCol = Math.max(0, Math.min(cols - 1, center + 1));
+    if (board[chargerRow] && E.TERRAIN[board[chargerRow][chargerCol]] && E.TERRAIN[board[chargerRow][chargerCol]].passable) {
+      board[chargerRow][chargerCol] = 'charger';
+    }
     return board;
   }
 
@@ -2179,7 +2184,7 @@
   }
 
   function renderEditorPalette() {
-    const order = ['building', 'wall', 'barricade', 'wire', 'shutter', 'road', 'concrete', 'grass', 'bush', 'forest', 'house', 'gap', 'gate'];
+    const order = ['building', 'wall', 'barricade', 'wire', 'shutter', 'road', 'concrete', 'grass', 'bush', 'forest', 'house', 'charger', 'gap', 'gate'];
     els.editorPalette.innerHTML = order.map(function (terrain) {
       const def = E.TERRAIN[terrain];
       return '<button class="editor-swatch' + (editorPaint === terrain ? ' active' : '') + '" type="button" data-editor-terrain="' + terrain + '">' +
@@ -2192,21 +2197,20 @@
     const workersTotal = E.UNIT_TYPE_ORDER.workers.reduce(function (sum, type) { return sum + (editorDraft.unitCounts.workers[type] || 0); }, 0);
     const policeTotal = E.UNIT_TYPE_ORDER.police.reduce(function (sum, type) { return sum + (editorDraft.unitCounts.police[type] || 0); }, 0);
     let valid = true;
-    let charger = editorDraft.droneCharger;
     try {
-      const norm = E.normalizeScenario(editorDraft);
-      charger = norm.droneCharger;
+      E.normalizeScenario(editorDraft);
     } catch (err) {
       valid = false;
       els.editorCapacity.textContent = err.message;
     }
+    const chargerCount = editorDraft.board.reduce(function (sum, row) {
+      return sum + row.filter(function (cell) { return cell === 'charger'; }).length;
+    }, 0);
     if (valid) {
       els.editorCapacity.textContent = '部署区容量：工人 ' + workersTotal + ' / ' + cap.workers + '，警察 ' + policeTotal + ' / ' + cap.police + '。';
     }
-    els.editorChargerInfo.textContent = charger
-      ? '无人机充电桩默认位于 ' + E.coordLabel(charger.r, charger.c) + '；实际位置会随地形与尺寸自动调整。'
-      : '尚未确定充电桩位置。';
-    return charger;
+    els.editorChargerInfo.textContent = '当前充电桩 ' + chargerCount + ' 个；充电桩已作为可编辑地形，可用地形刷放置或移除。工程车可耗费 1 个行动修建或破拆。';
+    return chargerCount;
   }
 
   function renderEditorBoard(charger) {
@@ -2223,7 +2227,7 @@
         const t = E.TERRAIN[terrain];
         const center = centerFor(r, c);
         const points = hexPoints(center.x, center.y);
-        const isCharger = charger && charger.r === r && charger.c === c;
+        const isCharger = terrain === 'charger';
         const height = editorDraft.heights && editorDraft.heights[r] ? editorDraft.heights[r][c] : 0;
         parts.push(
           '<g class="hex-group editor-hex" data-editor-hex="' + r + ',' + c + '">',
@@ -2272,6 +2276,7 @@
       source = E.normalizeScenario(E.DEFAULT_SCENARIO_ID);
     }
     editorDraft = cloneScenarioData(source);
+    editorDraft.droneCharger = null;
     const sourceIsPreset = E.SCENARIOS.some(function (sc) { return sc.id === source.id; });
     if (sourceIsPreset) {
       editorDraft.id = makeCustomMapId();
@@ -2308,6 +2313,7 @@
     if (E.SCENARIOS.some(function (sc) { return sc.id === norm.id; })) norm.id = makeCustomMapId();
     norm.name = norm.name || '自定义地图';
     editorDraft = cloneScenarioData(norm);
+    editorDraft.droneCharger = null;
     const maps = readSavedMaps().filter(function (sc) { return sc.id !== norm.id; });
     maps.push(norm);
     if (!writeSavedMaps(maps)) return;
@@ -2323,6 +2329,7 @@
     if (!found) return;
     try {
       editorDraft = cloneScenarioData(E.normalizeScenario(found));
+      editorDraft.droneCharger = null;
     } catch (err) {
       setToast('地图无法读取：' + err.message);
       return;
@@ -2364,6 +2371,7 @@
         const parsed = JSON.parse(String(reader.result || ''));
         const norm = E.normalizeScenario(parsed);
         editorDraft = cloneScenarioData(norm);
+        editorDraft.droneCharger = null;
         editorDraft.id = editorDraft.id || makeCustomMapId();
         editorPaint = 'road';
         editorHeightMode = false;
@@ -2403,6 +2411,7 @@
     if (actionMode === 'breach') return E.getBreachOptions(game, sel.id);
     if (actionMode === 'dismantle') return E.getDismantleOptions(game, sel.id);
     if (actionMode === 'build') return E.getBuildOptions(game, sel.id);
+    if (actionMode === 'charger') return E.getChargerBuildOptions(game, sel.id);
     return [];
   }
 
@@ -2971,6 +2980,14 @@
     if (!state) return state;
     if (!state.heights) {
       state.heights = state.board.map(function (row) { return new Array(row.length).fill(0); });
+    }
+    const hasChargerTile = (state.board || []).some(function (row) { return row.indexOf('charger') >= 0; });
+    if (!hasChargerTile && state.droneCharger) {
+      const cr = state.droneCharger.r;
+      const cc = state.droneCharger.c;
+      if (state.board && state.board[cr] && E.TERRAIN[state.board[cr][cc]] && E.TERRAIN[state.board[cr][cc]].passable) {
+        state.board[cr][cc] = 'charger';
+      }
     }
     (state.units || []).forEach(function (u) {
       if (!u) return;
@@ -3784,6 +3801,11 @@
       '<path d="M5 4v16M19 4v16" stroke="#79a890" stroke-width="1.4" opacity=".7"/>',
       '<path d="M8 12h8" stroke="#acd3bd" stroke-width="1.2" stroke-dasharray="2 3" opacity=".85"/>',
       '</pattern>',
+      '<pattern id="pat-charger" width="24" height="24" patternUnits="userSpaceOnUse">',
+      '<rect width="24" height="24" fill="#2b4a52"/>',
+      '<path d="M5 18h14M7 18v-8h10v8M12 10V6l4 3-4 1" fill="none" stroke="#8fe3d2" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+      '<circle cx="12" cy="7" r="1.4" fill="#c8fff4"/>',
+      '</pattern>',
       '</defs>'
     ].join('');
   }
@@ -3841,7 +3863,7 @@
         const key = r + ',' + c;
         const overlays = [];
         const build = buildByKey.get(key);
-        const charger = !!(game.droneCharger && r === game.droneCharger.r && c === game.droneCharger.c);
+        const charger = terrainId === 'charger';
         const height = E.heightAt(game, r, c);
 
         if (!visibleHexes.has(key)) overlays.push('fog');
@@ -4016,7 +4038,7 @@
       const tooltipBits = [u.name, '耐力 ' + u.sta + '/' + u.maxSta, '观察力 ' + (u.obs || 0), '隐蔽性 ' + E.unitStealth(game, u), '高度 ' + E.heightAt(game, u.r, u.c), E.coordLabel(u.r, u.c)];
       if (owner) tooltipBits.push('操控者 ' + (owner.name || '玩家') + '（P' + (ownerIndex + 1) + '）');
       if (u.airborne) tooltipBits.push('空中单位');
-      if (u.type === 'drone') tooltipBits.push('电量 ' + u.energy + '/' + u.energyMax + '，充电桩 ' + E.coordLabel(E.DRONE_CHARGER.r, E.DRONE_CHARGER.c));
+      if (u.type === 'drone') tooltipBits.push('电量 ' + u.energy + '/' + u.energyMax + '，停在充电桩地形上时自动充满');
       if (jammed) tooltipBits.push('被屏蔽');
       if (building) tooltipBits.push('正在准备路障');
       if (vulnerable.flanked) tooltipBits.push('夹击：受到的伤害 +1');
@@ -4548,13 +4570,14 @@
     if (!fxPosVisible(vis, effect.target)) return;
     const target = centerFor(effect.target.r, effect.target.c);
     const from = effect.unitPos ? centerFor(effect.unitPos.r, effect.unitPos.c) : null;
-    const color = kind === 'breach' ? '#ffb35e' : (kind === 'dismantle' ? '#f29a62' : '#ffd36f');
+    const color = kind === 'breach' ? '#ffb35e' : (kind === 'dismantle' ? '#f29a62' : (kind === 'charger' ? '#79d38d' : '#ffd36f'));
     fxHexFlash(layer, effect.target, color);
     if (from) fxLine(layer, from, target, 'fx-tool-beam', color);
     fxRing(layer, target, 34, color);
     fxParticles(layer, target, 8, color);
     let label = '破障';
     if (kind === 'dismantle') label = '拆除';
+    else if (kind === 'charger') label = '充电桩';
     else if (kind === 'buildStart') label = '施工';
     else if (kind === 'buildResult') label = effect.success ? '路障完成' : '施工失败';
     fxText(layer, target, label, kind === 'buildResult' && !effect.success ? 'fx-capture' : 'fx-label', -34);
@@ -4624,6 +4647,7 @@
       else if (effect.type === 'buildStart') playTerrainEffect(layer, effect, vis, 'buildStart');
       else if (effect.type === 'buildResult') playTerrainEffect(layer, effect, vis, 'buildResult');
       else if (effect.type === 'deploy') playDeployEffect(layer, effect, vis);
+      else if (effect.type === 'chargerBuild') playTerrainEffect(layer, effect, vis, 'charger');
       else if (effect.type === 'intercept') playInterceptEffect(layer, effect, vis);
       else if (effect.type === 'jammerPulse') playJammerEffect(layer, effect, vis);
       else if (effect.type === 'jamBlock') playJamBlockEffect(layer, effect, vis);
@@ -4787,6 +4811,7 @@
     const targets = E.getAttackTargets(game, sel.id);
     const network = sel.type === 'organizer' ? E.getBalanceNetwork(game, sel.id) : [];
     const breachOptions = sel.type === 'engineer' ? E.getBreachOptions(game, sel.id) : [];
+    const chargerOptions = sel.type === 'engineer' ? E.getChargerBuildOptions(game, sel.id) : [];
     const dismantleOptions = (sel.side === 'workers' || sel.type === 'officer') ? E.getDismantleOptions(game, sel.id) : [];
     const buildOptions = sel.type === 'worker' ? E.getBuildOptions(game, sel.id) : [];
     const vuln = E.getVulnerability(game, sel.id);
@@ -4828,8 +4853,8 @@
     } else if (sel.type === 'water') {
       abilityDynamic.push('当前可攻击目标 ' + targets.length + ' 个。水炮车不能攻击 0 耐力目标。');
     } else if (sel.type === 'drone') {
-      abilityDynamic.push('电量 ' + sel.energy + '/' + sel.energyMax + '；充电桩 ' + E.coordLabel(E.DRONE_CHARGER.r, E.DRONE_CHARGER.c) + '。每回合结束在充电桩自动充满，否则电量 -1；电量耗尽即坠毁。');
-      if (sel.r === E.DRONE_CHARGER.r && sel.c === E.DRONE_CHARGER.c) {
+      abilityDynamic.push('电量 ' + sel.energy + '/' + sel.energyMax + '。每回合结束停在充电桩地形上则自动充满，否则电量 -1；电量耗尽即坠毁。');
+      if (E.getTerrainId(game, sel.r, sel.c) === 'charger') {
         abilityDynamic.push('当前在充电桩上，回合结束会自动充满。');
       } else if (sel.energy <= 1) {
         abilityDynamic.push('电量不足：必须在下一次回合结束前回到充电桩。');
@@ -4841,12 +4866,12 @@
       }
     }
     if (sel.side === 'workers' || sel.type === 'officer') {
-      abilityDynamic.push('相邻可拆除路障 ' + dismantleOptions.length + ' 处。');
+      abilityDynamic.push('相邻可拆除地形 ' + dismantleOptions.length + ' 处。');
     }
 
     let actionHtml = '';
     if (actionMode) {
-      const modeName = actionMode === 'breach' ? '破障' : (actionMode === 'build' ? '设立路障' : '拆除路障');
+      const modeName = actionMode === 'breach' ? '破障/破拆' : (actionMode === 'build' ? '设立路障' : (actionMode === 'charger' ? '修建充电桩' : '拆除/破坏'));
       actionHtml +=
         '<div class="action-list">' +
           '<button class="btn btn-small btn-warn" type="button" data-action="cancel-mode">取消' + modeName + '选择 <span class="btn-key">Esc</span></button>' +
@@ -4866,7 +4891,9 @@
       }
       if (sel.type === 'engineer') {
         const canBreach = breachOptions.length > 0;
-        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="breach"' + (canBreach ? '' : ' disabled') + '>破障 <span class="btn-key">相邻 ' + breachOptions.length + '</span></button>');
+        const canCharger = chargerOptions.length > 0;
+        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="breach"' + (canBreach ? '' : ' disabled') + '>破障/破拆 <span class="btn-key">相邻 ' + breachOptions.length + '</span></button>');
+        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="charger"' + (canCharger ? '' : ' disabled') + '>修建充电桩 <span class="btn-key">相邻 ' + chargerOptions.length + ' / 1 行动</span></button>');
       }
       if (sel.type === 'worker') {
         const canBuild = buildOptions.length > 0;
@@ -4874,7 +4901,7 @@
       }
       if (sel.side === 'workers' || sel.type === 'officer') {
         const canDismantle = dismantleOptions.length > 0;
-        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="dismantle"' + (canDismantle ? '' : ' disabled') + '>拆除路障 <span class="btn-key">相邻 ' + dismantleOptions.length + '</span></button>');
+        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="dismantle"' + (canDismantle ? '' : ' disabled') + '>拆除/破坏 <span class="btn-key">相邻 ' + dismantleOptions.length + '</span></button>');
       }
       buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="end-activation">结束激活 <span class="btn-key">不行动</span></button>');
       actionHtml = '<div class="action-list">' + buttons.join('') + '</div>';
@@ -4889,7 +4916,7 @@
       }
     }
 
-    const modeKicker = actionMode === 'breach' ? '选择破障地形' : (actionMode === 'build' ? '选择路障位置' : '选择路障');
+    const modeKicker = actionMode === 'breach' ? '选择破障地形' : (actionMode === 'build' ? '选择路障位置' : (actionMode === 'charger' ? '选择充电桩位置' : '选择要拆除的地形'));
     els.selectionKicker.textContent = actionMode ? modeKicker : '已选中';
     els.selectionPanel.innerHTML =
       '<div class="unit-card">' +
@@ -5025,9 +5052,10 @@
     }
     if (actionMode) {
       let hint;
-      if (actionMode === 'breach') hint = '选择相邻的可破障地形（路障、铁丝网或卷帘门）。';
+      if (actionMode === 'breach') hint = '选择相邻的可破障/破拆地形（路障、铁丝网、卷帘门或充电桩）。';
       else if (actionMode === 'build') hint = '选择相邻的空道路、水泥地或草地开始设立路障；下一回合该单位不能激活。';
-      else hint = '选择相邻的路障，将其拆除为缺口。';
+      else if (actionMode === 'charger') hint = '选择相邻的空道路、水泥地或草地修建充电桩；本回合行动结束。';
+      else hint = '选择相邻的可拆除地形（路障或充电桩）。';
       els.hintBar.textContent = hint + ' 按 Esc 取消。';
       return;
     }
@@ -5058,7 +5086,7 @@
     }
     if (t.breachTo) facts.push('工程车破障 → ' + E.TERRAIN[t.breachTo].name);
     if (t.dismantlable) facts.push('工人或警员可拆除 → 缺口');
-    if (game.droneCharger && r === game.droneCharger.r && c === game.droneCharger.c) facts.push('无人机充电桩');
+    if (terrainId === 'charger') facts.push('无人机充电桩');
     els.terrainBody.innerHTML =
       '<div class="terrain-head"><strong>' + esc(t.name) + '</strong><span>' + esc(E.coordLabel(r, c)) + '</span></div>' +
       '<p class="terrain-desc">' + esc(t.desc) + '</p>' +
@@ -5236,11 +5264,13 @@
     let options = [];
     if (mode === 'breach') options = E.getBreachOptions(game, selectedId);
     else if (mode === 'build') options = E.getBuildOptions(game, selectedId);
+    else if (mode === 'charger') options = E.getChargerBuildOptions(game, selectedId);
     else options = E.getDismantleOptions(game, selectedId);
     if (!options.length) {
       if (mode === 'breach') setToast('没有相邻的可破障地形。');
       else if (mode === 'build') setToast('没有相邻的空道路、水泥地或草地可以设立路障。');
-      else setToast('没有相邻的路障可以拆除。');
+      else if (mode === 'charger') setToast('没有相邻的空道路、水泥地或草地可以修建充电桩。');
+      else setToast('没有相邻的可拆除地形。');
       return;
     }
     actionMode = mode;
@@ -5251,6 +5281,7 @@
     let res;
     if (actionMode === 'breach') res = E.performBreach(game, selectedId, r, c);
     else if (actionMode === 'build') res = E.startBuild(game, selectedId, r, c);
+    else if (actionMode === 'charger') res = E.performBuildCharger(game, selectedId, r, c);
     else res = E.performDismantle(game, selectedId, r, c);
     if (!res.ok) {
       setToast(res.message);
@@ -5525,6 +5556,7 @@
       else if (action === 'breach') startMode('breach');
       else if (action === 'build') startMode('build');
       else if (action === 'dismantle') startMode('dismantle');
+      else if (action === 'charger') startMode('charger');
       else if (action === 'cancel-mode') {
         actionMode = null;
         render();

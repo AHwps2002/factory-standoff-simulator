@@ -799,6 +799,7 @@
       unitCounts: mission.unitCounts || base.unitCounts,
       customUnits: mission.customUnits || [],
       customEventCards: mission.customEventCards || [],
+      initialPositions: mission.initialPositions || null,
       deployZonesCustom: false,
       optional: false
     });

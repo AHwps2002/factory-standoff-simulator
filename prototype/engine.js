@@ -567,6 +567,32 @@
     return added;
   }
 
+  function normalizeInitialPositions(raw, board, rows, cols) {
+    const result = { workers: [], police: [] };
+    if (!raw || typeof raw !== 'object') return result;
+    const used = new Set();
+    ['workers', 'police'].forEach(function (side) {
+      const list = Array.isArray(raw[side]) ? raw[side] : [];
+      list.forEach(function (item) {
+        if (!item || !UNIT_TYPES[item.type]) throw new Error('初始部队位置包含未知单位类型。');
+        if (!Number.isInteger(item.r) || !Number.isInteger(item.c)
+          || item.r < 0 || item.r >= rows || item.c < 0 || item.c >= cols) {
+          throw new Error('初始部队位置包含无效坐标。');
+        }
+        const def = UNIT_TYPES[item.type];
+        const terrain = TERRAIN[board[item.r][item.c]];
+        if (!def.airborne && (!terrain || !terrain.passable)) {
+          throw new Error('初始部队位置位于不可通行地形：' + coordLabel(item.r, item.c) + '。');
+        }
+        const key = posKey(item.r, item.c);
+        if (used.has(key)) throw new Error('初始部队位置重复：' + coordLabel(item.r, item.c) + '。');
+        used.add(key);
+        result[side].push({ type: item.type, r: item.r, c: item.c });
+      });
+    });
+    return result;
+  }
+
   function normalizeCustomUnits(raw) {
     if (!Array.isArray(raw)) return [];
     const seen = new Set();
@@ -695,6 +721,7 @@
     unitCounts.workers.organizer = Math.max(1, unitCounts.workers.organizer);
     unitCounts.police.officer = Math.max(1, unitCounts.police.officer);
     const customUnits = normalizeCustomUnits(raw.customUnits);
+    const initialPositions = normalizeInitialPositions(raw.initialPositions, board, rows, cols);
     const hasCustomDeployZones = !!(raw.deployZones && raw.deployZonesCustom !== false);
     const deployZones = hasCustomDeployZones
       ? normalizeDeployZones(raw.deployZones, board, rows, cols)
@@ -721,6 +748,7 @@
       unitCounts: unitCounts,
       customUnits: customUnits,
       customEventCards: customEventCards,
+      initialPositions: initialPositions,
       deployZones: deployZones,
       deployZonesCustom: deployZonesCustom,
       droneCharger: droneCharger
@@ -775,7 +803,28 @@
 
   function autoPlaceUnits(units, scenario) {
     const used = { workers: new Set(), police: new Set() };
+    const queues = {
+      workers: Object.create(null),
+      police: Object.create(null)
+    };
+    ['workers', 'police'].forEach(function (side) {
+      ((scenario.initialPositions && scenario.initialPositions[side]) || []).forEach(function (pos) {
+        if (!queues[side][pos.type]) queues[side][pos.type] = [];
+        queues[side][pos.type].push({ r: pos.r, c: pos.c });
+      });
+    });
     units.forEach(function (unit) {
+      const side = unit.side || UNIT_TYPES[unit.type].side;
+      const queue = queues[side][unit.type];
+      if (!queue || !queue.length) return;
+      const spot = queue.shift();
+      unit.r = spot.r;
+      unit.c = spot.c;
+      unit.placed = true;
+      used[side].add(posKey(spot.r, spot.c));
+    });
+    units.forEach(function (unit) {
+      if (unit.placed) return;
       const side = unit.side || UNIT_TYPES[unit.type].side;
       const zone = scenario.deployZones[side] || [];
       const spot = zone.find(function (p) { return !used[side].has(posKey(p.r, p.c)); });

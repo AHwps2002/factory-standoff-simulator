@@ -171,12 +171,21 @@ test('剧情模式：关卡数据覆盖早中后期，阵营和中纵深地图�
       unitCounts: mission.unitCounts,
       customUnits: [],
       customEventCards: [],
+      initialPositions: mission.initialPositions || null,
       deployZonesCustom: false
     });
     const workerTotal = Object.keys(scenario.unitCounts.workers).reduce(function (sum, key) { return sum + scenario.unitCounts.workers[key]; }, 0);
     const policeTotal = Object.keys(scenario.unitCounts.police).reduce(function (sum, key) { return sum + scenario.unitCounts.police[key]; }, 0);
     assert(workerTotal <= scenario.deployZones.workers.length, mission.id + ' 工人容量不足');
     assert(policeTotal <= scenario.deployZones.police.length, mission.id + ' 警察容量不足');
+    assert.strictEqual(scenario.initialPositions.workers.length, workerTotal, mission.id + ' 工人初始位置数量不符');
+    assert.strictEqual(scenario.initialPositions.police.length, policeTotal, mission.id + ' 警察初始位置数量不符');
+    const storyGame = E.createGame({ scenario: scenario });
+    assert(storyGame.units.every(function (u) { return u.alive && u.placed; }), mission.id + ' 仍有单位未放置');
+    ['workers', 'police'].forEach(function (side) {
+      const rows = new Set(storyGame.units.filter(function (u) { return u.side === side; }).map(function (u) { return u.r; }));
+      assert(rows.size >= 2, mission.id + ' ' + side + ' 初始布局不应只堆在一行');
+    });
   });
   const early = story.missions.filter(function (m) { return m.chapter === 'early'; });
   const mid = story.missions.filter(function (m) { return m.chapter === 'mid'; });

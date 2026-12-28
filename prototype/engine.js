@@ -22,6 +22,9 @@
   };
   const DRONE_ENERGY_MAX = 3;
   const DRONE_CHARGER = { r: 6, c: 5 }; // F7，警察一侧道路上的无人机充电桩
+  const ATTACK_EFFECTS = new Set(['slash', 'impact', 'water', 'shock', 'flame', 'beam', 'none']);
+  const CUSTOM_UNIT_MAX = 30;
+  const EVENT_CARD_EFFECTS = new Set(['pressure', 'pressure_up', 'heal_network', 'heal_all']);
   const COL_LABELS = 'ABCDEFGHI';
   const BUILDABLE_TERRAIN = new Set(['road', 'concrete', 'grass']);
 
@@ -88,42 +91,42 @@
   const UNIT_TYPES = {
     worker: {
       side: 'workers', label: '罢工工人', short: '工', maxSta: 3, mp: 3,
-      attack: 1, range: 1, vision: 2, obs: 3, stealth: 1, ability: 'build',
+      attack: 1, range: 1, vision: 2, obs: 3, stealth: 1, ability: 'build', abilityIcon: '🧱', attackEffect: 'slash',
       desc: '工人方的基本单位。可以攻击、拆除路障，也可以用一回合准备设立路障。'
     },
     organizer: {
       side: 'workers', label: '组织者', short: '组', maxSta: 4, mp: 3,
-      attack: 1, range: 1, vision: 3, obs: 4, stealth: 2, ability: 'balance',
+      attack: 1, range: 1, vision: 3, obs: 4, stealth: 2, ability: 'balance', abilityIcon: '🔗', attackEffect: 'slash',
       desc: '串联：行动，平衡 2 格内与自己相连的工人单位的耐力；随后回复网络中耐力最低者 1 点（优先组织者/信息员）。'
     },
     info: {
       side: 'workers', label: '信息员', short: '信', maxSta: 2, mp: 3,
-      attack: 1, range: 1, vision: 2, obs: 3, stealth: 2, ability: 'opinion',
+      attack: 1, range: 1, vision: 2, obs: 3, stealth: 2, ability: 'opinion', abilityIcon: '📣', attackEffect: 'slash',
       desc: '舆论：每回合结束时若未被屏蔽，压力 +1。耐力为 0 仍生效。'
     },
     officer: {
       side: 'police', label: '警员', short: '警', maxSta: 4, mp: 3,
-      attack: 1, range: 1, vision: 3, obs: 4, stealth: 2, ability: 'none',
+      attack: 1, range: 1, vision: 3, obs: 4, stealth: 2, ability: 'none', abilityIcon: '⚔', attackEffect: 'slash',
       desc: '警察方的基本单位。近战攻击，承担逮捕任务，也可以拆除相邻的木制路障。'
     },
     water: {
       side: 'police', label: '水炮车', short: '水', maxSta: 5, mp: 3,
-      attack: 1, range: 3, vision: 3, obs: 4, stealth: 3, ability: 'water',
+      attack: 1, range: 3, vision: 3, obs: 4, stealth: 3, ability: 'water', abilityIcon: '💦', attackEffect: 'water',
       desc: '水炮：射程 1–3，需要视线，造成 1 点耐力伤害。水炮不能攻击已力竭（0 耐力）的目标，也不能实施逮捕。水炮攻击不受地块高度差限制。'
     },
     jammer: {
       side: 'police', label: '屏蔽车', short: '屏', maxSta: 5, mp: 3,
-      attack: 0, range: 0, vision: 3, obs: 4, stealth: 3, ability: 'jam',
+      attack: 0, range: 0, vision: 3, obs: 4, stealth: 3, ability: 'jam', abilityIcon: '📡', attackEffect: 'none',
       desc: '屏蔽：半径 3 内的信息员无法增加压力，不需要视线。'
     },
     engineer: {
       side: 'police', label: '工程车', short: '械', maxSta: 5, mp: 3,
-      attack: 0, range: 0, vision: 2, obs: 3, stealth: 3, ability: 'breach',
+      attack: 0, range: 0, vision: 2, obs: 3, stealth: 3, ability: 'breach', abilityIcon: '🛠', attackEffect: 'none',
       desc: '破障：不限制总次数。把相邻的路障/铁丝网变为缺口，或打开卷帘门。不能攀爬高度差 2 及以上的地块。'
     },
     drone: {
       side: 'police', label: '无人机', short: '机', maxSta: 3, mp: 4,
-      attack: 0, range: 0, vision: 3, obs: 4, stealth: 2, energyMax: DRONE_ENERGY_MAX, ability: 'recon', airborne: true,
+      attack: 0, range: 0, vision: 3, obs: 4, stealth: 2, energyMax: DRONE_ENERGY_MAX, ability: 'recon', abilityIcon: '🛰', attackEffect: 'none', airborne: true,
       desc: '空中单位：视野 3，不受障碍影响，可以停留在任何地形上空；只能被正下方同一格的敌方单位攻击；不阻挡地面移动，也不会被击退。'
     }
   };
@@ -369,25 +372,34 @@
 
   function createUnit(setup) {
     const def = UNIT_TYPES[setup.type];
+    const custom = setup.customDef || null;
+    const stats = custom || def;
+    const maxSta = Number.isFinite(stats.maxSta) ? stats.maxSta : def.maxSta;
     return {
       id: setup.id,
       type: setup.type,
+      baseType: setup.type,
+      customId: setup.customId || (custom && custom.id) || null,
+      customDef: custom,
       label: setup.label,
-      name: setup.label,
-      short: def.short,
-      side: def.side,
-      attack: def.attack,
-      range: def.range,
-      vision: def.vision,
-      obs: def.obs || 0,
-      stealth: def.stealth || 0,
+      name: setup.name || setup.label,
+      short: setup.short || (custom && custom.icon) || def.short,
+      side: setup.side || def.side,
+      attack: Number.isFinite(stats.attack) ? stats.attack : def.attack,
+      range: Number.isFinite(stats.range) ? stats.range : def.range,
+      vision: Number.isFinite(stats.vision) ? stats.vision : def.vision,
+      obs: Number.isFinite(stats.obs) ? stats.obs : (def.obs || 0),
+      stealth: Number.isFinite(stats.stealth) ? stats.stealth : (def.stealth || 0),
       airborne: !!def.airborne,
       energyMax: def.energyMax || 0,
       energy: def.energyMax || 0,
       ability: def.ability,
-      maxSta: def.maxSta,
-      sta: def.maxSta,
-      mp: def.mp,
+      abilityEffect: (custom && custom.abilityEffect) || def.ability,
+      abilityIcon: (custom && custom.abilityIcon) || def.abilityIcon || '·',
+      attackEffect: (custom && custom.attackEffect) || def.attackEffect || (setup.type === 'water' ? 'water' : 'slash'),
+      maxSta: maxSta,
+      sta: maxSta,
+      mp: Number.isFinite(stats.mp) ? stats.mp : def.mp,
       r: setup.r === undefined ? null : setup.r,
       c: setup.c === undefined ? null : setup.c,
       placed: setup.r !== undefined && setup.r !== null,
@@ -542,6 +554,77 @@
     return { r: Math.max(0, rows - 1), c: Math.max(0, cols - 1) };
   }
 
+  function normalizeCustomUnits(raw) {
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set();
+    const clamp = function (value, min, max, fallback) {
+      const number = Number(value);
+      return Math.max(min, Math.min(max, Number.isFinite(number) ? Math.floor(number) : fallback));
+    };
+    const glyph = function (value, fallback) {
+      const chars = Array.from(String(value || fallback || '?'));
+      return chars.slice(0, 2).join('');
+    };
+    return raw.map(function (item, index) {
+      if (!item) return null;
+      const baseType = UNIT_TYPES[item.baseType] ? item.baseType
+        : (UNIT_TYPES[item.abilityEffect] ? item.abilityEffect : null);
+      if (!baseType) throw new Error('自定义单位缺少有效的技能效果模板。');
+      const baseDef = UNIT_TYPES[baseType];
+      let id = String(item.id || ('custom-unit-' + (index + 1)));
+      if (seen.has(id)) id = id + '-' + (index + 1);
+      seen.add(id);
+      return {
+        id: id,
+        baseType: baseType,
+        abilityEffect: baseType,
+        side: item.side === 'workers' ? 'workers' : (item.side === 'police' ? 'police' : baseDef.side),
+        name: String(item.name || baseDef.label).slice(0, 32),
+        icon: glyph(item.icon, baseDef.short),
+        attackEffect: ATTACK_EFFECTS.has(item.attackEffect) ? item.attackEffect : (baseDef.attackEffect || 'slash'),
+        abilityIcon: glyph(item.abilityIcon, baseDef.abilityIcon || '·'),
+        count: clamp(item.count, 0, CUSTOM_UNIT_MAX, 1),
+        maxSta: clamp(item.maxSta, 1, 20, baseDef.maxSta),
+        mp: clamp(item.mp, 1, 10, baseDef.mp),
+        attack: clamp(item.attack, 0, 10, baseDef.attack),
+        range: clamp(item.range, 0, 8, baseDef.range),
+        vision: clamp(item.vision, 0, 8, baseDef.vision),
+        obs: clamp(item.obs, 0, 10, baseDef.obs || 0),
+        stealth: clamp(item.stealth, 0, 10, baseDef.stealth || 0),
+        desc: String(item.desc || baseDef.desc || '')
+      };
+    }).filter(Boolean);
+  }
+
+  function normalizeCustomEventCards(raw, defaultUses) {
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set();
+    const clamp = function (value, min, max, fallback) {
+      const number = Number(value);
+      return Math.max(min, Math.min(max, Number.isFinite(number) ? Math.floor(number) : fallback));
+    };
+    const glyph = function (value, fallback) {
+      return Array.from(String(value || fallback || '★')).slice(0, 2).join('');
+    };
+    return raw.map(function (item, index) {
+      if (!item) return null;
+      const effect = EVENT_CARD_EFFECTS.has(item.effect) ? item.effect : 'pressure';
+      let id = String(item.id || ('custom-event-' + (index + 1)));
+      if (seen.has(id)) id = id + '-' + (index + 1);
+      seen.add(id);
+      return {
+        id: id,
+        name: String(item.name || '自定义事件卡').slice(0, 32),
+        icon: glyph(item.icon, '★'),
+        effect: effect,
+        amount: clamp(item.amount, 1, 10, effect === 'heal_network' ? 1 : 2),
+        ownerPlayer: clamp(item.ownerPlayer, 1, 12, 1),
+        uses: clamp(item.uses === undefined ? defaultUses : item.uses, 0, 5, defaultUses),
+        desc: String(item.desc || '')
+      };
+    }).filter(Boolean);
+  }
+
   function normalizeScenario(input) {
     let raw = input;
     if (typeof input === 'string') {
@@ -594,16 +677,20 @@
       ? EVENT_CARD_USES
       : Number(raw.eventCardUses);
     const eventCardUses = Math.max(0, Math.min(5, Number.isFinite(rawEventUses) ? Math.floor(rawEventUses) : EVENT_CARD_USES));
+    const customEventCards = normalizeCustomEventCards(raw.customEventCards, eventCardUses);
     const unitCounts = cloneUnitCounts(raw.unitCounts || DEFAULT_UNIT_COUNTS);
     unitCounts.workers.organizer = Math.max(1, unitCounts.workers.organizer);
     unitCounts.police.officer = Math.max(1, unitCounts.police.officer);
+    const customUnits = normalizeCustomUnits(raw.customUnits);
     const hasCustomDeployZones = !!(raw.deployZones && raw.deployZonesCustom !== false);
     const deployZones = hasCustomDeployZones
       ? normalizeDeployZones(raw.deployZones, board, rows, cols)
       : deriveDeployZones(board, rows, cols);
     const deployZonesCustom = hasCustomDeployZones;
-    const workerTotal = UNIT_TYPE_ORDER.workers.reduce(function (sum, type) { return sum + unitCounts.workers[type]; }, 0);
-    const policeTotal = UNIT_TYPE_ORDER.police.reduce(function (sum, type) { return sum + unitCounts.police[type]; }, 0);
+    const workerTotal = UNIT_TYPE_ORDER.workers.reduce(function (sum, type) { return sum + unitCounts.workers[type]; }, 0)
+      + customUnits.filter(function (u) { return u.side === 'workers'; }).reduce(function (sum, u) { return sum + u.count; }, 0);
+    const policeTotal = UNIT_TYPE_ORDER.police.reduce(function (sum, type) { return sum + unitCounts.police[type]; }, 0)
+      + customUnits.filter(function (u) { return u.side === 'police'; }).reduce(function (sum, u) { return sum + u.count; }, 0);
     if (workerTotal > deployZones.workers.length) throw new Error('工人方单位数量超过部署区容量（' + deployZones.workers.length + ' 格）。');
     if (policeTotal > deployZones.police.length) throw new Error('警察方单位数量超过部署区容量（' + deployZones.police.length + ' 格）。');
     const droneCharger = chargerPos ? { r: chargerPos.r, c: chargerPos.c } : null;
@@ -619,6 +706,8 @@
       board: board,
       heights: heights,
       unitCounts: unitCounts,
+      customUnits: customUnits,
+      customEventCards: customEventCards,
       deployZones: deployZones,
       deployZonesCustom: deployZonesCustom,
       droneCharger: droneCharger
@@ -653,6 +742,20 @@
           });
         }
       });
+    });
+    (scenario.customUnits || []).forEach(function (def) {
+      for (let i = 0; i < def.count; i++) {
+        units.push({
+          id: (def.side === 'workers' ? 'w-' : 'p-') + 'custom-' + def.id + '-' + (i + 1),
+          type: def.baseType,
+          label: def.name,
+          side: def.side,
+          customId: def.id,
+          customDef: def,
+          r: null,
+          c: null
+        });
+      }
     });
     return units;
   }
@@ -1638,6 +1741,170 @@
     return state.units.filter(function (u) { return byId.has(u.id); });
   }
 
+  function createPlayerEventCardState(cards, players) {
+    const result = {};
+    (cards || []).forEach(function (card) {
+      const owner = (players || [])[card.ownerPlayer - 1];
+      if (!owner) return;
+      if (!result[owner.id]) result[owner.id] = [];
+      result[owner.id].push({
+        cardId: card.id,
+        name: card.name,
+        icon: card.icon,
+        effect: card.effect,
+        amount: card.amount,
+        ownerPlayer: card.ownerPlayer,
+        desc: card.desc,
+        uses: card.uses,
+        maxUses: card.uses,
+        lastUsedKey: ''
+      });
+    });
+    return result;
+  }
+
+  function ensurePlayerEventCards(state) {
+    if (!state) return {};
+    if (!state.playerEventCards) {
+      state.playerEventCards = createPlayerEventCardState(state.customEventCards || [], state.players || []);
+    }
+    Object.keys(state.playerEventCards).forEach(function (playerId) {
+      (state.playerEventCards[playerId] || []).forEach(function (card) {
+        if (!Number.isFinite(card.uses)) card.uses = card.maxUses || 0;
+        if (!Number.isFinite(card.maxUses)) card.maxUses = card.uses;
+        if (typeof card.lastUsedKey !== 'string') card.lastUsedKey = '';
+      });
+    });
+    return state.playerEventCards;
+  }
+
+  function getPlayerEventCardFor(state, playerId, cardId) {
+    const cards = ensurePlayerEventCards(state);
+    return (cards[playerId] || []).find(function (card) { return card.cardId === cardId; }) || null;
+  }
+
+  function canUsePlayerEventCard(state, playerId, cardId) {
+    if (!state || state.status !== 'playing') return '对局已经结束。';
+    if (state.stage !== 'play') return '部署阶段不能使用事件卡。';
+    if (state.pendingPush) return '请先完成击退选择。';
+    const player = (state.players || []).find(function (p) { return p.id === playerId; });
+    if (!player) return '找不到这张事件卡的玩家。';
+    if (state.phase !== player.side) return '只能在该玩家的阵营阶段使用。';
+    const card = getPlayerEventCardFor(state, playerId, cardId);
+    if (!card) return '没有这张事件卡。';
+    if (card.uses <= 0) return '本局次数已经用完。';
+    if (card.lastUsedKey === eventPhaseKey(state)) return '本回合已经使用过这张事件卡。';
+    if (card.effect === 'pressure' && state.pressure <= 0) return '当前没有可降低的舆论压力。';
+    if (card.effect === 'pressure_up' && state.pressure >= state.pressureMax) return '舆论压力已经达到上限。';
+    if (card.effect === 'heal_network') {
+      const network = getEventNetworkUnits(state);
+      if (!network.length) return '场上没有组织者网络。';
+      if (!network.some(function (u) { return u.sta < u.maxSta; })) return '串联网络中的单位耐力已满。';
+    }
+    if (card.effect === 'heal_all') {
+      const own = state.units.filter(function (u) { return u.alive && u.placed && u.side === player.side; });
+      if (!own.some(function (u) { return u.sta < u.maxSta; })) return '己方单位的耐力已满。';
+    }
+    return null;
+  }
+
+  function getPlayerEventCardStatuses(state, playerId) {
+    ensurePlayerEventCards(state);
+    return (state.playerEventCards[playerId] || []).map(function (card) {
+      const error = canUsePlayerEventCard(state, playerId, card.cardId);
+      return {
+        cardId: card.cardId,
+        name: card.name,
+        icon: card.icon,
+        desc: card.desc,
+        effect: card.effect,
+        amount: card.amount,
+        ownerPlayer: card.ownerPlayer,
+        uses: card.uses,
+        maxUses: card.maxUses,
+        available: error === null,
+        error: error
+      };
+    });
+  }
+
+  function usePlayerEventCard(state, playerId, cardId) {
+    const error = canUsePlayerEventCard(state, playerId, cardId);
+    if (error) return { ok: false, message: error };
+    const player = state.players.find(function (p) { return p.id === playerId; });
+    const card = getPlayerEventCardFor(state, playerId, cardId);
+    card.uses -= 1;
+    card.lastUsedKey = eventPhaseKey(state);
+    const healed = [];
+
+    if (card.effect === 'pressure' || card.effect === 'pressure_up') {
+      const before = state.pressure;
+      const after = card.effect === 'pressure'
+        ? Math.max(0, before - card.amount)
+        : Math.min(state.pressureMax, before + card.amount);
+      state.pressure = after;
+      addLog(state, player.name + ' 使用事件卡「' + card.name + '」：舆论压力 ' + before + '→' + after + '。', 'ability');
+      emitEffect(state, {
+        type: 'event',
+        card: 'custom-player',
+        cardName: card.name,
+        playerCard: true,
+        playerId: player.id,
+        playerName: player.name,
+        side: player.side,
+        effect: card.effect,
+        amount: Math.abs(after - before),
+        pressureBefore: before,
+        pressureAfter: after
+      });
+      return {
+        ok: true,
+        playerId: player.id,
+        card: card.cardId,
+        name: card.name,
+        effect: card.effect,
+        amount: Math.abs(after - before),
+        pressure: after,
+        uses: card.uses
+      };
+    }
+
+    const source = card.effect === 'heal_network'
+      ? getEventNetworkUnits(state)
+      : state.units.filter(function (u) { return u.alive && u.placed && u.side === player.side; });
+    source.forEach(function (u) {
+      if (u.sta >= u.maxSta) return;
+      const before = u.sta;
+      u.sta = Math.min(u.maxSta, u.sta + card.amount);
+      if (u.sta > before) {
+        healed.push({ id: u.id, name: u.name, pos: { r: u.r, c: u.c }, before: before, after: u.sta });
+      }
+    });
+    addLog(state, player.name + ' 使用事件卡「' + card.name + '」：' + healed.length + ' 个单位回复耐力。', 'ability');
+    emitEffect(state, {
+      type: 'event',
+      card: 'custom-player',
+      cardName: card.name,
+      playerCard: true,
+      playerId: player.id,
+      playerName: player.name,
+      side: player.side,
+      effect: card.effect,
+      amount: card.amount,
+      heals: healed
+    });
+    return {
+      ok: true,
+      playerId: player.id,
+      card: card.cardId,
+      name: card.name,
+      effect: card.effect,
+      amount: card.amount,
+      healed: healed.map(function (h) { return h.id; }),
+      uses: card.uses
+    };
+  }
+
   function canUseEventCard(state, side) {
     if (!state || state.status !== 'playing') return '对局已经结束。';
     if (state.stage !== 'play') return '部署阶段不能使用事件卡。';
@@ -1785,6 +2052,8 @@
       pendingPush: null,
       eventCardUses: scenario.eventCardUses,
       eventCards: createEventCardState(scenario.eventCardUses),
+      customEventCards: (scenario.customEventCards || []).map(function (card) { return Object.assign({}, card); }),
+      playerEventCards: createPlayerEventCardState(scenario.customEventCards || [], players),
       builds: [],
       effects: [],
       fxSeq: 0,
@@ -2525,6 +2794,7 @@
         attackerId: attacker.id,
         targetId: target.id,
         attackerType: attacker.type,
+        attackerEffect: attacker.attackEffect || (attacker.type === 'water' ? 'water' : 'slash'),
         targetType: target.type,
         attackerSide: attacker.side,
         targetSide: target.side,
@@ -2566,6 +2836,7 @@
       attackerId: attacker.id,
       targetId: target.id,
       attackerType: attacker.type,
+      attackerEffect: attacker.attackEffect || (attacker.type === 'water' ? 'water' : 'slash'),
       targetType: target.type,
       attackerSide: attacker.side,
       targetSide: target.side,
@@ -2846,7 +3117,7 @@
   function getDismantleOptions(state, unitId) {
     const u = getUnit(state, unitId);
     if (!u || !u.alive || !u.placed) return [];
-    if (u.side !== 'workers' && u.type !== 'officer') return [];
+    if (u.side !== 'workers' && u.type !== 'officer' && u.type !== 'worker') return [];
     return neighbors(state, u.r, u.c).filter(function (p) {
       const t = getTerrain(state, p.r, p.c);
       if (!t || !t.dismantlable) return false;
@@ -2859,7 +3130,7 @@
     const err = activationError(state, u);
     if (err) return { ok: false, message: err };
     if (u.acted) return { ok: false, message: '该单位本回合已经行动过了。' };
-    if (u.side !== 'workers' && u.type !== 'officer') return { ok: false, message: '只有工人方或警员可以拆除地形。' };
+    if (u.side !== 'workers' && u.type !== 'officer' && u.type !== 'worker') return { ok: false, message: '只有工人方或警员可以拆除地形。' };
     const adj = neighbors(state, u.r, u.c).some(function (p) { return p.r === r && p.c === c; });
     if (!adj) return { ok: false, message: '只能拆除相邻的地形。' };
     const terrainId = getTerrainId(state, r, c);
@@ -2887,7 +3158,7 @@
 
   function getBuildOptions(state, workerId) {
     const u = getUnit(state, workerId);
-    if (!u || !u.alive || u.side !== 'workers' || u.type !== 'worker') return [];
+    if (!u || !u.alive || u.type !== 'worker') return [];
     if (activationError(state, u)) return [];
     return neighbors(state, u.r, u.c).filter(function (p) {
       if (!BUILDABLE_TERRAIN.has(getTerrainId(state, p.r, p.c))) return false;
@@ -2901,7 +3172,7 @@
     const u = getUnit(state, workerId);
     const err = activationError(state, u);
     if (err) return { ok: false, message: err };
-    if (u.side !== 'workers' || u.type !== 'worker') {
+    if (u.type !== 'worker') {
       return { ok: false, message: '只有罢工工人可以设立路障。' };
     }
     if (u.acted) return { ok: false, message: '该单位本回合已经行动过了。' };
@@ -2954,9 +3225,9 @@
   }
 
   function getJammersForInfo(state, unit) {
-    if (!unit || unit.side !== 'workers' || unit.type !== 'info') return [];
+    if (!unit || unit.type !== 'info') return [];
     return state.units.filter(function (j) {
-      return j.alive && j.type === 'jammer' && j.side === 'police' &&
+      return j.alive && j.type === 'jammer' &&
         hexDistance(j, unit) <= JAM_RADIUS;
     });
   }
@@ -2964,7 +3235,7 @@
   function minJammerDistance(state, pos) {
     let best = 99;
     state.units.forEach(function (u) {
-      if (!u.alive || !u.placed || u.type !== 'jammer' || u.side !== 'police') return;
+      if (!u.alive || !u.placed || u.type !== 'jammer') return;
       const d = hexDistance(u, pos);
       if (d < best) best = d;
     });
@@ -3071,7 +3342,7 @@
       addLog(state, '舆论压力尚未触发：警方尚未破拆障碍物，信息员不增加压力。', 'pressure');
     } else {
       const infos = state.units.filter(function (u) {
-        return u.alive && u.side === 'workers' && u.type === 'info';
+        return u.alive && u.type === 'info';
       });
       let free = 0;
       let jammed = 0;
@@ -3257,8 +3528,13 @@
     effectsSince: effectsSince,
     EVENT_CARD_DEFS: EVENT_CARD_DEFS,
     EVENT_CARD_USES: EVENT_CARD_USES,
+    CUSTOM_UNIT_MAX: CUSTOM_UNIT_MAX,
     createEventCardState: createEventCardState,
     ensureEventCards: ensureEventCards,
+    ensurePlayerEventCards: ensurePlayerEventCards,
+    getPlayerEventCardStatuses: getPlayerEventCardStatuses,
+    canUsePlayerEventCard: canUsePlayerEventCard,
+    usePlayerEventCard: usePlayerEventCard,
     getEventNetworkUnits: getEventNetworkUnits,
     canUseEventCard: canUseEventCard,
     getEventCardStatus: getEventCardStatus,

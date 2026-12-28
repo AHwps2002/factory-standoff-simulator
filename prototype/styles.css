@@ -473,11 +473,63 @@ body[data-phase="workers"] .board-wrap {
     #11161a;
 }
 
+.board-tools {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  max-width: 1080px;
+}
+
+.zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.zoom-controls .btn {
+  min-width: 30px;
+  padding: 4px 8px;
+}
+
+.zoom-label {
+  min-width: 44px;
+  color: var(--muted);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  text-align: center;
+}
+
+.minimap {
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background: rgba(5, 10, 14, 0.72);
+  line-height: 0;
+}
+
+.minimap canvas {
+  display: block;
+  width: 160px;
+  height: auto;
+  border-radius: 4px;
+}
+
+.board-scroll {
+  width: 100%;
+  max-width: 1080px;
+  max-height: 70vh;
+  overflow: auto;
+  border-radius: 6px;
+}
+
 #board {
   display: block;
   width: 100%;
-  max-width: 1080px;
+  max-width: none;
   height: auto;
+  margin: 0 auto;
   overflow: visible;
   user-select: none;
   touch-action: manipulation;
@@ -1272,6 +1324,20 @@ body[data-phase="workers"] .board-wrap {
   background: rgba(255, 255, 255, 0.075);
 }
 
+.ability-icon {
+  display: inline-block;
+  margin-right: 6px;
+  font-size: 13px;
+  vertical-align: -1px;
+}
+
+.btn-icon {
+  display: inline-block;
+  margin-right: 6px;
+  font-size: 13px;
+  line-height: 1;
+}
+
 .action-list .btn .btn-key {
   margin-left: auto;
   color: var(--muted-2);
@@ -1923,7 +1989,8 @@ body[data-phase="workers"] .board-wrap {
 
 .editor-board-wrap {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  gap: 8px;
   margin-top: 10px;
   padding: 8px;
   border: 1px solid var(--line-soft);
@@ -1933,11 +2000,27 @@ body[data-phase="workers"] .board-wrap {
     #11161a;
 }
 
+.editor-board-tools {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+.editor-board-scroll {
+  width: 100%;
+  max-height: 54vh;
+  overflow: auto;
+  border-radius: 4px;
+}
+
 #editorBoard {
   display: block;
   width: 100%;
-  max-height: 54vh;
+  max-height: none;
   height: auto;
+  margin: 0 auto;
   user-select: none;
 }
 
@@ -1964,6 +2047,25 @@ body[data-phase="workers"] .board-wrap {
   fill: rgba(124, 198, 255, 0.2);
   stroke: #7cc6ff;
   stroke-dasharray: 5 3;
+}
+
+.editor-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.editor-form-grid .editor-field-wide {
+  grid-column: 1 / -1;
+}
+
+.editor-form-grid .online-field {
+  gap: 2px;
+}
+
+.editor-form-grid .online-field > span {
+  font-size: 10px;
 }
 
 .editor-hint {
@@ -2402,6 +2504,31 @@ body[data-phase="workers"] .board-wrap {
 
 .event-card.workers.available {
   background: rgba(226, 162, 82, 0.07);
+}
+
+.player-event-cards {
+  padding-top: 0;
+}
+
+.player-event-heading {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.event-card-icon {
+  display: inline-block;
+  margin-right: 6px;
+  font-size: 14px;
+  vertical-align: -1px;
+}
+
+.event-card-owner {
+  color: var(--muted);
+  font-size: 9.5px;
+  white-space: nowrap;
 }
 
 .event-card.depleted {

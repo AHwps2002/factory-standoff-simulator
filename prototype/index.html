@@ -86,7 +86,20 @@
         </div>
         <div class="board-wrap">
           <div class="player-cards" id="playerCards" aria-label="参与对局的玩家"></div>
-          <svg id="board" viewBox="0 0 880 642" role="img" aria-label="工厂对峙模拟器六边形棋盘"></svg>
+          <div class="board-tools">
+            <div class="zoom-controls" aria-label="地图缩放">
+              <button class="btn btn-small btn-ghost" id="gameZoomOut" type="button" aria-label="缩小地图">−</button>
+              <span class="zoom-label" id="gameZoomLabel">100%</span>
+              <button class="btn btn-small btn-ghost" id="gameZoomIn" type="button" aria-label="放大地图">＋</button>
+              <button class="btn btn-small btn-ghost" id="gameZoomReset" type="button">适应</button>
+            </div>
+            <div class="minimap game-minimap">
+              <canvas id="gameMinimap" aria-label="小地图"></canvas>
+            </div>
+          </div>
+          <div class="board-scroll" id="boardScroll">
+            <svg id="board" viewBox="0 0 880 642" role="img" aria-label="工厂对峙模拟器六边形棋盘"></svg>
+          </div>
           <div class="attack-preview" id="attackPreview" hidden aria-live="polite"></div>
           <div class="toast" id="toast" role="status" aria-live="polite"></div>
         </div>
@@ -148,6 +161,7 @@
               </div>
             </div>
           </div>
+          <div class="event-cards player-event-cards" id="playerEventCards"></div>
         </section>
 
         <section class="panel terrain-panel" id="terrainPanel">
@@ -341,7 +355,8 @@
       <ul>
         <li><strong>模式：</strong>双人同屏、人机对战（AI 控制一方）、本地观战（AI 对 AI）；联机模式支持玩家与观战者。</li>
         <li><strong>部署：</strong>开启自由部署时，开局前警方先在己方区域逐个放置全部单位，然后工人方部署；完成后第 1 回合由警察方先行动。部署阶段不能移动、攻击或使用能力；地面单位不能重叠，无人机可以停在己方区域上空。</li>
-        <li><strong>地图参数：</strong>地图可以调整地形、舆论上限、回合上限、事件卡次数和双方各单位数量，也可以在“地图工坊”中保存到本地、读取本地文件或导出 JSON。实际胜负条件、事件卡次数与倒计时以本局地图设置为准。</li>
+        <li><strong>地图参数：</strong>地图可以调整地形、部署区、充电桩、舆论上限、回合上限、事件卡次数、双方各单位数量，并可创建自定义单位和玩家事件卡；也可以在地图工坊中保存到本地、读取本地文件或导出 JSON。实际胜负条件、事件卡次数与倒计时以本局地图设置为准。</li>
+        <li><strong>缩放与小地图：</strong>对局和地图工坊都可以放大、缩小地图；小地图显示地形、视野与可见单位，并用白色边框标出当前窗口可见范围。地图工坊的小地图还会显示双方部署区和充电桩。</li>
         <li><strong>观战：</strong>观战者可以看到全局棋盘，但不能操作单位。</li>
       </ul>
 
@@ -395,6 +410,7 @@
       <h3>事件卡</h3>
       <ul>
         <li>事件卡次数由地图设置，默认每方 1 次，可在“地图工坊”中调整（0–5 次）；每方每回合最多使用 1 次。只能在各自阵营阶段使用，不消耗单位激活，不能替代单位的移动、攻击或行动。</li>
+        <li>地图工坊还可以设计绑定玩家编号的自定义事件卡；这类卡不属于阵营，只有对应编号的玩家能在自己的阶段使用。默认的“网络公关”和“即兴演讲”仍按阵营保留。</li>
         <li><strong>警方 · 网络公关：</strong>降低 2 点舆论压力。只能在舆论压力已经触发且高于 0 时使用。</li>
         <li><strong>工人 · 即兴演讲：</strong>所有被组织者串联的单位（多个组织者网络取并集）回复 1 点耐力，不超过各自耐力上限。只能在至少有一个串联单位受损时使用。</li>
       </ul>
@@ -600,7 +616,20 @@
             <button class="btn btn-small btn-ghost" id="editorApplySize" type="button">应用尺寸</button>
           </div>
           <div class="editor-board-wrap">
-            <svg id="editorBoard" role="img" aria-label="地图编辑器棋盘"></svg>
+            <div class="editor-board-tools">
+              <div class="zoom-controls" aria-label="地图缩放">
+                <button class="btn btn-small btn-ghost" id="editorZoomOut" type="button" aria-label="缩小地图">−</button>
+                <span class="zoom-label" id="editorZoomLabel">100%</span>
+                <button class="btn btn-small btn-ghost" id="editorZoomIn" type="button" aria-label="放大地图">＋</button>
+                <button class="btn btn-small btn-ghost" id="editorZoomReset" type="button">适应</button>
+              </div>
+              <div class="minimap editor-minimap">
+                <canvas id="editorMinimap" aria-label="地图编辑器小地图"></canvas>
+              </div>
+            </div>
+            <div class="editor-board-scroll" id="editorBoardScroll">
+              <svg id="editorBoard" role="img" aria-label="地图编辑器棋盘"></svg>
+            </div>
           </div>
           <p class="editor-hint" id="editorHint">选择右侧地形后，点击棋盘格子绘制。尺寸变更会重新生成地形。</p>
         </div>
@@ -632,6 +661,29 @@
             <h3>单位数量</h3>
             <div class="editor-counts" id="editorCounts"></div>
             <p class="editor-capacity" id="editorCapacity"></p>
+          </section>
+          <section class="editor-section">
+            <h3>自定义单位</h3>
+            <div class="editor-saved-row">
+              <select id="editorUnitSelect"></select>
+              <button class="btn btn-small btn-ghost" id="editorAddUnit" type="button">新建</button>
+              <button class="btn btn-small btn-warn" id="editorDeleteUnit" type="button">删除</button>
+            </div>
+            <div class="editor-unit-form" id="editorUnitForm"></div>
+            <p class="editor-hint" id="editorUnitHint"></p>
+          </section>
+          <section class="editor-section">
+            <h3>玩家事件卡</h3>
+            <div class="editor-saved-row">
+              <select id="editorCardTemplate"></select>
+              <button class="btn btn-small btn-ghost" id="editorAddCard" type="button">添加模板</button>
+            </div>
+            <div class="editor-saved-row">
+              <select id="editorCardSelect"></select>
+              <button class="btn btn-small btn-warn" id="editorDeleteCard" type="button">删除</button>
+            </div>
+            <div class="editor-card-form" id="editorCardForm"></div>
+            <p class="editor-hint" id="editorCardHint"></p>
           </section>
           <section class="editor-section">
             <h3>本地地图</h3>

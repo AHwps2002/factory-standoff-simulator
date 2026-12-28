@@ -17,6 +17,42 @@
     return ORIGIN_Y + (rows - 1) * 1.5 * HEX_SIZE + 59;
   }
 
+  const UNIT_ICON_TEMPLATES = ['工', '组', '信', '警', '水', '屏', '械', '机', '盾', '犬', '骑', '医', '狙', '爆', '消', '记', '志', '无'];
+  const ABILITY_ICON_TEMPLATES = ['🧱', '🔗', '📣', '💦', '📡', '🛠', '🔌', '🛰', '⚔', '🛡', '🎯', '💥', '🚑', '🚫', '⭐', '⏹'];
+  const EVENT_CARD_ICON_TEMPLATES = ['★', '📣', '📻', '💧', '🛠', '🔌', '🛰', '⚔', '🛡', '💥', '📰', '🤝', '🚨', '🎯', '📊', '🧰'];
+  const ATTACK_EFFECT_TEMPLATES = [
+    { id: 'slash', label: '斩击' },
+    { id: 'impact', label: '重击' },
+    { id: 'water', label: '水柱' },
+    { id: 'shock', label: '电击' },
+    { id: 'flame', label: '火焰' },
+    { id: 'beam', label: '光束' },
+    { id: 'none', label: '无特效' }
+  ];
+  const ABILITY_EFFECT_TEMPLATES = [
+    { id: 'worker', label: '设立路障' },
+    { id: 'organizer', label: '串联平衡' },
+    { id: 'info', label: '舆论压力' },
+    { id: 'officer', label: '近战 / 拆除' },
+    { id: 'water', label: '水炮射击' },
+    { id: 'jammer', label: '屏蔽舆论' },
+    { id: 'engineer', label: '破障 / 修建充电桩' },
+    { id: 'drone', label: '空中侦察 / 充电' }
+  ];
+  const EVENT_CARD_EFFECT_TEMPLATES = [
+    { id: 'pressure', label: '降低舆论压力' },
+    { id: 'pressure_up', label: '增加舆论压力' },
+    { id: 'heal_network', label: '回复串联网络耐力' },
+    { id: 'heal_all', label: '回复己方所有单位耐力' }
+  ];
+  const EVENT_CARD_TEMPLATES = [
+    { id: 'tpl-pr', name: '网络公关', icon: '📣', effect: 'pressure', amount: 2, ownerPlayer: 1, uses: 1, desc: '降低 2 点舆论压力。' },
+    { id: 'tpl-rally', name: '即兴演讲', icon: '📻', effect: 'heal_network', amount: 1, ownerPlayer: 2, uses: 1, desc: '所有被组织者串联的单位恢复 1 点耐力。' },
+    { id: 'tpl-rest', name: '全体休整', icon: '🤝', effect: 'heal_all', amount: 1, ownerPlayer: 1, uses: 1, desc: '己方所有单位恢复 1 点耐力。' },
+    { id: 'tpl-flood', name: '紧急降温', icon: '💧', effect: 'pressure', amount: 3, ownerPlayer: 1, uses: 1, desc: '降低 3 点舆论压力。' },
+    { id: 'tpl-rumor', name: '谣言扩散', icon: '📰', effect: 'pressure_up', amount: 1, ownerPlayer: 2, uses: 1, desc: '增加 1 点舆论压力。' }
+  ];
+
   const TERRAIN_GLYPH = {
     building: '厂',
     wall: '墙',
@@ -174,6 +210,10 @@
   let editorHeightMode = false;
   let editorDeploySide = null;
   let pendingEditorScenario = null;
+  let gameZoom = 1;
+  let editorZoom = 1;
+  let activeEditorUnitId = null;
+  let activeEditorCardId = null;
 
   function cacheEls() {
     els.startScreen = document.getElementById('startScreen');
@@ -201,6 +241,12 @@
     els.tutorialProgress = document.getElementById('tutorialProgress');
     els.tutorialContent = document.getElementById('tutorialContent');
     els.board = document.getElementById('board');
+    els.boardScroll = document.getElementById('boardScroll');
+    els.gameMinimap = document.getElementById('gameMinimap');
+    els.gameZoomOut = document.getElementById('gameZoomOut');
+    els.gameZoomIn = document.getElementById('gameZoomIn');
+    els.gameZoomReset = document.getElementById('gameZoomReset');
+    els.gameZoomLabel = document.getElementById('gameZoomLabel');
     els.playerCards = document.getElementById('playerCards');
     els.visionSide = document.getElementById('visionSide');
     els.boardTitle = document.getElementById('boardTitle');
@@ -228,6 +274,7 @@
     els.unitLegend = document.getElementById('unitLegend');
     els.eventCardPolice = document.getElementById('eventCardPolice');
     els.eventCardWorkers = document.getElementById('eventCardWorkers');
+    els.playerEventCards = document.getElementById('playerEventCards');
     els.eventPoliceUses = document.getElementById('eventPoliceUses');
     els.eventWorkersUses = document.getElementById('eventWorkersUses');
     els.eventPoliceBtn = document.getElementById('eventPoliceBtn');
@@ -342,6 +389,12 @@
     els.editorDeployInfo = document.getElementById('editorDeployInfo');
     els.editorApplySize = document.getElementById('editorApplySize');
     els.editorBoard = document.getElementById('editorBoard');
+    els.editorBoardScroll = document.getElementById('editorBoardScroll');
+    els.editorMinimap = document.getElementById('editorMinimap');
+    els.editorZoomOut = document.getElementById('editorZoomOut');
+    els.editorZoomIn = document.getElementById('editorZoomIn');
+    els.editorZoomReset = document.getElementById('editorZoomReset');
+    els.editorZoomLabel = document.getElementById('editorZoomLabel');
     els.editorHint = document.getElementById('editorHint');
     els.editorPalette = document.getElementById('editorPalette');
     els.editorPressure = document.getElementById('editorPressure');
@@ -349,6 +402,17 @@
     els.editorEventCards = document.getElementById('editorEventCards');
     els.editorCounts = document.getElementById('editorCounts');
     els.editorCapacity = document.getElementById('editorCapacity');
+    els.editorUnitSelect = document.getElementById('editorUnitSelect');
+    els.editorAddUnit = document.getElementById('editorAddUnit');
+    els.editorDeleteUnit = document.getElementById('editorDeleteUnit');
+    els.editorUnitForm = document.getElementById('editorUnitForm');
+    els.editorUnitHint = document.getElementById('editorUnitHint');
+    els.editorCardTemplate = document.getElementById('editorCardTemplate');
+    els.editorAddCard = document.getElementById('editorAddCard');
+    els.editorCardSelect = document.getElementById('editorCardSelect');
+    els.editorDeleteCard = document.getElementById('editorDeleteCard');
+    els.editorCardForm = document.getElementById('editorCardForm');
+    els.editorCardHint = document.getElementById('editorCardHint');
     els.editorChargerInfo = document.getElementById('editorChargerInfo');
     els.editorSavedSelect = document.getElementById('editorSavedSelect');
     els.editorLoadSavedBtn = document.getElementById('editorLoadSavedBtn');
@@ -1107,6 +1171,182 @@
     if (localMode === 'watch') return null;
     if (localMode === 'ai') return humanSide;
     return game.phase;
+  }
+
+  const MINIMAP_COLORS = {
+    building: '#2a3239',
+    wall: '#3c454e',
+    barricade: '#7c5135',
+    wire: '#55616d',
+    shutter: '#76603f',
+    road: '#39444d',
+    concrete: '#46515a',
+    grass: '#3d5741',
+    bush: '#4f6d4c',
+    forest: '#31563d',
+    house: '#69584b',
+    charger: '#2d746b',
+    gap: '#5e4b3b',
+    gate: '#4e6d56'
+  };
+
+  function minimapCanvas(canvas, rows, cols) {
+    if (!canvas) return null;
+    const maxSide = 160;
+    const scale = Math.min(maxSide / Math.max(1, cols), maxSide / Math.max(1, rows));
+    const width = Math.max(32, Math.round(cols * scale));
+    const height = Math.max(32, Math.round(rows * scale));
+    const dpr = window.devicePixelRatio || 1;
+    canvas.style.width = width + 'px';
+    canvas.style.height = height + 'px';
+    canvas.width = Math.max(1, Math.round(width * dpr));
+    canvas.height = Math.max(1, Math.round(height * dpr));
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    return { ctx: ctx, width: width, height: height };
+  }
+
+  function minimapViewport(scroll, svg) {
+    if (!scroll || !svg) return { x: 0, y: 0, w: 1, h: 1 };
+    const sr = scroll.getBoundingClientRect();
+    const br = svg.getBoundingClientRect();
+    if (!br.width || !br.height) return { x: 0, y: 0, w: 1, h: 1 };
+    const left = Math.max(0, Math.min(1, (sr.left - br.left) / br.width));
+    const top = Math.max(0, Math.min(1, (sr.top - br.top) / br.height));
+    const right = Math.max(0, Math.min(1, (sr.right - br.left) / br.width));
+    const bottom = Math.max(0, Math.min(1, (sr.bottom - br.top) / br.height));
+    return { x: left, y: top, w: Math.max(0, right - left), h: Math.max(0, bottom - top) };
+  }
+
+  function drawMinimap(canvas, options) {
+    const board = options.board;
+    if (!board || !board.length) return;
+    const rows = board.length;
+    const cols = board[0].length;
+    const prepared = minimapCanvas(canvas, rows, cols);
+    if (!prepared) return;
+    const ctx = prepared.ctx;
+    const width = prepared.width;
+    const height = prepared.height;
+    ctx.fillStyle = '#0b1014';
+    ctx.fillRect(0, 0, width, height);
+    const cellW = width / cols;
+    const cellH = height / rows;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const key = r + ',' + c;
+        ctx.fillStyle = MINIMAP_COLORS[board[r][c]] || '#303a42';
+        ctx.fillRect(c * cellW, r * cellH, Math.ceil(cellW), Math.ceil(cellH));
+        if (options.visibleHexes && !options.visibleHexes.has(key)) {
+          ctx.fillStyle = 'rgba(2, 6, 9, 0.68)';
+          ctx.fillRect(c * cellW, r * cellH, Math.ceil(cellW), Math.ceil(cellH));
+        }
+      }
+    }
+    if (options.zones) {
+      options.zones.workers.forEach(function (p) {
+        ctx.fillStyle = 'rgba(240, 179, 95, 0.28)';
+        ctx.fillRect(p.c * cellW, p.r * cellH, Math.ceil(cellW), Math.ceil(cellH));
+      });
+      options.zones.police.forEach(function (p) {
+        ctx.fillStyle = 'rgba(124, 198, 255, 0.28)';
+        ctx.fillRect(p.c * cellW, p.r * cellH, Math.ceil(cellW), Math.ceil(cellH));
+      });
+    }
+    (options.units || []).forEach(function (u) {
+      if (!u.alive || !u.placed) return;
+      if (options.side && u.side !== options.side && !E.isUnitVisibleToSide(options.state, u, options.side)) return;
+      const player = playerForUnit(u);
+      const color = options.colorFor ? options.colorFor(u, player) : (u.side === 'workers' ? '#f0b35f' : '#7cc6ff');
+      const x = (u.c + 0.5) * cellW;
+      const y = (u.r + 0.5) * cellH;
+      ctx.beginPath();
+      ctx.arc(x, y, Math.max(1.8, Math.min(cellW, cellH) * 0.36), 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(8, 14, 18, 0.9)';
+      ctx.stroke();
+    });
+    const view = options.viewport || { x: 0, y: 0, w: 1, h: 1 };
+    ctx.strokeStyle = '#f4f8ff';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(
+      view.x * width + 0.75,
+      view.y * height + 0.75,
+      Math.max(2, view.w * width - 1.5),
+      Math.max(2, view.h * height - 1.5)
+    );
+  }
+
+  function renderGameMinimap() {
+    if (!game || !els.gameMinimap) return;
+    const side = viewingSide();
+    const visibleHexes = side ? E.getVisionHexes(game, side) : null;
+    drawMinimap(els.gameMinimap, {
+      board: game.board,
+      state: game,
+      units: game.units,
+      side: side,
+      visibleHexes: visibleHexes,
+      viewport: minimapViewport(els.boardScroll, els.board),
+      colorFor: function (unit, player) {
+        return playerColorFor(player, player ? playerNumber(player) - 1 : 0).fill;
+      }
+    });
+  }
+
+  function renderEditorMinimap() {
+    if (!editorDraft || !els.editorMinimap) return;
+    const zones = editorZones();
+    drawMinimap(els.editorMinimap, {
+      board: editorDraft.board,
+      zones: zones,
+      viewport: minimapViewport(els.editorBoardScroll, els.editorBoard)
+    });
+  }
+
+  let minimapFrame = 0;
+  function scheduleMinimaps() {
+    if (minimapFrame) return;
+    minimapFrame = window.requestAnimationFrame(function () {
+      minimapFrame = 0;
+      renderGameMinimap();
+      renderEditorMinimap();
+    });
+  }
+
+  function applyGameZoom(value) {
+    gameZoom = Math.max(0.5, Math.min(3, Math.round(Number(value || 1) * 100) / 100));
+    if (!els.board || !els.boardScroll) return;
+    const scroll = els.boardScroll;
+    const beforeX = scroll.scrollWidth ? (scroll.scrollLeft + scroll.clientWidth / 2) / scroll.scrollWidth : 0.5;
+    const beforeY = scroll.scrollHeight ? (scroll.scrollTop + scroll.clientHeight / 2) / scroll.scrollHeight : 0.5;
+    els.board.style.width = (gameZoom * 100) + '%';
+    els.board.style.maxWidth = 'none';
+    scroll.scrollLeft = Math.max(0, beforeX * scroll.scrollWidth - scroll.clientWidth / 2);
+    scroll.scrollTop = Math.max(0, beforeY * scroll.scrollHeight - scroll.clientHeight / 2);
+    if (els.gameZoomLabel) els.gameZoomLabel.textContent = Math.round(gameZoom * 100) + '%';
+    if (els.gameZoomOut) els.gameZoomOut.disabled = gameZoom <= 0.5;
+    if (els.gameZoomIn) els.gameZoomIn.disabled = gameZoom >= 3;
+    renderGameMinimap();
+  }
+
+  function applyEditorZoom(value) {
+    editorZoom = Math.max(0.5, Math.min(3, Math.round(Number(value || 1) * 100) / 100));
+    if (!els.editorBoard || !els.editorBoardScroll) return;
+    const scroll = els.editorBoardScroll;
+    const beforeX = scroll.scrollWidth ? (scroll.scrollLeft + scroll.clientWidth / 2) / scroll.scrollWidth : 0.5;
+    const beforeY = scroll.scrollHeight ? (scroll.scrollTop + scroll.clientHeight / 2) / scroll.scrollHeight : 0.5;
+    els.editorBoard.style.width = (editorZoom * 100) + '%';
+    els.editorBoard.style.maxWidth = 'none';
+    scroll.scrollLeft = Math.max(0, beforeX * scroll.scrollWidth - scroll.clientWidth / 2);
+    scroll.scrollTop = Math.max(0, beforeY * scroll.scrollHeight - scroll.clientHeight / 2);
+    if (els.editorZoomLabel) els.editorZoomLabel.textContent = Math.round(editorZoom * 100) + '%';
+    if (els.editorZoomOut) els.editorZoomOut.disabled = editorZoom <= 0.5;
+    if (els.editorZoomIn) els.editorZoomIn.disabled = editorZoom >= 3;
+    renderEditorMinimap();
   }
 
   function logVisibleToSide(entry, side) {
@@ -2212,6 +2452,162 @@
     }
   }
 
+  function editorTemplateOptions(list, selected, valueKey, labelKey) {
+    return list.map(function (item) {
+      const value = typeof item === 'string' ? item : item[valueKey];
+      const label = typeof item === 'string' ? item : item[labelKey];
+      return '<option value="' + esc(value) + '"' + (String(value) === String(selected) ? ' selected' : '') + '>' + esc(label) + '</option>';
+    }).join('');
+  }
+
+  function editorUnitDefaults(baseType) {
+    const def = E.UNIT_TYPES[baseType] || E.UNIT_TYPES.worker;
+    return {
+      maxSta: def.maxSta,
+      mp: def.mp,
+      attack: def.attack,
+      range: def.range,
+      vision: def.vision,
+      obs: def.obs || 0,
+      stealth: def.stealth || 0
+    };
+  }
+
+  function editorSelectedUnit() {
+    const list = editorDraft.customUnits || [];
+    return list.find(function (unit) { return unit.id === activeEditorUnitId; }) || null;
+  }
+
+  function editorSelectedCard() {
+    const list = editorDraft.customEventCards || [];
+    return list.find(function (card) { return card.id === activeEditorCardId; }) || null;
+  }
+
+  function nextEditorId(prefix, list) {
+    let index = 1;
+    while ((list || []).some(function (item) { return item.id === prefix + '-' + index; })) index++;
+    return prefix + '-' + index;
+  }
+
+  function renderEditorUnits() {
+    if (!els.editorUnitForm || !els.editorUnitSelect) return;
+    if (!Array.isArray(editorDraft.customUnits)) editorDraft.customUnits = [];
+    const list = editorDraft.customUnits;
+    if (!list.some(function (unit) { return unit.id === activeEditorUnitId; })) {
+      activeEditorUnitId = list.length ? list[0].id : null;
+    }
+    els.editorUnitSelect.innerHTML = list.length
+      ? list.map(function (unit) {
+        return '<option value="' + esc(unit.id) + '"' + (unit.id === activeEditorUnitId ? ' selected' : '') + '>' + esc(unit.name || unit.id) + '</option>';
+      }).join('')
+      : '<option value="">（没有自定义单位）</option>';
+    els.editorDeleteUnit.disabled = !list.length;
+    const unit = editorSelectedUnit();
+    if (els.editorUnitHint) {
+      els.editorUnitHint.textContent = '自定义单位使用现有技能效果模板，可编辑名称、图标、攻击特效、技能图标和全部基础属性；数量计入双方部署区容量。';
+    }
+    if (!unit) {
+      els.editorUnitForm.innerHTML = '<p class="editor-hint">点击“新建”创建第一个自定义单位。可用的图标、特效和技能模板会显示在表单中。</p>';
+      return;
+    }
+    const defense = E.UNIT_TYPES[unit.baseType] || E.UNIT_TYPES.worker;
+    els.editorUnitForm.innerHTML =
+      '<div class="editor-form-grid">' +
+        '<label class="online-field"><span>名称</span><input id="editorUnitName" type="text" maxlength="32" value="' + esc(unit.name || '') + '"></label>' +
+        '<label class="online-field"><span>阵营</span><select id="editorUnitSide">' +
+          '<option value="workers"' + (unit.side === 'workers' ? ' selected' : '') + '>工人方</option>' +
+          '<option value="police"' + (unit.side === 'police' ? ' selected' : '') + '>警察方</option></select></label>' +
+        '<label class="online-field"><span>技能效果模板</span><select id="editorUnitTemplate">' + editorTemplateOptions(ABILITY_EFFECT_TEMPLATES, unit.baseType, 'id', 'label') + '</select></label>' +
+        '<label class="online-field"><span>数量</span><input id="editorUnitCount" type="number" min="0" max="30" step="1" value="' + (unit.count || 0) + '"></label>' +
+        '<label class="online-field"><span>图标模板</span><select id="editorUnitIconTemplate">' + editorTemplateOptions(UNIT_ICON_TEMPLATES, unit.icon, null, null) + '</select></label>' +
+        '<label class="online-field"><span>单位图标</span><input id="editorUnitIcon" type="text" maxlength="4" value="' + esc(unit.icon || '') + '"></label>' +
+        '<label class="online-field"><span>攻击特效</span><select id="editorUnitAttackEffect">' + editorTemplateOptions(ATTACK_EFFECT_TEMPLATES, unit.attackEffect, 'id', 'label') + '</select></label>' +
+        '<label class="online-field"><span>技能图标模板</span><select id="editorUnitAbilityIconTemplate">' + editorTemplateOptions(ABILITY_ICON_TEMPLATES, unit.abilityIcon, null, null) + '</select></label>' +
+        '<label class="online-field"><span>技能图标</span><input id="editorUnitAbilityIcon" type="text" maxlength="4" value="' + esc(unit.abilityIcon || '') + '"></label>' +
+        '<label class="online-field"><span>耐力</span><input id="editorUnitMaxSta" type="number" min="1" max="20" step="1" value="' + (unit.maxSta || defense.maxSta) + '"></label>' +
+        '<label class="online-field"><span>移动力</span><input id="editorUnitMp" type="number" min="1" max="10" step="1" value="' + (unit.mp || defense.mp) + '"></label>' +
+        '<label class="online-field"><span>攻击</span><input id="editorUnitAttack" type="number" min="0" max="10" step="1" value="' + (unit.attack || 0) + '"></label>' +
+        '<label class="online-field"><span>射程</span><input id="editorUnitRange" type="number" min="0" max="8" step="1" value="' + (unit.range || 0) + '"></label>' +
+        '<label class="online-field"><span>视野</span><input id="editorUnitVision" type="number" min="0" max="8" step="1" value="' + (unit.vision || 0) + '"></label>' +
+        '<label class="online-field"><span>观察力</span><input id="editorUnitObs" type="number" min="0" max="10" step="1" value="' + (unit.obs || 0) + '"></label>' +
+        '<label class="online-field"><span>隐蔽性</span><input id="editorUnitStealth" type="number" min="0" max="10" step="1" value="' + (unit.stealth || 0) + '"></label>' +
+        '<label class="online-field editor-field-wide"><span>描述</span><input id="editorUnitDesc" type="text" maxlength="160" value="' + esc(unit.desc || '') + '"></label>' +
+      '</div>';
+  }
+
+  function readEditorUnitForm() {
+    const unit = editorSelectedUnit();
+    if (!unit) return;
+    const read = function (id, fallback) {
+      const el = document.getElementById(id);
+      return el ? el.value : fallback;
+    };
+    unit.name = read('editorUnitName', unit.name);
+    unit.side = read('editorUnitSide', unit.side) === 'workers' ? 'workers' : 'police';
+    unit.baseType = read('editorUnitTemplate', unit.baseType);
+    unit.abilityEffect = unit.baseType;
+    unit.count = Math.max(0, Math.min(E.CUSTOM_UNIT_MAX || 30, Math.floor(Number(read('editorUnitCount', unit.count)) || 0)));
+    unit.icon = read('editorUnitIcon', unit.icon);
+    unit.attackEffect = read('editorUnitAttackEffect', unit.attackEffect);
+    unit.abilityIcon = read('editorUnitAbilityIcon', unit.abilityIcon);
+    ['maxSta', 'mp', 'attack', 'range', 'vision', 'obs', 'stealth'].forEach(function (key) {
+      const id = 'editorUnit' + key.charAt(0).toUpperCase() + key.slice(1);
+      unit[key] = Math.max(0, Math.floor(Number(read(id, unit[key])) || 0));
+    });
+    unit.desc = read('editorUnitDesc', unit.desc);
+  }
+
+  function renderEditorCards() {
+    if (!els.editorCardForm || !els.editorCardSelect) return;
+    if (!Array.isArray(editorDraft.customEventCards)) editorDraft.customEventCards = [];
+    const list = editorDraft.customEventCards;
+    if (!list.some(function (card) { return card.id === activeEditorCardId; })) {
+      activeEditorCardId = list.length ? list[0].id : null;
+    }
+    if (els.editorCardTemplate) els.editorCardTemplate.innerHTML = editorTemplateOptions(EVENT_CARD_TEMPLATES, '', 'id', 'name');
+    els.editorCardSelect.innerHTML = list.length
+      ? list.map(function (card) {
+        return '<option value="' + esc(card.id) + '"' + (card.id === activeEditorCardId ? ' selected' : '') + '>' + esc(card.name || card.id) + '</option>';
+      }).join('')
+      : '<option value="">（没有玩家事件卡）</option>';
+    els.editorDeleteCard.disabled = !list.length;
+    if (els.editorCardHint) {
+      els.editorCardHint.textContent = '玩家事件卡绑定到玩家编号，而不是阵营；只有该编号的玩家在自己的阶段可以使用。图标、效果、数值和可用次数都可编辑，也可以从模板添加。';
+    }
+    const card = editorSelectedCard();
+    if (!card) {
+      els.editorCardForm.innerHTML = '<p class="editor-hint">先从模板添加一张事件卡，再编辑名称、图标、效果、目标和次数。</p>';
+      return;
+    }
+    els.editorCardForm.innerHTML =
+      '<div class="editor-form-grid">' +
+        '<label class="online-field"><span>名称</span><input id="editorCardName" type="text" maxlength="32" value="' + esc(card.name || '') + '"></label>' +
+        '<label class="online-field"><span>图标模板</span><select id="editorCardIconTemplate">' + editorTemplateOptions(EVENT_CARD_ICON_TEMPLATES, card.icon, null, null) + '</select></label>' +
+        '<label class="online-field"><span>图标</span><input id="editorCardIcon" type="text" maxlength="4" value="' + esc(card.icon || '') + '"></label>' +
+        '<label class="online-field"><span>效果</span><select id="editorCardEffect">' + editorTemplateOptions(EVENT_CARD_EFFECT_TEMPLATES, card.effect, 'id', 'label') + '</select></label>' +
+        '<label class="online-field"><span>数值</span><input id="editorCardAmount" type="number" min="1" max="10" step="1" value="' + (card.amount || 1) + '"></label>' +
+        '<label class="online-field"><span>绑定玩家编号</span><input id="editorCardOwner" type="number" min="1" max="12" step="1" value="' + (card.ownerPlayer || 1) + '"></label>' +
+        '<label class="online-field"><span>可用次数</span><input id="editorCardUses" type="number" min="0" max="5" step="1" value="' + (card.uses === undefined ? 1 : card.uses) + '"></label>' +
+        '<label class="online-field editor-field-wide"><span>描述</span><input id="editorCardDesc" type="text" maxlength="160" value="' + esc(card.desc || '') + '"></label>' +
+      '</div>';
+  }
+
+  function readEditorCardForm() {
+    const card = editorSelectedCard();
+    if (!card) return;
+    const read = function (id, fallback) {
+      const el = document.getElementById(id);
+      return el ? el.value : fallback;
+    };
+    card.name = read('editorCardName', card.name);
+    card.icon = read('editorCardIcon', card.icon);
+    card.effect = read('editorCardEffect', card.effect);
+    card.amount = Math.max(1, Math.min(10, Math.floor(Number(read('editorCardAmount', card.amount)) || 1)));
+    card.ownerPlayer = Math.max(1, Math.min(12, Math.floor(Number(read('editorCardOwner', card.ownerPlayer)) || 1)));
+    card.uses = Math.max(0, Math.min(5, Math.floor(Number(read('editorCardUses', card.uses)) || 0)));
+    card.desc = read('editorCardDesc', card.desc);
+  }
+
   function renderEditorCounts() {
     const groups = [
       ['workers', '工人方'],
@@ -2243,8 +2639,11 @@
   function renderEditorInfo() {
     const activeZones = editorZones();
     const cap = deployCapacityFor(editorDraft.board, activeZones);
-    const workersTotal = E.UNIT_TYPE_ORDER.workers.reduce(function (sum, type) { return sum + (editorDraft.unitCounts.workers[type] || 0); }, 0);
-    const policeTotal = E.UNIT_TYPE_ORDER.police.reduce(function (sum, type) { return sum + (editorDraft.unitCounts.police[type] || 0); }, 0);
+    const customUnits = Array.isArray(editorDraft.customUnits) ? editorDraft.customUnits : [];
+    const workersTotal = E.UNIT_TYPE_ORDER.workers.reduce(function (sum, type) { return sum + (editorDraft.unitCounts.workers[type] || 0); }, 0)
+      + customUnits.filter(function (u) { return u.side === 'workers'; }).reduce(function (sum, u) { return sum + (Number(u.count) || 0); }, 0);
+    const policeTotal = E.UNIT_TYPE_ORDER.police.reduce(function (sum, type) { return sum + (editorDraft.unitCounts.police[type] || 0); }, 0)
+      + customUnits.filter(function (u) { return u.side === 'police'; }).reduce(function (sum, u) { return sum + (Number(u.count) || 0); }, 0);
     let valid = true;
     try {
       E.normalizeScenario(editorDraft);
@@ -2316,10 +2715,13 @@
     if (els.editorHeightMode) els.editorHeightMode.checked = editorHeightMode;
     if (els.editorDeployMode) els.editorDeployMode.value = editorDeploySide || '';
     renderEditorCounts();
+    renderEditorUnits();
+    renderEditorCards();
     renderEditorPalette();
     renderEditorSaved();
     const charger = renderEditorInfo();
     renderEditorBoard(charger);
+    applyEditorZoom(editorZoom);
     els.editorHint.textContent = editorHeightMode
       ? '高度绘制模式：点击格子写入当前高度；数值范围 0–9。'
       : (editorDeploySide
@@ -2349,6 +2751,8 @@
     editorPaint = 'road';
     editorHeightMode = false;
     editorDeploySide = null;
+    activeEditorUnitId = null;
+    activeEditorCardId = null;
     renderEditor();
     if (!els.editorDialog.open) els.editorDialog.showModal();
   }
@@ -2402,6 +2806,8 @@
     editorPaint = 'road';
     editorHeightMode = false;
     editorDeploySide = null;
+    activeEditorUnitId = null;
+    activeEditorCardId = null;
     renderEditor();
     setToast('已读取本地地图。');
   }
@@ -2442,6 +2848,8 @@
         editorPaint = 'road';
         editorHeightMode = false;
         editorDeploySide = null;
+        activeEditorUnitId = null;
+        activeEditorCardId = null;
         renderEditor();
         setToast('已读取地图文件。');
       } catch (err) {
@@ -3061,7 +3469,7 @@
     }
     (state.units || []).forEach(function (u) {
       if (!u) return;
-      const def = E.UNIT_TYPES[u.type];
+      const def = u.customDef || E.UNIT_TYPES[u.type];
       u.obs = def && def.obs ? def.obs : 0;
       u.stealth = def && def.stealth ? def.stealth : 0;
     });
@@ -3724,6 +4132,7 @@
     if (!isAISide(game.phase)) aiStepLabel = '';
     renderTopbar();
     renderBoard();
+    applyGameZoom(gameZoom);
     renderPlayerCards();
     consumeEffects();
     renderSelection();
@@ -4558,7 +4967,8 @@
     if (!attackerVisible && !targetVisible) return;
 
     if (attackerVisible) {
-      if (effect.attackerType === 'water') {
+      const style = effect.attackerEffect || (effect.attackerType === 'water' ? 'water' : 'slash');
+      if (style === 'water') {
         const mid = {
           x: (attackerPos.x + targetPos.x) / 2,
           y: Math.min(attackerPos.y, targetPos.y) - 38
@@ -4577,7 +4987,26 @@
           drop.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 500, delay: i * 80 });
           fxRemoveLater(drop, 800);
         }
-      } else {
+      } else if (style === 'beam') {
+        fxLine(layer, attackerPos, targetPos, 'fx-lunge', '#8fd6ff');
+        fxRing(layer, targetPos, 22, '#8fd6ff');
+        fxParticles(layer, targetPos, 4, '#bfe9ff');
+      } else if (style === 'shock') {
+        fxLine(layer, attackerPos, targetPos, 'fx-lunge', '#ffe37a');
+        fxRing(layer, targetPos, 28, '#ffe37a');
+        fxParticles(layer, targetPos, 6, '#fff2a8');
+        fxText(layer, targetPos, '电击', 'fx-label', -48);
+      } else if (style === 'flame') {
+        fxLine(layer, attackerPos, targetPos, 'fx-lunge', '#ff8b4a');
+        fxRing(layer, targetPos, 30, '#ff8b4a');
+        fxParticles(layer, targetPos, 10, '#ffb56b');
+        fxText(layer, targetPos, '火焰', 'fx-label', -48);
+      } else if (style === 'impact') {
+        fxLine(layer, attackerPos, targetPos, 'fx-lunge', '#f6d08a');
+        fxRing(layer, targetPos, 32, '#f6d08a');
+        fxParticles(layer, targetPos, 9, '#ffe1a6');
+        fxText(layer, targetPos, '重击', 'fx-label', -48);
+      } else if (style !== 'none') {
         const slash = fxNode(layer, 'path', {
           d: 'M ' + (targetPos.x - 36).toFixed(1) + ' ' + (targetPos.y + 18).toFixed(1) +
             ' Q ' + targetPos.x.toFixed(1) + ' ' + (targetPos.y - 52).toFixed(1) +
@@ -4621,7 +5050,15 @@
   }
 
   function playEventEffect(layer, effect, vis) {
-    if (effect.side === 'police') {
+    if (effect.playerCard && (effect.effect === 'pressure' || effect.effect === 'pressure_up')) {
+      const center = centerFor(Math.floor(game.rows / 2), Math.floor(game.cols / 2));
+      const color = effect.effect === 'pressure' ? '#8fd0ff' : '#ffb07a';
+      fxRing(layer, center, 120, color);
+      fxRing(layer, center, 190, color, 100);
+      fxText(layer, center, effect.cardName + ' · 压力 ' + (effect.effect === 'pressure' ? '-' : '+') + effect.amount, 'fx-label', -82);
+      return;
+    }
+    if (effect.side === 'police' && !effect.playerCard) {
       const center = centerFor(Math.floor(game.rows / 2), Math.floor(game.cols / 2));
       fxRing(layer, center, 120, '#8fd0ff');
       fxRing(layer, center, 190, '#8fd0ff', 100);
@@ -4783,7 +5220,7 @@
     }
 
     els.selectionKicker.textContent = '选择部署格';
-    const def = E.UNIT_TYPES[sel.type];
+    const def = sel.customDef || E.UNIT_TYPES[sel.type];
     els.selectionPanel.innerHTML =
       '<div class="unit-card">' +
         '<div class="unit-card-head">' +
@@ -4794,7 +5231,7 @@
           '</div>' +
         '</div>' +
         '<div class="badge-row"><span class="badge badge-' + sel.side + '">' + esc(E.getSideName(sel.side)) + '</span><span class="badge">' + esc(def.label) + (sel.airborne ? ' · 空中单位' : '') + '</span></div>' +
-        '<div class="ability-box ' + sel.side + '"><strong>能力</strong><p>' + esc(def.desc) + '</p></div>' +
+        '<div class="ability-box ' + sel.side + '"><strong><span class="ability-icon">' + esc(def.abilityIcon || '·') + '</span>能力</strong><p>' + esc(def.desc) + '</p></div>' +
         '<div class="action-list"><button class="btn btn-small btn-ghost" type="button" data-action="cancel-deploy">返回部署列表</button></div>' +
         '<p class="action-note">请点击棋盘上绿色高亮的己方部署区格子。部署后仍可继续选择下一个单位。</p>' +
       '</div>';
@@ -4874,7 +5311,7 @@
       return;
     }
 
-    const def = E.UNIT_TYPES[sel.type];
+    const def = sel.customDef || E.UNIT_TYPES[sel.type];
     const vehicle = isVehicle(sel);
     const air = !!sel.airborne;
     const jammed = sel.type === 'info' && E.isJammed(game, sel);
@@ -4957,23 +5394,23 @@
       }
       if (sel.type === 'organizer') {
         const canBalance = network.length >= 2;
-        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="balance"' + (canBalance ? '' : ' disabled') + '>串联平衡 <span class="btn-key">' + network.length + ' 人</span></button>');
+        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="balance"' + (canBalance ? '' : ' disabled') + '><span class="btn-icon">' + esc(def.abilityIcon || '🔗') + '</span>串联平衡 <span class="btn-key">' + network.length + ' 人</span></button>');
       }
       if (sel.type === 'engineer') {
         const canBreach = breachOptions.length > 0;
         const canCharger = chargerOptions.length > 0;
-        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="breach"' + (canBreach ? '' : ' disabled') + '>破障/破拆 <span class="btn-key">相邻 ' + breachOptions.length + '</span></button>');
-        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="charger"' + (canCharger ? '' : ' disabled') + '>修建充电桩 <span class="btn-key">相邻 ' + chargerOptions.length + ' / 1 行动</span></button>');
+        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="breach"' + (canBreach ? '' : ' disabled') + '><span class="btn-icon">🛠</span>破障/破拆 <span class="btn-key">相邻 ' + breachOptions.length + '</span></button>');
+        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="charger"' + (canCharger ? '' : ' disabled') + '><span class="btn-icon">🔌</span>修建充电桩 <span class="btn-key">相邻 ' + chargerOptions.length + ' / 1 行动</span></button>');
       }
       if (sel.type === 'worker') {
         const canBuild = buildOptions.length > 0;
-        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="build"' + (canBuild ? '' : ' disabled') + '>设立路障 <span class="btn-key">相邻 ' + buildOptions.length + ' / 准备 1 回合</span></button>');
+        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="build"' + (canBuild ? '' : ' disabled') + '><span class="btn-icon">' + esc(def.abilityIcon || '🧱') + '</span>设立路障 <span class="btn-key">相邻 ' + buildOptions.length + ' / 准备 1 回合</span></button>');
       }
       if (sel.side === 'workers' || sel.type === 'officer') {
         const canDismantle = dismantleOptions.length > 0;
-        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="dismantle"' + (canDismantle ? '' : ' disabled') + '>拆除/破坏 <span class="btn-key">相邻 ' + dismantleOptions.length + '</span></button>');
+        buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="dismantle"' + (canDismantle ? '' : ' disabled') + '><span class="btn-icon">🧰</span>拆除/破坏 <span class="btn-key">相邻 ' + dismantleOptions.length + '</span></button>');
       }
-      buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="end-activation">结束激活 <span class="btn-key">不行动</span></button>');
+      buttons.push('<button class="btn btn-small btn-ghost" type="button" data-action="end-activation"><span class="btn-icon">⏹</span>结束激活 <span class="btn-key">不行动</span></button>');
       actionHtml = '<div class="action-list">' + buttons.join('') + '</div>';
       if (targets.length > 0) {
         actionHtml += '<p class="action-note"><strong>可攻击目标 ' + targets.length + ' 个。</strong>悬停敌方单位可预览伤害，点击地图上红色描边目标即攻击。</p>';
@@ -5013,7 +5450,7 @@
           '<div class="stat-cell"><span>地块高度</span><strong>' + E.heightAt(game, sel.r, sel.c) + '</strong></div>' +
         '</div>' +
         '<div class="ability-box ' + sel.side + '">' +
-          '<strong>能力</strong>' +
+          '<strong><span class="ability-icon">' + esc(def.abilityIcon || '·') + '</span>能力</strong>' +
           '<p>' + esc(def.desc) + (abilityDynamic.length ? '<br>' + esc(abilityDynamic.join(' ')) : '') + '</p>' +
         '</div>' +
         actionHtml +
@@ -5061,6 +5498,49 @@
       btn.title = canClick ? status.desc : (status.error || statusText);
       statusEl.textContent = statusText;
     });
+    renderPlayerEventCards();
+  }
+
+  function renderPlayerEventCards() {
+    if (!els.playerEventCards) return;
+    if (!game) {
+      els.playerEventCards.innerHTML = '';
+      els.playerEventCards.hidden = true;
+      return;
+    }
+    const players = currentPlayers();
+    const localIds = localHumanSeatIds();
+    const cardsHtml = [];
+    players.forEach(function (player) {
+      const statuses = E.getPlayerEventCardStatuses(game, player.id);
+      statuses.forEach(function (status) {
+        const ownedLocally = localIds.indexOf(player.id) >= 0;
+        const canClick = !replay && ownedLocally && canLocalAct() && !status.error;
+        let statusText = status.error || '可用';
+        if (replay) statusText = '复盘模式';
+        else if (!ownedLocally) statusText = '由 P' + playerNumber(player) + ' 控制';
+        else if (status.error) statusText = status.error;
+        else if (!canLocalAct()) statusText = '等待该玩家阶段';
+        cardsHtml.push(
+          '<div class="event-card player-card ' + esc(player.side) + (canClick ? ' available' : '') + (status.uses <= 0 ? ' depleted' : '') + '">' +
+            '<div class="event-card-head">' +
+              '<strong><span class="event-card-icon">' + esc(status.icon || '★') + '</span>' + esc(status.name) + '</strong>' +
+              '<span class="event-card-uses">' + status.uses + ' / ' + status.maxUses + '</span>' +
+            '</div>' +
+            '<p class="event-card-desc">' + esc(status.desc || '') + '</p>' +
+            '<div class="event-card-foot">' +
+              '<span class="event-card-owner">P' + playerNumber(player) + ' · ' + esc(player.name) + '</span>' +
+              '<button class="btn btn-small btn-ghost" type="button" data-player-card="' + esc(status.cardId) + '" data-player-id="' + esc(player.id) + '"' + (canClick ? '' : ' disabled') + ' title="' + esc(canClick ? status.desc : statusText) + '">使用</button>' +
+              '<span class="event-card-status">' + esc(statusText) + '</span>' +
+            '</div>' +
+          '</div>'
+        );
+      });
+    });
+    els.playerEventCards.hidden = !cardsHtml.length;
+    els.playerEventCards.innerHTML = cardsHtml.length
+      ? '<div class="player-event-heading">玩家事件卡 · 绑定玩家</div>' + cardsHtml.join('')
+      : '';
   }
 
   function handleUseEventCard(side) {
@@ -5586,6 +6066,15 @@
         sendPlayerInteraction(button.getAttribute('data-target-id'), button.getAttribute('data-interact'));
       });
     }
+    if (els.gameZoomOut) els.gameZoomOut.addEventListener('click', function () { applyGameZoom(gameZoom - 0.25); });
+    if (els.gameZoomIn) els.gameZoomIn.addEventListener('click', function () { applyGameZoom(gameZoom + 0.25); });
+    if (els.gameZoomReset) els.gameZoomReset.addEventListener('click', function () { applyGameZoom(1); });
+    if (els.editorZoomOut) els.editorZoomOut.addEventListener('click', function () { applyEditorZoom(editorZoom - 0.25); });
+    if (els.editorZoomIn) els.editorZoomIn.addEventListener('click', function () { applyEditorZoom(editorZoom + 0.25); });
+    if (els.editorZoomReset) els.editorZoomReset.addEventListener('click', function () { applyEditorZoom(1); });
+    if (els.boardScroll) els.boardScroll.addEventListener('scroll', scheduleMinimaps, { passive: true });
+    if (els.editorBoardScroll) els.editorBoardScroll.addEventListener('scroll', scheduleMinimaps, { passive: true });
+    window.addEventListener('resize', scheduleMinimaps);
     els.board.addEventListener('click', onBoardClick);
     els.board.addEventListener('mouseover', function (event) {
       const hexEl = event.target.closest('[data-hex]');
@@ -5640,6 +6129,28 @@
     if (els.skipAiBtn) els.skipAiBtn.addEventListener('click', skipAI);
     if (els.eventPoliceBtn) els.eventPoliceBtn.addEventListener('click', function () { handleUseEventCard('police'); });
     if (els.eventWorkersBtn) els.eventWorkersBtn.addEventListener('click', function () { handleUseEventCard('workers'); });
+    if (els.playerEventCards) els.playerEventCards.addEventListener('click', function (event) {
+      const btn = event.target.closest('[data-player-card]');
+      if (!btn || !game) return;
+      if (replay) {
+        setToast('复盘模式下不能使用事件卡。');
+        return;
+      }
+      if (!canLocalAct()) {
+        setToast('现在不是你的行动阶段。');
+        return;
+      }
+      const res = E.usePlayerEventCard(game, btn.getAttribute('data-player-id'), btn.getAttribute('data-player-card'));
+      if (!res.ok) {
+        setToast(res.message);
+        return;
+      }
+      actionMode = null;
+      hoverAttackId = null;
+      sendOnlineState();
+      render();
+      setToast('事件卡「' + res.name + '」已使用。');
+    });
     if (els.exportReportBtn) els.exportReportBtn.addEventListener('click', function () { exportBattleReport(false); });
     if (els.exportGlobalReportBtn) els.exportGlobalReportBtn.addEventListener('click', function () { exportBattleReport(true); });
     if (els.importReplayBtn) els.importReplayBtn.addEventListener('click', function () {
@@ -5848,6 +6359,108 @@
       readEditorDraftInputs();
       const charger = renderEditorInfo();
       renderEditorBoard(charger);
+    });
+    if (els.editorUnitSelect) els.editorUnitSelect.addEventListener('change', function () {
+      activeEditorUnitId = els.editorUnitSelect.value || null;
+      renderEditor();
+    });
+    if (els.editorAddUnit) els.editorAddUnit.addEventListener('click', function () {
+      if (!editorDraft) return;
+      if (!Array.isArray(editorDraft.customUnits)) editorDraft.customUnits = [];
+      const baseType = 'worker';
+      const baseDef = E.UNIT_TYPES[baseType];
+      const unit = Object.assign({
+        id: nextEditorId('custom-unit', editorDraft.customUnits),
+        baseType: baseType,
+        abilityEffect: baseType,
+        side: baseDef.side,
+        name: '自定义单位',
+        icon: baseDef.short,
+        attackEffect: baseDef.attackEffect || 'slash',
+        abilityIcon: baseDef.abilityIcon || '⭐',
+        count: 1,
+        desc: baseDef.desc || ''
+      }, editorUnitDefaults(baseType));
+      editorDraft.customUnits.push(unit);
+      activeEditorUnitId = unit.id;
+      renderEditor();
+    });
+    if (els.editorDeleteUnit) els.editorDeleteUnit.addEventListener('click', function () {
+      if (!editorDraft || !activeEditorUnitId) return;
+      const list = editorDraft.customUnits || [];
+      const unit = list.find(function (item) { return item.id === activeEditorUnitId; });
+      if (!unit) return;
+      if (!confirmLocalized('删除自定义单位“' + (unit.name || unit.id) + '”吗？')) return;
+      editorDraft.customUnits = list.filter(function (item) { return item.id !== activeEditorUnitId; });
+      activeEditorUnitId = null;
+      renderEditor();
+    });
+    if (els.editorUnitForm) els.editorUnitForm.addEventListener('change', function (event) {
+      if (!editorDraft) return;
+      const unit = editorSelectedUnit();
+      if (!unit) return;
+      if (event.target.id === 'editorUnitTemplate') {
+        readEditorUnitForm();
+        const base = E.UNIT_TYPES[unit.baseType] || E.UNIT_TYPES.worker;
+        Object.assign(unit, editorUnitDefaults(unit.baseType));
+        unit.abilityIcon = base.abilityIcon || unit.abilityIcon;
+        unit.attackEffect = base.attackEffect || unit.attackEffect;
+        unit.desc = base.desc || unit.desc;
+        renderEditor();
+        return;
+      }
+      if (event.target.id === 'editorUnitIconTemplate') {
+        unit.icon = event.target.value;
+        renderEditor();
+        return;
+      }
+      if (event.target.id === 'editorUnitAbilityIconTemplate') {
+        unit.abilityIcon = event.target.value;
+        renderEditor();
+        return;
+      }
+      readEditorUnitForm();
+      renderEditor();
+    });
+    if (els.editorAddCard) els.editorAddCard.addEventListener('click', function () {
+      if (!editorDraft) return;
+      if (!Array.isArray(editorDraft.customEventCards)) editorDraft.customEventCards = [];
+      const templateId = els.editorCardTemplate ? els.editorCardTemplate.value : 'tpl-pr';
+      const template = EVENT_CARD_TEMPLATES.find(function (item) { return item.id === templateId; }) || EVENT_CARD_TEMPLATES[0];
+      const card = Object.assign({
+        id: nextEditorId('custom-event', editorDraft.customEventCards),
+        uses: editorDraft.eventCardUses === undefined ? 1 : editorDraft.eventCardUses
+      }, template);
+      card.id = nextEditorId('custom-event', editorDraft.customEventCards);
+      editorDraft.customEventCards.push(card);
+      activeEditorCardId = card.id;
+      renderEditor();
+    });
+    if (els.editorCardSelect) els.editorCardSelect.addEventListener('change', function () {
+      activeEditorCardId = els.editorCardSelect.value || null;
+      renderEditor();
+    });
+    if (els.editorDeleteCard) els.editorDeleteCard.addEventListener('click', function () {
+      if (!editorDraft || !activeEditorCardId) return;
+      const list = editorDraft.customEventCards || [];
+      const card = list.find(function (item) { return item.id === activeEditorCardId; });
+      if (!card) return;
+      if (!confirmLocalized('删除玩家事件卡“' + (card.name || card.id) + '”吗？')) return;
+      editorDraft.customEventCards = list.filter(function (item) { return item.id !== activeEditorCardId; });
+      activeEditorCardId = null;
+      renderEditor();
+    });
+    if (els.editorCardForm) els.editorCardForm.addEventListener('change', function (event) {
+      if (!editorDraft) return;
+      const card = editorSelectedCard();
+      if (!card) return;
+      if (event.target.id === 'editorCardIconTemplate') {
+        card.icon = event.target.value;
+        renderEditor();
+        return;
+      }
+      readEditorCardForm();
+      renderEditor();
     });
     els.editorLoadSavedBtn.addEventListener('click', loadEditorMap);
     els.editorDeleteSavedBtn.addEventListener('click', deleteEditorMap);

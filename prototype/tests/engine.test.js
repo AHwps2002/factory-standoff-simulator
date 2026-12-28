@@ -1957,4 +1957,69 @@ test('高度战斗：近战攻击 2 层高地消耗耐力，3 层不可攻击；
   assert(waterState && E.getAttackTargets(waterState, 'p-water-1').some(function (u) { return u.id === 'w-worker-1'; }));
 });
 
+test('自定义单位：名称、图标、攻击特效、技能图标和基础属性可编辑', function () {
+  const board = Array.from({ length: 8 }, function () { return new Array(9).fill('road'); });
+  const scenario = E.normalizeScenario({
+    id: 'custom-unit-test', name: '自定义单位测试', rows: 8, cols: 9, board: board,
+    unitCounts: E.DEFAULT_UNIT_COUNTS,
+    customUnits: [{
+      id: 'custom-unit-1', side: 'workers', baseType: 'worker', name: '突击工', icon: '突',
+      count: 1, attackEffect: 'shock', abilityIcon: '⚡',
+      maxSta: 5, mp: 4, attack: 2, range: 1, vision: 3, obs: 4, stealth: 1,
+      desc: '测试用自定义单位。'
+    }]
+  });
+  assert.strictEqual(scenario.customUnits.length, 1);
+  const state = E.createGame({ scenario: scenario });
+  const unit = state.units.find(function (u) { return u.customId === 'custom-unit-1'; });
+  assert(unit);
+  assert.strictEqual(unit.name, '突击工');
+  assert.strictEqual(unit.short, '突');
+  assert.strictEqual(unit.type, 'worker');
+  assert.strictEqual(unit.side, 'workers');
+  assert.strictEqual(unit.attack, 2);
+  assert.strictEqual(unit.maxSta, 5);
+  assert.strictEqual(unit.sta, 5);
+  assert.strictEqual(unit.mp, 4);
+  assert.strictEqual(unit.vision, 3);
+  assert.strictEqual(unit.obs, 4);
+  assert.strictEqual(unit.stealth, 1);
+  assert.strictEqual(unit.attackEffect, 'shock');
+  assert.strictEqual(unit.abilityIcon, '⚡');
+  assert.strictEqual(unit.ability, 'build');
+});
+
+test('玩家事件卡：绑定玩家编号，只允许该玩家在自己的阶段使用', function () {
+  const board = Array.from({ length: 8 }, function () { return new Array(9).fill('road'); });
+  const scenario = E.normalizeScenario({
+    id: 'player-card-test', name: '玩家事件卡测试', rows: 8, cols: 9, board: board,
+    unitCounts: E.DEFAULT_UNIT_COUNTS,
+    customEventCards: [
+      { id: 'card-a', name: '全体休整', icon: '🤝', effect: 'heal_all', amount: 1, ownerPlayer: 1, uses: 2, desc: '己方全体回复 1 点耐力。' },
+      { id: 'card-b', name: '紧急降温', icon: '💧', effect: 'pressure', amount: 3, ownerPlayer: 2, uses: 1, desc: '降低 3 点舆论压力。' }
+    ]
+  });
+  const players = [
+    { id: 'worker-p1', name: '工人玩家', side: 'workers', kind: 'human' },
+    { id: 'police-p2', name: '警察玩家', side: 'police', kind: 'human' }
+  ];
+  const state = E.createGame({ scenario: scenario, players: players });
+  state.pressure = 5;
+  state.pressureStarted = true;
+  assert.strictEqual(E.canUsePlayerEventCard(state, 'worker-p1', 'card-a'), '只能在该玩家的阵营阶段使用。');
+  assert.strictEqual(E.canUsePlayerEventCard(state, 'police-p2', 'card-b'), null);
+  const used = E.usePlayerEventCard(state, 'police-p2', 'card-b');
+  assert.strictEqual(used.ok, true);
+  assert.strictEqual(state.pressure, 2);
+  assert.strictEqual(E.getPlayerEventCardStatuses(state, 'police-p2')[0].uses, 0);
+
+  state.phase = 'workers';
+  const worker = state.units.find(function (u) { return u.side === 'workers'; });
+  worker.sta = 1;
+  assert.strictEqual(E.usePlayerEventCard(state, 'worker-p1', 'card-a').ok, true);
+  assert.strictEqual(worker.sta, 2);
+  assert.strictEqual(E.getPlayerEventCardStatuses(state, 'worker-p1')[0].uses, 1);
+  assert.strictEqual(E.canUsePlayerEventCard(state, 'police-p2', 'card-b'), '只能在该玩家的阵营阶段使用。');
+});
+
 console.log('\n' + passed + ' tests passed.');

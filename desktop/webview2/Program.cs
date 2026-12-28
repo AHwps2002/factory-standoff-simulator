@@ -17,8 +17,8 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyCompany("AHwps2002")]
 [assembly: AssemblyProduct("Factory Standoff Simulator")]
 [assembly: AssemblyCopyright("Copyright © 2026 AHwps2002")]
-[assembly: AssemblyVersion("0.32.2.0")]
-[assembly: AssemblyFileVersion("0.32.2.0")]
+[assembly: AssemblyVersion("0.33.0.0")]
+[assembly: AssemblyFileVersion("0.33.0.0")]
 
 namespace FactoryStandoffDesktop
 {

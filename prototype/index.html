@@ -144,6 +144,8 @@
                   <option value="en">EN</option>
                 </select>
                 <button class="btn btn-ghost" id="onlineBtn" type="button">联机对战</button>
+                <button class="btn btn-ghost" id="voiceBtn" type="button" hidden>语音：关</button>
+                <button class="btn btn-ghost" id="voiceMuteBtn" type="button" hidden>静音</button>
                 <button class="btn btn-ghost" id="tutorialBtn" type="button">教程</button>
                 <button class="btn btn-ghost" id="rulesBtn" type="button">规则速览</button>
                 <button class="btn btn-ghost" id="restartBtn" type="button">新对局</button>
@@ -769,6 +771,13 @@
           <option value="faction">按阵营</option>
           <option value="player">按玩家编号</option>
         </select>
+      </div>
+      <div class="settings-row">
+        <div>
+          <strong>交互音效</strong>
+          <p>砸蛋、送花时播放音效。</p>
+        </div>
+        <label class="settings-check"><input id="soundEnabledCheckbox" type="checkbox" checked> 开启</label>
       </div>
     </div>
     <div class="modal-foot">

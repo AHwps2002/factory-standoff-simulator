@@ -196,6 +196,9 @@
   let setupAiSeq = 1;
   let colorMode = 'faction';
   let colorTheme = 'dark';
+  let soundEnabled = true;
+  let audioContext = null;
+  let voice = null;
   let lastInteractionAt = 0;
   let battleRecord = null;
   let tutorialIndex = 0;
@@ -352,6 +355,9 @@
     els.storyEndingCloseBtn = document.getElementById('storyEndingCloseBtn');
 
     els.onlineBtn = document.getElementById('onlineBtn');
+    els.voiceBtn = document.getElementById('voiceBtn');
+    els.voiceMuteBtn = document.getElementById('voiceMuteBtn');
+    els.soundEnabledCheckbox = document.getElementById('soundEnabledCheckbox');
     els.onlineBar = document.getElementById('onlineBar');
     els.onlineBarDot = document.getElementById('onlineBarDot');
     els.onlineBarText = document.getElementById('onlineBarText');
@@ -3465,6 +3471,203 @@
     return sent;
   }
 
+  function voiceSupported() {
+    return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.RTCPeerConnection);
+  }
+
+  function voiceEligible() {
+    return !!(online && (online.role === 'host' || online.role === 'guest') && online.peer && online.peer.open);
+  }
+
+  function updateVoiceUi() {
+    const eligible = voiceEligible();
+    if (els.voiceBtn) {
+      els.voiceBtn.hidden = !eligible;
+      els.voiceBtn.disabled = eligible && !voiceSupported();
+      els.voiceBtn.textContent = voice && voice.enabled
+        ? (currentLanguage() === 'en' ? 'Voice: On' : '语音：开')
+        : (currentLanguage() === 'en' ? 'Voice: Off' : '语音：关');
+      els.voiceBtn.title = !voiceSupported()
+        ? '当前环境不支持麦克风语音。'
+        : (voice && voice.enabled ? '关闭语音聊天' : '开启语音聊天');
+    }
+    if (els.voiceMuteBtn) {
+      els.voiceMuteBtn.hidden = !(eligible && voice && voice.enabled);
+      els.voiceMuteBtn.textContent = voice && voice.muted
+        ? (currentLanguage() === 'en' ? 'Unmute' : '取消静音')
+        : (currentLanguage() === 'en' ? 'Mute' : '静音');
+    }
+  }
+
+  function removeRemoteVoice(peerId) {
+    if (!voice || !voice.audio) return;
+    const audio = voice.audio[peerId];
+    if (audio) {
+      try { audio.pause(); } catch (err) {}
+      try { audio.srcObject = null; } catch (err) {}
+      if (audio.parentNode) audio.parentNode.removeChild(audio);
+    }
+    delete voice.audio[peerId];
+  }
+
+  function attachRemoteVoice(peerId, stream) {
+    if (!voice) return;
+    removeRemoteVoice(peerId);
+    const audio = document.createElement('audio');
+    audio.autoplay = true;
+    audio.playsInline = true;
+    audio.hidden = true;
+    audio.setAttribute('data-voice-peer', peerId);
+    audio.srcObject = stream;
+    document.body.appendChild(audio);
+    voice.audio[peerId] = audio;
+    const playing = audio.play();
+    if (playing && playing.catch) playing.catch(function () {});
+  }
+
+  function bindVoiceCall(call, peerId) {
+    call.on('stream', function (stream) {
+      if (!voice || !voice.enabled) return;
+      attachRemoteVoice(peerId, stream);
+    });
+    call.on('close', function () {
+      if (voice && voice.calls && voice.calls[peerId] === call) delete voice.calls[peerId];
+      removeRemoteVoice(peerId);
+    });
+    call.on('error', function () {
+      if (voice && voice.calls && voice.calls[peerId] === call) delete voice.calls[peerId];
+      removeRemoteVoice(peerId);
+    });
+  }
+
+  function initiateVoiceCall(peerId) {
+    if (!voice || !voice.enabled || !voice.stream || !online || !online.peer) return;
+    if (!peerId || voice.calls[peerId]) return;
+    let call = null;
+    try { call = online.peer.call(peerId, voice.stream); } catch (err) {}
+    if (!call) return;
+    voice.calls[peerId] = call;
+    bindVoiceCall(call, peerId);
+  }
+
+  function handleIncomingVoiceCall(session, call) {
+    if (!voice || !voice.enabled || !voice.stream) {
+      try { call.close(); } catch (err) {}
+      return;
+    }
+    const peerId = call.peer;
+    if (voice.calls[peerId] && voice.calls[peerId] !== call) {
+      try { voice.calls[peerId].close(); } catch (err) {}
+    }
+    voice.calls[peerId] = call;
+    bindVoiceCall(call, peerId);
+    try { call.answer(voice.stream); } catch (err) {}
+  }
+
+  function syncVoicePeers() {
+    if (!voice || !voice.enabled || !voice.stream || !online || !online.peer) return;
+    const me = online.myId || online.hostId;
+    if (!me) return;
+    const roster = onlineRoster(online).filter(function (player) {
+      return player && player.kind === 'human' && player.voice && player.id && player.id !== me;
+    });
+    const wanted = {};
+    roster.forEach(function (player) { wanted[player.id] = true; });
+    const currentCalls = Object.keys(voice.calls || {});
+    currentCalls.forEach(function (peerId) {
+      if (!wanted[peerId]) cleanupVoicePeer(peerId);
+    });
+    roster.forEach(function (player) {
+      if (me < player.id && !voice.calls[player.id]) initiateVoiceCall(player.id);
+    });
+  }
+
+  function cleanupVoicePeer(peerId) {
+    if (!voice) return;
+    const call = voice.calls && voice.calls[peerId];
+    if (call) {
+      delete voice.calls[peerId];
+      try { call.close(); } catch (err) {}
+    }
+    removeRemoteVoice(peerId);
+  }
+
+  async function startVoiceChat() {
+    if (!online || online.role === 'spectator') return;
+    if (!voiceEligible()) {
+      setToast('请等待联机连接完成后再开启语音。');
+      return;
+    }
+    if (!voiceSupported()) {
+      setToast('当前浏览器或 WebView2 环境不支持麦克风语音。');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
+      voice = { enabled: true, muted: false, stream: stream, calls: {}, audio: {} };
+      online.voice = true;
+      if (online.role === 'host') {
+        sendOnlineLobby(online);
+        syncVoicePeers();
+      } else {
+        sendOnlineMessage({ type: 'voice', enabled: true });
+      }
+      updateVoiceUi();
+      setToast(currentLanguage() === 'en' ? 'Voice chat enabled.' : '语音聊天已开启。');
+    } catch (err) {
+      setToast(currentLanguage() === 'en' ? 'Microphone permission was denied or unavailable.' : '无法使用麦克风：请检查浏览器权限或设备。');
+    }
+  }
+
+  function stopVoiceChat(silent) {
+    if (!voice) {
+      updateVoiceUi();
+      return;
+    }
+    const wasEnabled = voice.enabled;
+    if (online) {
+      if (online.role === 'host') {
+        online.voice = false;
+        if (wasEnabled) sendOnlineLobby(online);
+      } else if (online.role === 'guest' && wasEnabled) {
+        online.voice = false;
+        sendOnlineMessage({ type: 'voice', enabled: false });
+      }
+    }
+    Object.keys(voice.calls || {}).forEach(function (peerId) {
+      try { voice.calls[peerId].close(); } catch (err) {}
+    });
+    if (voice.stream) {
+      try {
+        voice.stream.getTracks().forEach(function (track) { track.stop(); });
+      } catch (err) {}
+    }
+    Object.keys(voice.audio || {}).forEach(function (peerId) { removeRemoteVoice(peerId); });
+    voice = null;
+    updateVoiceUi();
+    if (!silent && wasEnabled) setToast(currentLanguage() === 'en' ? 'Voice chat disabled.' : '语音聊天已关闭。');
+  }
+
+  function toggleVoiceMute() {
+    if (!voice || !voice.enabled || !voice.stream) return;
+    voice.muted = !voice.muted;
+    voice.stream.getAudioTracks().forEach(function (track) { track.enabled = !voice.muted; });
+    updateVoiceUi();
+    setToast(voice.muted
+      ? (currentLanguage() === 'en' ? 'Microphone muted.' : '麦克风已静音。')
+      : (currentLanguage() === 'en' ? 'Microphone unmuted.' : '麦克风已取消静音。'));
+  }
+
+  async function toggleVoiceChat() {
+    if (voice && voice.enabled) {
+      stopVoiceChat(false);
+      return;
+    }
+    await startVoiceChat();
+  }
+
   function sendOnlineStateExcept(session, state, exceptConn) {
     if (!online || online !== session || session.role !== 'host') return;
     const message = { type: 'state', state: state };
@@ -3500,7 +3703,8 @@
         side: session.hostSide,
         host: true,
         kind: 'human',
-        connected: true
+        connected: true,
+        voice: !!session.voice
       }];
       (session.players || []).forEach(function (player, index) {
         if (!player || !player.open) return;
@@ -3510,7 +3714,8 @@
           side: player.side,
           host: false,
           kind: 'human',
-          connected: true
+          connected: true,
+          voice: !!player.voice
         });
       });
       (session.aiSeats || []).forEach(function (seat) {
@@ -3520,7 +3725,8 @@
           side: seat.side,
           host: false,
           kind: 'ai',
-          connected: true
+          connected: true,
+          voice: false
         });
       });
       return list;
@@ -3534,7 +3740,8 @@
         side: player.side,
         host: !!player.host,
         kind: player.kind === 'ai' ? 'ai' : 'human',
-        connected: true
+        connected: true,
+        voice: !!player.voice
       };
     });
   }
@@ -3678,6 +3885,7 @@
   }
 
   function updateOnlineUi() {
+    updateVoiceUi();
     const active = !!online;
     const sideCounts = active ? onlineSideCounts(online) : { workers: 0, police: 0 };
     const rosterCount = active ? onlineRoster(online).length : 0;
@@ -3811,6 +4019,7 @@
     session.status = 'error';
     session.message = message;
     session.connected = false;
+    stopVoiceChat(true);
     const conn = session.conn;
     session.conn = null;
     if (conn) { try { conn.close(); } catch (e) {} }
@@ -3881,6 +4090,20 @@
       return;
     }
 
+    if (data.type === 'voice') {
+      if (session.role === 'host') {
+        const player = (session.players || []).find(function (entry) { return entry.conn === sourceConn; });
+        if (player) {
+          player.voice = !!data.enabled;
+          sendOnlineLobby(session);
+          updateOnlineUi();
+          if (game) render();
+          syncVoicePeers();
+        }
+      }
+      return;
+    }
+
     if (data.type === 'lobby') {
       if (session.role === 'host') return;
       session.hostSide = data.hostSide === 'workers' ? 'workers' : 'police';
@@ -3900,6 +4123,7 @@
       }
       updateOnlineUi();
       if (game) render();
+      syncVoicePeers();
       return;
     }
 
@@ -3922,6 +4146,7 @@
       setToast(session.role === 'spectator'
         ? (data.type === 'resume' ? '已进入观战，当前对局已同步。' : '观战开始。')
         : (data.type === 'resume' ? '已重新连接，当前对局已同步。' : '联机对局开始。'));
+      syncVoicePeers();
       return;
     }
 
@@ -3953,6 +4178,7 @@
       if (session.role === 'host') {
         const player = (session.players || []).find(function (entry) { return entry.conn === sourceConn; });
         if (!player) return;
+        cleanupVoicePeer(player.id);
         session.players = (session.players || []).filter(function (entry) { return entry !== player; });
         try { sourceConn.close(); } catch (e) {}
         refreshHostConnected(session);
@@ -3968,6 +4194,7 @@
       if (conn) { try { conn.close(); } catch (e) {} }
       session.status = 'ended';
       session.message = data.reason || '房主已离开房间。';
+      stopVoiceChat(true);
       if (session.peer) { try { session.peer.destroy(); } catch (e) {} session.peer = null; }
       selectedId = null;
       actionMode = null;
@@ -3991,12 +4218,13 @@
       updateOnlineUi();
       return;
     }
-    const entry = { conn: conn, id: conn.peer, side: nextSideForNewPlayer(session), open: false };
+    const entry = { conn: conn, id: conn.peer, side: nextSideForNewPlayer(session), open: false, voice: false };
     session.players.push(entry);
     let removed = false;
     const remove = function () {
       if (removed) return;
       removed = true;
+      cleanupVoicePeer(entry.id);
       session.players = (session.players || []).filter(function (player) { return player !== entry; });
       refreshHostConnected(session);
       refreshHostLobbyStatus(session);
@@ -4024,6 +4252,7 @@
       }
       updateOnlineUi();
       if (game) render();
+      syncVoicePeers();
     };
     conn.on('open', markOpen);
     conn.on('data', function (data) {
@@ -4164,6 +4393,7 @@
       conn: null,
       hostId: null,
       myId: null,
+      voice: false,
       players: [],
       aiSeats: [],
       aiSeq: 1,
@@ -4199,6 +4429,10 @@
       if (role === 'spectator') setupSpectatorConnection(session, conn);
       else setupPlayerConnection(session, conn);
     });
+    peer.on('call', function (call) {
+      if (online !== session || session.peer !== peer) { try { call.close(); } catch (e) {} return; }
+      handleIncomingVoiceCall(session, call);
+    });
     peer.on('error', function (err) {
       if (online === session && session.peer === peer) handleOnlineError(session, err);
     });
@@ -4215,6 +4449,10 @@
     updateOnlineUi();
     const peer = new window.Peer(undefined, { debug: 1 });
     session.peer = peer;
+    peer.on('call', function (call) {
+      if (online !== session || session.peer !== peer) { try { call.close(); } catch (e) {} return; }
+      handleIncomingVoiceCall(session, call);
+    });
     peer.on('open', function () {
       if (online !== session || session.peer !== peer) return;
       session.myId = peer.id;
@@ -4260,6 +4498,7 @@
       hostId: null,
       myId: null,
       mySide: null,
+      voice: false,
       players: [],
       aiSeats: [],
       lobbyPlayers: [],
@@ -4359,6 +4598,7 @@
     if (!online) return;
     const session = online;
     clearAITimer();
+    stopVoiceChat(true);
     if (session.role !== 'spectator') {
       sendOnlineMessage({ type: 'session-end', reason: session.role === 'host' ? '房主已离开房间。' : '玩家已离开房间。' });
     }
@@ -5071,6 +5311,95 @@
       '</svg>';
   }
 
+  function getSoundContext() {
+    if (!soundEnabled) return null;
+    if (!audioContext) {
+      const Ctor = window.AudioContext || window.webkitAudioContext;
+      if (!Ctor) return null;
+      try { audioContext = new Ctor(); } catch (err) { return null; }
+    }
+    if (audioContext.state === 'suspended') {
+      try { audioContext.resume(); } catch (err) {}
+    }
+    return audioContext;
+  }
+
+  function playSoundTone(ctx, frequency, endFrequency, duration, type, volume, delay) {
+    const start = ctx.currentTime + (delay || 0);
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.setValueAtTime(frequency, start);
+    if (endFrequency) osc.frequency.exponentialRampToValueAtTime(Math.max(1, endFrequency), start + duration);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume || 0.05), start + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + duration + 0.03);
+  }
+
+  function playSoundNoise(ctx, duration, volume, cutoff, delay) {
+    const start = ctx.currentTime + (delay || 0);
+    const frames = Math.max(1, Math.floor(ctx.sampleRate * duration));
+    const buffer = ctx.createBuffer(1, frames, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < frames; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / frames);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(cutoff || 1600, start);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(volume || 0.08, start);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    source.start(start);
+  }
+
+  function playInteractionSound(action, phase) {
+    const ctx = getSoundContext();
+    if (!ctx) return;
+    if (action === 'egg') {
+      if (phase === 'send') {
+        playSoundNoise(ctx, 0.24, 0.045, 2200, 0);
+        playSoundTone(ctx, 180, 75, 0.18, 'sawtooth', 0.025, 0);
+      } else {
+        playSoundNoise(ctx, 0.20, 0.12, 900, 0);
+        playSoundTone(ctx, 95, 42, 0.22, 'sine', 0.08, 0);
+        playSoundTone(ctx, 150, 55, 0.14, 'triangle', 0.04, 0.02);
+      }
+      return;
+    }
+    if (phase === 'send') {
+      playSoundTone(ctx, 520, 780, 0.20, 'sine', 0.035, 0);
+      playSoundTone(ctx, 780, 1040, 0.18, 'sine', 0.025, 0.08);
+    } else {
+      playSoundTone(ctx, 880, 880, 0.28, 'sine', 0.045, 0);
+      playSoundTone(ctx, 1320, 1320, 0.30, 'sine', 0.035, 0.07);
+      playSoundTone(ctx, 1760, 1760, 0.34, 'sine', 0.025, 0.15);
+    }
+  }
+
+  function loadSoundSetting() {
+    try {
+      const raw = localStorage.getItem('factoryStandoffSoundEnabled');
+      soundEnabled = raw !== '0';
+    } catch (err) {
+      soundEnabled = true;
+    }
+    if (els.soundEnabledCheckbox) els.soundEnabledCheckbox.checked = soundEnabled;
+  }
+
+  function setSoundEnabled(enabled) {
+    soundEnabled = !!enabled;
+    if (els.soundEnabledCheckbox) els.soundEnabledCheckbox.checked = soundEnabled;
+    try { localStorage.setItem('factoryStandoffSoundEnabled', soundEnabled ? '1' : '0'); } catch (err) {}
+  }
+
   function playerCardElement(playerId) {
     return Array.prototype.slice.call(document.querySelectorAll('.player-card')).find(function (el) {
       return el.getAttribute('data-player-id') === playerId;
@@ -5085,6 +5414,7 @@
   }
 
   function triggerPlayerCardHit(card, action) {
+    playInteractionSound(action, 'hit');
     if (!card) return;
     const fx = card.querySelector('.player-card-fx');
     if (card._fxTimer) window.clearTimeout(card._fxTimer);
@@ -5160,6 +5490,7 @@
     lastInteractionAt = now;
     const message = { type: 'interaction', fromId: selfId, toId: targetId, action: action };
     sendOnlineMessage(message);
+    playInteractionSound(action, 'send');
     playPlayerInteractionEffect(selfId, targetId, action);
   }
 
@@ -6591,6 +6922,7 @@
     });
     if (els.themeSelect) els.themeSelect.addEventListener('change', function () { setTheme(els.themeSelect.value); });
     if (els.colorModeSelect) els.colorModeSelect.addEventListener('change', function () { setColorMode(els.colorModeSelect.value); });
+    if (els.soundEnabledCheckbox) els.soundEnabledCheckbox.addEventListener('change', function () { setSoundEnabled(els.soundEnabledCheckbox.checked); });
     [els.opponentCards, els.ownCards].forEach(function (container) {
       if (!container) return;
       container.addEventListener('click', function (event) {
@@ -7134,6 +7466,8 @@
     els.onlineBtn.addEventListener('click', function () {
       openOnlineDialog(online ? (online.role === 'guest' ? 'join' : 'create') : onlineTab);
     });
+    if (els.voiceBtn) els.voiceBtn.addEventListener('click', toggleVoiceChat);
+    if (els.voiceMuteBtn) els.voiceMuteBtn.addEventListener('click', toggleVoiceMute);
     els.onlineBarRoomBtn.addEventListener('click', function () { openOnlineDialog(); });
     els.onlineBarLeaveBtn.addEventListener('click', requestLeaveOnline);
     els.onlineCloseX.addEventListener('click', function () { els.onlineDialog.close(); });
@@ -7207,6 +7541,7 @@
     await loadOptionalMaps();
     loadColorMode();
     loadTheme();
+    loadSoundSetting();
     renderUnitLegend();
     renderStartUnitStrip();
     currentScenario = E.normalizeScenario(currentScenario || currentSetup.scenarioId);

@@ -524,6 +524,18 @@ body[data-phase="workers"] .board-wrap {
   border-radius: 6px;
 }
 
+.board-scroll.pannable,
+.board-scroll.pannable #board,
+.board-scroll.pannable #board .hex-group {
+  cursor: grab;
+}
+
+.board-scroll.panning,
+.board-scroll.panning #board,
+.board-scroll.panning #board .hex-group {
+  cursor: grabbing;
+}
+
 #board {
   display: block;
   width: 100%;
@@ -2013,6 +2025,18 @@ body[data-phase="workers"] .board-wrap {
   max-height: 54vh;
   overflow: auto;
   border-radius: 4px;
+}
+
+.editor-board-scroll.pannable,
+.editor-board-scroll.pannable #editorBoard,
+.editor-board-scroll.pannable #editorBoard .editor-hex {
+  cursor: grab;
+}
+
+.editor-board-scroll.panning,
+.editor-board-scroll.panning #editorBoard,
+.editor-board-scroll.panning #editorBoard .editor-hex {
+  cursor: grabbing;
 }
 
 #editorBoard {

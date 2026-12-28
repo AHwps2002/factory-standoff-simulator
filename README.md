@@ -60,7 +60,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 输出位于 `desktop/webview2/dist/`：
 
 - `Factory Standoff Simulator/Factory Standoff Simulator.exe`
-- `Factory-Standoff-Simulator-0.27.0-win32-x64.zip`
+- `Factory-Standoff-Simulator-0.27.1-win32-x64.zip`
 
 桌面版需要 Windows 10/11、.NET Framework 4.8 和 Microsoft Edge WebView2 Runtime（Windows 11 通常已内置）。本地地图保存在 WebView2 用户数据目录；地图导出使用系统保存对话框；桌面房主复制的邀请链接会使用公开网页地址，网页玩家也能加入。可执行程序已使用 Authenticode 证书签名，发布者显示为 **Factory Standoff Simulator**；该证书为项目自签名证书，新机器首次运行前可执行发行包内的 `Install-PublisherCertificate.ps1` 信任该证书（当前用户范围，无需管理员权限）。公开分发若希望完全避免 SmartScreen，需要换用公共 CA 代码签名证书或可信签名服务。详见 [desktop/README.md](desktop/README.md) 和 [desktop/codesign/README.md](desktop/codesign/README.md)。
 
@@ -141,7 +141,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 - 导出地图 JSON 文件，或导入本地 JSON 地图文件。
 - 把当前编辑结果直接带入新对局设置。
 
-对局和地图工坊都支持缩放地图；两处都有小地图，显示地形、战争迷雾（对局中）、可见的敌我单位、部署区（地图工坊中）以及当前窗口的可视范围边框。地图尺寸范围为 6×6 到 72×72；单位数量不能超过双方各自部署区的容量。自定义部署区必须使用可通行地形，双方部署区不能重叠，且每方至少保留一格。预设地图各自带有不同的舆论上限、回合上限和单位数量，五个预设的事件卡次数目前都为每方 1 次。丘陵厂区预设带有 0–3 层高地，以及灌木、树林和楼房地形，用于直接体验高度与隐蔽规则。
+对局和地图工坊都支持缩放地图，放大后可按住鼠标左键拖动视图；两处都有小地图，显示地形、战争迷雾（对局中）、可见的敌我单位、部署区（地图工坊中）以及当前窗口的可视范围边框。地图尺寸范围为 6×6 到 72×72；单位数量不能超过双方各自部署区的容量。自定义部署区必须使用可通行地形，双方部署区不能重叠，且每方至少保留一格。预设地图各自带有不同的舆论上限、回合上限和单位数量，五个预设的事件卡次数目前都为每方 1 次。丘陵厂区预设带有 0–3 层高地，以及灌木、树林和楼房地形，用于直接体验高度与隐蔽规则。
 
 ### 交互反馈
 

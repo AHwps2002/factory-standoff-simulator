@@ -1325,6 +1325,7 @@
     const beforeY = scroll.scrollHeight ? (scroll.scrollTop + scroll.clientHeight / 2) / scroll.scrollHeight : 0.5;
     els.board.style.width = (gameZoom * 100) + '%';
     els.board.style.maxWidth = 'none';
+    updatePanCursor(scroll);
     scroll.scrollLeft = Math.max(0, beforeX * scroll.scrollWidth - scroll.clientWidth / 2);
     scroll.scrollTop = Math.max(0, beforeY * scroll.scrollHeight - scroll.clientHeight / 2);
     if (els.gameZoomLabel) els.gameZoomLabel.textContent = Math.round(gameZoom * 100) + '%';
@@ -1341,12 +1342,81 @@
     const beforeY = scroll.scrollHeight ? (scroll.scrollTop + scroll.clientHeight / 2) / scroll.scrollHeight : 0.5;
     els.editorBoard.style.width = (editorZoom * 100) + '%';
     els.editorBoard.style.maxWidth = 'none';
+    updatePanCursor(scroll);
     scroll.scrollLeft = Math.max(0, beforeX * scroll.scrollWidth - scroll.clientWidth / 2);
     scroll.scrollTop = Math.max(0, beforeY * scroll.scrollHeight - scroll.clientHeight / 2);
     if (els.editorZoomLabel) els.editorZoomLabel.textContent = Math.round(editorZoom * 100) + '%';
     if (els.editorZoomOut) els.editorZoomOut.disabled = editorZoom <= 0.5;
     if (els.editorZoomIn) els.editorZoomIn.disabled = editorZoom >= 3;
     renderEditorMinimap();
+  }
+
+  function updatePanCursor(scroll) {
+    if (!scroll) return;
+    const pannable = scroll.scrollWidth > scroll.clientWidth + 1 || scroll.scrollHeight > scroll.clientHeight + 1;
+    scroll.classList.toggle('pannable', pannable);
+  }
+
+  function setupDragPan(scroll) {
+    if (!scroll) return;
+    let pointerId = null;
+    let startX = 0;
+    let startY = 0;
+    let startLeft = 0;
+    let startTop = 0;
+    let moved = false;
+    let suppressClick = false;
+
+    scroll.addEventListener('pointerdown', function (event) {
+      if (event.button !== 0 || event.target === scroll) return;
+      if (!scroll.classList.contains('pannable') || pointerId !== null) return;
+      pointerId = event.pointerId;
+      startX = event.clientX;
+      startY = event.clientY;
+      startLeft = scroll.scrollLeft;
+      startTop = scroll.scrollTop;
+      moved = false;
+    });
+
+    scroll.addEventListener('pointermove', function (event) {
+      if (pointerId === null || event.pointerId !== pointerId) return;
+      const dx = event.clientX - startX;
+      const dy = event.clientY - startY;
+      if (!moved && Math.abs(dx) + Math.abs(dy) < 5) return;
+      if (!moved) {
+        moved = true;
+        try { scroll.setPointerCapture(event.pointerId); } catch (err) {}
+        scroll.classList.add('panning');
+      }
+      if (event.cancelable) event.preventDefault();
+      scroll.scrollLeft = startLeft - dx;
+      scroll.scrollTop = startTop - dy;
+    });
+
+    const finish = function (event) {
+      if (pointerId === null || event.pointerId !== pointerId) return;
+      const dragged = moved;
+      try {
+        if (scroll.hasPointerCapture && scroll.hasPointerCapture(event.pointerId)) {
+          scroll.releasePointerCapture(event.pointerId);
+        }
+      } catch (err) {}
+      scroll.classList.remove('panning');
+      pointerId = null;
+      moved = false;
+      if (dragged) {
+        suppressClick = true;
+        window.setTimeout(function () { suppressClick = false; }, 80);
+      }
+    };
+    scroll.addEventListener('pointerup', finish);
+    scroll.addEventListener('pointercancel', finish);
+    scroll.addEventListener('click', function (event) {
+      if (!suppressClick) return;
+      event.preventDefault();
+      event.stopPropagation();
+      suppressClick = false;
+    }, true);
   }
 
   function logVisibleToSide(entry, side) {
@@ -6074,7 +6144,13 @@
     if (els.editorZoomReset) els.editorZoomReset.addEventListener('click', function () { applyEditorZoom(1); });
     if (els.boardScroll) els.boardScroll.addEventListener('scroll', scheduleMinimaps, { passive: true });
     if (els.editorBoardScroll) els.editorBoardScroll.addEventListener('scroll', scheduleMinimaps, { passive: true });
-    window.addEventListener('resize', scheduleMinimaps);
+    setupDragPan(els.boardScroll);
+    setupDragPan(els.editorBoardScroll);
+    window.addEventListener('resize', function () {
+      updatePanCursor(els.boardScroll);
+      updatePanCursor(els.editorBoardScroll);
+      scheduleMinimaps();
+    });
     els.board.addEventListener('click', onBoardClick);
     els.board.addEventListener('mouseover', function (event) {
       const hexEl = event.target.closest('[data-hex]');

@@ -5320,3 +5320,87 @@ body[data-theme="light"] .unit-bottom-attrs {
 .unit-bottom-attrs .bottom-section-label {
   color: var(--muted-2);
 }
+
+/* Unit symbols replace Chinese short labels in icons and rosters. */
+.unit-symbol {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  color: currentColor;
+  fill: currentColor;
+}
+
+.unit-roster-token {
+  background: #e6a04a;
+  color: #231608;
+  border-color: rgba(0, 0, 0, 0.25);
+}
+
+.unit-roster-token.police {
+  background: #3f6f9e;
+  color: #f4f9ff;
+}
+
+.unit-roster-token .unit-symbol {
+  width: 18px;
+  height: 18px;
+}
+
+.bottom-token .unit-symbol {
+  width: 38px;
+  height: 38px;
+}
+
+.mini-token .unit-symbol {
+  width: 26px;
+  height: 26px;
+}
+
+.deploy-chip-short .unit-symbol {
+  width: 14px;
+  height: 14px;
+}
+
+body[data-theme="light"] .unit-roster-token {
+  background: #d79134;
+  color: #211407;
+  border-color: rgba(46, 33, 14, 0.28);
+}
+
+body[data-theme="light"] .unit-roster-token.police {
+  background: #3d6f9f;
+  color: #f7fbff;
+}
+
+body[data-theme="light"] .unit-bottom-attrs .stat-cell {
+  background: rgba(255, 255, 255, 0.58);
+  border-color: rgba(54, 45, 33, 0.14);
+}
+
+body[data-theme="light"] .unit-bottom-attrs .stat-cell span,
+body[data-theme="light"] .unit-bottom-skills .bottom-section-label {
+  color: #6d6456;
+}
+
+body[data-theme="light"] .unit-bottom-attrs .stat-cell strong {
+  color: #2d2922;
+}
+
+body[data-theme="light"] .unit-bottom-attrs .badge {
+  border-color: rgba(54, 45, 33, 0.18);
+  color: #4a4338;
+  background: rgba(54, 45, 33, 0.065);
+}
+
+body[data-theme="light"] .unit-bottom-attrs .badge-police {
+  border-color: rgba(61, 111, 159, 0.35);
+  color: #244d73;
+  background: rgba(61, 111, 159, 0.14);
+}
+
+body[data-theme="light"] .unit-bottom-attrs .badge-worker {
+  border-color: rgba(190, 124, 36, 0.4);
+  color: #7a4b0c;
+  background: rgba(211, 145, 52, 0.16);
+}

@@ -504,6 +504,11 @@
     '</g>';
   }
 
+  function unitSymbolIcon(type, side, className) {
+    const shapes = UNIT_ICON_SHAPES[type] || UNIT_ICON_SHAPES.worker;
+    return '<svg class="' + (className || 'unit-symbol') + ' ' + side + '" viewBox="0 0 32 32" aria-hidden="true">' + shapes + '</svg>';
+  }
+
   function unitLegendIcon(type, side) {
     const shapes = UNIT_ICON_SHAPES[type] || UNIT_ICON_SHAPES.worker;
     return '<svg class="legend-unit-icon ' + side + '" viewBox="0 0 32 32" aria-hidden="true">' + shapes + '</svg>';
@@ -5043,7 +5048,7 @@
       else if (!controllable) status = online && online.started ? '他人单位' : 'AI 控制';
       return '<button class="unit-roster-item' + (selected ? ' selected' : '') + '" type="button" data-roster-unit="' + esc(u.id) + '"' +
         (controllable && game.status === 'playing' ? '' : ' disabled') + '>' +
-        '<span class="unit-roster-token ' + u.side + (isVehicle(u) ? ' vehicle' : '') + (u.airborne ? ' air' : '') + '">' + esc(u.short) + '</span>' +
+        '<span class="unit-roster-token ' + u.side + (isVehicle(u) ? ' vehicle' : '') + (u.airborne ? ' air' : '') + '">' + unitSymbolIcon(u.type, u.side, 'unit-symbol') + '</span>' +
         '<span class="unit-roster-main"><strong>' + esc(u.name) + '</strong><span>' + esc(def.label) + ' · ' + status + '</span></span>' +
       '</button>';
     }).join('');
@@ -5706,7 +5711,7 @@
       els.selectionKicker.textContent = '部署阶段';
       const chips = unplaced.map(function (u) {
         return '<button class="btn btn-small btn-ghost deploy-chip" type="button" data-deploy-unit="' + esc(u.id) + '">' +
-          '<span class="deploy-chip-short">' + esc(u.short) + '</span>' + esc(u.name) + '</button>';
+          '<span class="deploy-chip-short">' + unitSymbolIcon(u.type, u.side, 'unit-symbol') + '</span>' + esc(u.name) + '</button>';
       }).join('');
       els.selectionPanel.innerHTML =
         '<div class="empty-state">' +
@@ -5723,7 +5728,7 @@
     els.selectionPanel.innerHTML =
       '<div class="unit-card">' +
         '<div class="unit-card-head">' +
-          '<div class="mini-token ' + sel.side + (isVehicle(sel) ? ' vehicle' : '') + (sel.airborne ? ' air' : '') + '">' + esc(sel.short) + '</div>' +
+          '<div class="mini-token ' + sel.side + (isVehicle(sel) ? ' vehicle' : '') + (sel.airborne ? ' air' : '') + '">' + unitSymbolIcon(sel.type, sel.side, 'unit-symbol') + '</div>' +
           '<div class="unit-card-name">' +
             '<h3>' + esc(sel.name) + '</h3>' +
             '<p>尚未部署 · ' + esc(E.getSideName(sel.side)) + '</p>' +
@@ -5919,19 +5924,14 @@
     els.selectionPanel.innerHTML =
       '<div class="unit-bottom">' +
         '<div class="unit-bottom-identity">' +
-          '<div class="bottom-token mini-token ' + sel.side + (vehicle ? ' vehicle' : '') + (air ? ' air' : '') + '">' + esc(sel.short) + '</div>' +
+          '<div class="bottom-token mini-token ' + sel.side + (vehicle ? ' vehicle' : '') + (air ? ' air' : '') + '">' + unitSymbolIcon(sel.type, sel.side, 'unit-symbol') + '</div>' +
           '<div class="unit-bottom-name">' +
             '<h3>' + esc(sel.name) + '</h3>' +
             '<p>' + esc(E.coordLabel(sel.r, sel.c)) + ' · ' + (air ? '空中单位' : (vehicle ? '车辆' : '人员')) + '</p>' +
           '</div>' +
         '</div>' +
         '<div class="unit-bottom-attrs">' +
-          '<span class="bottom-section-label">单位属性</span>' +
           '<div class="badge-row">' + badges.join('') + '</div>' +
-          '<div class="stamina-row ' + sel.side + '">' +
-            '<span>耐力 ' + sel.sta + ' / ' + sel.maxSta + '</span>' +
-            '<div class="stamina-track">' + pips.join('') + '</div>' +
-          '</div>' +
           '<div class="stat-grid">' +
             '<div class="stat-cell"><span>移动力</span><strong>' + effectiveMp + (sel.boostUsed ? ' (+1)' : '') + '</strong></div>' +
             '<div class="stat-cell"><span>耐力</span><strong>' + sel.sta + '/' + sel.maxSta + '</strong></div>' +

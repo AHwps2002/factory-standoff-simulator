@@ -1684,18 +1684,84 @@ test('地图尺寸：支持到 72×72，超过上限会报错；丘陵预设含�
 test('观察与隐蔽：低地看不到远处目标，高地可扩展视野但观察力仍随距离衰减', function () {
   const s = setupOpen([
     { id: 'w-worker-1', r: 3, c: 1 },
-    { id: 'p-officer-1', r: 3, c: 4 }
+    { id: 'w-worker-2', r: 3, c: 4 }
   ], 8, 9);
   const worker = E.getUnit(s, 'w-worker-1');
-  const officer = E.getUnit(s, 'p-officer-1');
-  assert.strictEqual(E.hexDistance(worker, officer), 3);
-  assert.strictEqual(E.isUnitVisibleToSide(s, officer, 'workers'), false);
+  const target = E.getUnit(s, 'w-worker-2');
+  target.side = 'police';
+  assert.strictEqual(E.hexDistance(worker, target), 3);
+  assert.strictEqual(E.isUnitVisibleToSide(s, target, 'workers'), false);
   s.heights[3][1] = 2;
   assert.strictEqual(E.heightAt(s, 3, 1), 2);
-  assert.strictEqual(E.isUnitVisibleToSide(s, officer, 'workers'), true);
+  assert.strictEqual(E.isUnitVisibleToSide(s, target, 'workers'), true);
   s.board[3][4] = 'forest';
-  assert.strictEqual(E.unitStealth(s, officer), 4);
+  assert.strictEqual(E.unitStealth(s, target), 3);
+  assert.strictEqual(E.isUnitVisibleToSide(s, target, 'workers'), false);
+});
+
+test('观察与隐蔽：树林中的目标在距离 2 即不可见，树林和楼房会阻挡中间视线', function () {
+  const s = setupOpen([
+    { id: 'w-worker-1', r: 3, c: 0 },
+    { id: 'p-officer-1', r: 3, c: 2 }
+  ], 8, 9);
+  const officer = E.getUnit(s, 'p-officer-1');
+  assert.strictEqual(E.isUnitVisibleToSide(s, officer, 'workers'), true);
+  s.board[3][2] = 'forest';
   assert.strictEqual(E.isUnitVisibleToSide(s, officer, 'workers'), false);
+
+  const los = setupOpen([], 8, 9);
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 9; c++) los.board[r][c] = 'building';
+  }
+  for (let c = 0; c <= 3; c++) los.board[3][c] = 'road';
+  assert.strictEqual(E.hasLineOfSight(los, { r: 3, c: 0 }, { r: 3, c: 3 }), true);
+  los.board[3][1] = 'forest';
+  assert.strictEqual(E.hasLineOfSight(los, { r: 3, c: 0 }, { r: 3, c: 3 }), false);
+  los.board[3][1] = 'road';
+  los.board[3][1] = 'house';
+  assert.strictEqual(E.hasLineOfSight(los, { r: 3, c: 0 }, { r: 3, c: 3 }), false);
+});
+
+test('移动拦截：路径中的隐藏敌人造成伏击，路径侧面的隐藏敌人造成拦截', function () {
+  const ambush = setupOpen([
+    { id: 'w-worker-1', r: 3, c: 0 },
+    { id: 'p-water-1', r: 3, c: 2 }
+  ], 8, 9);
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 9; c++) ambush.board[r][c] = 'building';
+  }
+  for (let c = 0; c <= 5; c++) ambush.board[3][c] = 'road';
+  ambush.phase = 'workers';
+  const worker = E.getUnit(ambush, 'w-worker-1');
+  const water = E.getUnit(ambush, 'p-water-1');
+  assert.strictEqual(E.isUnitVisibleToSide(ambush, water, 'workers'), false);
+  assert.notStrictEqual(E.getReachable(ambush, worker.id)['3,3'], undefined);
+  const ambushMove = E.moveUnit(ambush, worker.id, 3, 3);
+  assert.strictEqual(ambushMove.ok, true);
+  assert.strictEqual(ambushMove.intercepted, true);
+  assert.strictEqual(ambushMove.interceptType, 'ambush');
+  assert.deepStrictEqual({ r: worker.r, c: worker.c }, { r: 3, c: 1 });
+  assert.strictEqual(E.isUnitVisibleToSide(ambush, water, 'workers'), true);
+
+  const flank = setupOpen([
+    { id: 'w-worker-1', r: 3, c: 0 },
+    { id: 'p-officer-1', r: 2, c: 2 }
+  ], 8, 9);
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 9; c++) flank.board[r][c] = 'building';
+  }
+  for (let c = 0; c <= 5; c++) flank.board[3][c] = 'road';
+  flank.board[2][2] = 'forest';
+  flank.phase = 'workers';
+  const flankWorker = E.getUnit(flank, 'w-worker-1');
+  const officer = E.getUnit(flank, 'p-officer-1');
+  assert.strictEqual(E.isUnitVisibleToSide(flank, officer, 'workers'), false);
+  assert.notStrictEqual(E.getReachable(flank, flankWorker.id)['3,3'], undefined);
+  const flankMove = E.moveUnit(flank, flankWorker.id, 3, 3);
+  assert.strictEqual(flankMove.ok, true);
+  assert.strictEqual(flankMove.intercepted, true);
+  assert.strictEqual(flankMove.interceptType, 'intercept');
+  assert.deepStrictEqual({ r: flankWorker.r, c: flankWorker.c }, { r: 3, c: 1 });
 });
 
 test('高地遮挡：中间地块比观察者高 2 层时，地面视线被阻挡', function () {

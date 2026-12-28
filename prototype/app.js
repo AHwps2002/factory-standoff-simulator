@@ -2975,8 +2975,8 @@
     (state.units || []).forEach(function (u) {
       if (!u) return;
       const def = E.UNIT_TYPES[u.type];
-      if (u.obs === undefined) u.obs = def && def.obs ? def.obs : 0;
-      if (u.stealth === undefined) u.stealth = def && def.stealth ? def.stealth : 0;
+      u.obs = def && def.obs ? def.obs : 0;
+      u.stealth = def && def.stealth ? def.stealth : 0;
     });
     return state;
   }
@@ -4571,6 +4571,15 @@
     if (unit) fxText(layer, center, '部署', 'fx-label', -28);
   }
 
+  function playInterceptEffect(layer, effect, vis) {
+    const center = centerFor(effect.enemyPos.r, effect.enemyPos.c);
+    if (!fxPosVisible(vis, effect.enemyPos)) return;
+    const color = effect.kind === 'ambush' ? '#ff7165' : '#ffb65c';
+    fxRing(layer, center, 34, color);
+    fxParticles(layer, center, 5, color);
+    fxText(layer, center, effect.kind === 'ambush' ? '伏击' : '拦截', 'fx-label', -42);
+  }
+
   function playJammerEffect(layer, effect, vis) {
     const center = centerFor(effect.pos.r, effect.pos.c);
     if (!fxPosVisible(vis, effect.pos)) return;
@@ -4615,6 +4624,7 @@
       else if (effect.type === 'buildStart') playTerrainEffect(layer, effect, vis, 'buildStart');
       else if (effect.type === 'buildResult') playTerrainEffect(layer, effect, vis, 'buildResult');
       else if (effect.type === 'deploy') playDeployEffect(layer, effect, vis);
+      else if (effect.type === 'intercept') playInterceptEffect(layer, effect, vis);
       else if (effect.type === 'jammerPulse') playJammerEffect(layer, effect, vis);
       else if (effect.type === 'jamBlock') playJamBlockEffect(layer, effect, vis);
     });
@@ -5374,6 +5384,7 @@
         setToast(res.message);
         return;
       }
+      if (res.intercepted) setToast(res.message);
       sendOnlineState();
       render();
       return;

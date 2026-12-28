@@ -51,12 +51,12 @@
       desc: '可通行，进入消耗 2 点移动力；地面单位隐蔽性 +1。'
     },
     forest: {
-      name: '树林', passable: true, cost: 3, stealth: 2,
-      desc: '可通行，进入消耗 3 点移动力；地面单位隐蔽性 +2。'
+      name: '树林', passable: true, cost: 3, stealth: 2, blocksVision: true,
+      desc: '可通行，进入消耗 3 点移动力；地面单位隐蔽性 +2；遮挡视线。'
     },
     house: {
-      name: '楼房', passable: true, cost: 2, stealth: 2,
-      desc: '可通行，进入消耗 2 点移动力；地面单位隐蔽性 +2。'
+      name: '楼房', passable: true, cost: 2, stealth: 2, blocksVision: true,
+      desc: '可通行，进入消耗 2 点移动力；地面单位隐蔽性 +2；遮挡视线。'
     },
     road: {
       name: '柏油路', passable: true, cost: 1,
@@ -83,42 +83,42 @@
   const UNIT_TYPES = {
     worker: {
       side: 'workers', label: '罢工工人', short: '工', maxSta: 3, mp: 3,
-      attack: 1, range: 1, vision: 2, obs: 4, stealth: 1, ability: 'build',
+      attack: 1, range: 1, vision: 2, obs: 3, stealth: 1, ability: 'build',
       desc: '工人方的基本单位。可以攻击、拆除路障，也可以用一回合准备设立路障。'
     },
     organizer: {
       side: 'workers', label: '组织者', short: '组', maxSta: 4, mp: 3,
-      attack: 1, range: 1, vision: 3, obs: 5, stealth: 2, ability: 'balance',
+      attack: 1, range: 1, vision: 3, obs: 4, stealth: 2, ability: 'balance',
       desc: '串联：行动，平衡 2 格内与自己相连的工人单位的耐力；随后回复网络中耐力最低者 1 点（优先组织者/信息员）。'
     },
     info: {
       side: 'workers', label: '信息员', short: '信', maxSta: 2, mp: 3,
-      attack: 1, range: 1, vision: 2, obs: 4, stealth: 2, ability: 'opinion',
+      attack: 1, range: 1, vision: 2, obs: 3, stealth: 2, ability: 'opinion',
       desc: '舆论：每回合结束时若未被屏蔽，压力 +1。耐力为 0 仍生效。'
     },
     officer: {
       side: 'police', label: '警员', short: '警', maxSta: 4, mp: 3,
-      attack: 1, range: 1, vision: 3, obs: 5, stealth: 2, ability: 'none',
+      attack: 1, range: 1, vision: 3, obs: 4, stealth: 2, ability: 'none',
       desc: '警察方的基本单位。近战攻击，承担逮捕任务，也可以拆除相邻的木制路障。'
     },
     water: {
       side: 'police', label: '水炮车', short: '水', maxSta: 5, mp: 3,
-      attack: 1, range: 3, vision: 3, obs: 5, stealth: 3, ability: 'water',
+      attack: 1, range: 3, vision: 3, obs: 4, stealth: 3, ability: 'water',
       desc: '水炮：射程 1–3，需要视线，造成 1 点耐力伤害。水炮不能攻击已力竭（0 耐力）的目标，也不能实施逮捕。水炮攻击不受地块高度差限制。'
     },
     jammer: {
       side: 'police', label: '屏蔽车', short: '屏', maxSta: 5, mp: 3,
-      attack: 0, range: 0, vision: 3, obs: 5, stealth: 3, ability: 'jam',
+      attack: 0, range: 0, vision: 3, obs: 4, stealth: 3, ability: 'jam',
       desc: '屏蔽：半径 3 内的信息员无法增加压力，不需要视线。'
     },
     engineer: {
       side: 'police', label: '工程车', short: '械', maxSta: 5, mp: 3,
-      attack: 0, range: 0, vision: 2, obs: 4, stealth: 3, ability: 'breach',
+      attack: 0, range: 0, vision: 2, obs: 3, stealth: 3, ability: 'breach',
       desc: '破障：不限制总次数。把相邻的路障/铁丝网变为缺口，或打开卷帘门。不能攀爬高度差 2 及以上的地块。'
     },
     drone: {
       side: 'police', label: '无人机', short: '机', maxSta: 3, mp: 4,
-      attack: 0, range: 0, vision: 3, obs: 5, stealth: 2, energyMax: DRONE_ENERGY_MAX, ability: 'recon', airborne: true,
+      attack: 0, range: 0, vision: 3, obs: 4, stealth: 2, energyMax: DRONE_ENERGY_MAX, ability: 'recon', airborne: true,
       desc: '空中单位：视野 3，不受障碍影响，可以停留在任何地形上空；只能被正下方同一格的敌方单位攻击；不阻挡地面移动，也不会被击退。'
     }
   };
@@ -391,7 +391,8 @@
       moved: false,
       acted: false,
       boostUsed: false,
-      attacked: false
+      attacked: false,
+      revealedTo: []
     };
   }
 
@@ -1881,8 +1882,10 @@
     const startKey = posKey(u.r, u.c);
     const best = {};
     const bestStamina = {};
+    const bestPaths = {};
     best[startKey] = 0;
     bestStamina[startKey] = 0;
+    bestPaths[startKey] = [];
 
     if (u.airborne) {
       // 空中单位可以飞越任何地形和地面单位；每格仍消耗 1 点移动力。
@@ -1898,12 +1901,14 @@
         }
       }
       Object.defineProperty(best, '__stamina', { value: bestStamina, enumerable: false });
+      Object.defineProperty(best, '__paths', { value: {}, enumerable: false });
       return best;
     }
 
     const canPassFriendly = u.type === 'organizer' || u.type === 'info';
-    const startHeight = heightAt(state, u.r, u.c);
     const strictStates = {};
+    const pathByState = {};
+    pathByState[startKey + ':0'] = [];
     const frontier = [{ r: u.r, c: u.c, cost: 0, stamina: 0 }];
 
     while (frontier.length) {
@@ -1921,7 +1926,8 @@
         if (!t || !t.passable) continue;
         const occ = unitAt(state, n.r, n.c);
         if (occ && occ.id !== u.id) {
-          if (!canPassFriendly || occ.side !== u.side) continue;
+          const hiddenEnemy = occ.side !== u.side && !isUnitVisibleToSide(state, occ, u.side);
+          if (!hiddenEnemy && (!canPassFriendly || occ.side !== u.side)) continue;
         }
         const nextHeight = heightAt(state, n.r, n.c);
         const climb = climbStaminaCost(u, heightAt(state, cur.r, cur.c), nextHeight);
@@ -1933,6 +1939,7 @@
         const nextStateKey = posKey(n.r, n.c) + ':' + nextStamina;
         if (strictStates[nextStateKey] === undefined || nextCost < strictStates[nextStateKey]) {
           strictStates[nextStateKey] = nextCost;
+          pathByState[nextStateKey] = pathByState[curStateKey].concat([{ r: n.r, c: n.c }]);
           frontier.push({ r: n.r, c: n.c, cost: nextCost, stamina: nextStamina });
         }
       }
@@ -1946,6 +1953,7 @@
       if (best[key] === undefined || cost < best[key] || (cost === best[key] && stamina < bestStamina[key])) {
         best[key] = cost;
         bestStamina[key] = stamina;
+        bestPaths[key] = pathByState[stateKey] || [];
       }
     });
 
@@ -1957,11 +1965,93 @@
         if (occ && occ.id !== u.id) {
           delete best[key];
           delete bestStamina[key];
+          delete bestPaths[key];
         }
       });
     }
     Object.defineProperty(best, '__stamina', { value: bestStamina, enumerable: false });
+    Object.defineProperty(best, '__paths', { value: bestPaths, enumerable: false });
     return best;
+  }
+
+  function hiddenGroundEnemyAt(state, mover, pos) {
+    return state.units.find(function (unit) {
+      return unit.alive && unit.placed && !unit.airborne && unit.side !== mover.side
+        && unit.r === pos.r && unit.c === pos.c
+        && !isUnitVisibleToSide(state, unit, mover.side);
+    }) || null;
+  }
+
+  function hiddenGroundEnemiesAdjacent(state, mover, pos) {
+    return neighbors(state, pos.r, pos.c).map(function (p) {
+      return hiddenGroundEnemyAt(state, mover, p);
+    }).filter(Boolean);
+  }
+
+  function detectMovementInterception(state, mover, path) {
+    const start = { r: mover.r, c: mover.c };
+    const firstStepEnemy = path.length ? hiddenGroundEnemyAt(state, mover, path[0]) : null;
+    if (!firstStepEnemy) {
+      const startFlank = hiddenGroundEnemiesAdjacent(state, mover, start).filter(function (enemy) {
+        return !(path[0] && enemy.r === path[0].r && enemy.c === path[0].c);
+      });
+      if (startFlank.length) {
+        return {
+          stop: start,
+          type: 'intercept',
+          enemy: startFlank[0],
+          prefix: []
+        };
+      }
+    }
+    let previous = start;
+    for (let i = 0; i < path.length; i++) {
+      const step = path[i];
+      const onStep = hiddenGroundEnemyAt(state, mover, step);
+      if (onStep) {
+        return {
+          stop: previous,
+          type: 'ambush',
+          enemy: onStep,
+          prefix: path.slice(0, i)
+        };
+      }
+      const next = i + 1 < path.length ? path[i + 1] : null;
+      const nextEnemy = next ? hiddenGroundEnemyAt(state, mover, next) : null;
+      if (nextEnemy) {
+        return {
+          stop: step,
+          type: 'ambush',
+          enemy: nextEnemy,
+          prefix: path.slice(0, i + 1)
+        };
+      }
+      const flank = hiddenGroundEnemiesAdjacent(state, mover, step).filter(function (enemy) {
+        return !(enemy.r === previous.r && enemy.c === previous.c);
+      });
+      if (flank.length) {
+        return {
+          stop: step,
+          type: 'intercept',
+          enemy: flank[0],
+          prefix: path.slice(0, i + 1)
+        };
+      }
+      previous = step;
+    }
+    return null;
+  }
+
+  function movementPathStamina(state, unit, path) {
+    let cost = 0;
+    let previous = { r: unit.r, c: unit.c };
+    for (const step of path) {
+      const stepCost = climbStaminaCost(unit, heightAt(state, previous.r, previous.c), heightAt(state, step.r, step.c));
+      if (!Number.isFinite(stepCost)) return Infinity;
+      cost += stepCost;
+      previous = step;
+    }
+    return cost;
   }
 
   function moveUnit(state, unitId, r, c) {
@@ -1973,33 +2063,83 @@
     if (reach[posKey(r, c)] === undefined) return { ok: false, message: '该格不在可到达范围内。' };
     if (r === u.r && c === u.c) return { ok: false, message: '请选择一个不同的目的地。' };
     const from = { r: u.r, c: u.c };
-    const climbCost = reach.__stamina ? (reach.__stamina[posKey(r, c)] || 0) : 0;
-    u.r = r;
-    u.c = c;
+    const fullPath = reach.__paths ? reach.__paths[posKey(r, c)] : null;
+    let actual = { r: r, c: c };
+    let interception = null;
+    let pathPrefix = fullPath;
+    if (!u.airborne && Array.isArray(fullPath)) {
+      interception = detectMovementInterception(state, u, fullPath);
+      if (interception) {
+        actual = interception.stop;
+        pathPrefix = interception.prefix;
+      }
+    }
+    const climbCost = u.airborne ? 0
+      : (pathPrefix ? movementPathStamina(state, u, pathPrefix)
+        : (reach.__stamina ? (reach.__stamina[posKey(r, c)] || 0) : 0));
+    if (!Number.isFinite(climbCost)) return { ok: false, message: '无法通过该路径。' };
+    u.r = actual.r;
+    u.c = actual.c;
     u.moved = true;
     if (climbCost > 0) {
       const beforeSta = u.sta;
       u.sta = Math.max(0, u.sta - climbCost);
       addLog(state, u.name + ' 攀爬消耗 ' + climbCost + ' 点耐力（' + beforeSta + '→' + u.sta + '）。', 'move', actorLogSides(state, u));
     }
-    addLog(state, u.name + ' 移动到 ' + coordLabel(r, c) + '。', 'move', actorLogSides(state, u));
+    if (interception) {
+      const ambush = interception.type === 'ambush';
+      interception.enemy.revealedTo = interception.enemy.revealedTo || [];
+      if (interception.enemy.revealedTo.indexOf(u.side) < 0) interception.enemy.revealedTo.push(u.side);
+      addLog(
+        state,
+        u.name + (ambush ? ' 遭到 ' : ' 被 ') + interception.enemy.name + (ambush ? ' 伏击' : ' 拦截')
+          + '，停在 ' + coordLabel(actual.r, actual.c) + '。',
+        'move',
+        actorLogSides(state, u, [interception.enemy])
+      );
+    } else {
+      addLog(state, u.name + ' 移动到 ' + coordLabel(actual.r, actual.c) + '。', 'move', actorLogSides(state, u));
+    }
     emitEffect(state, {
       type: 'move',
       unitId: u.id,
       unitType: u.type,
       side: u.side,
       from: from,
-      to: { r: r, c: c }
+      to: { r: actual.r, c: actual.c },
+      intercepted: !!interception,
+      interceptType: interception ? interception.type : null
     });
+    if (interception) {
+      emitEffect(state, {
+        type: 'intercept',
+        kind: interception.type,
+        unitId: u.id,
+        enemyId: interception.enemy.id,
+        from: from,
+        to: { r: actual.r, c: actual.c },
+        enemyPos: { r: interception.enemy.r, c: interception.enemy.c }
+      });
+    }
     if (u.type === 'jammer') {
       emitEffect(state, {
         type: 'jammerPulse',
         unitId: u.id,
-        pos: { r: r, c: c },
+        pos: { r: actual.r, c: actual.c },
         jammedIds: getJammedUnits(state).map(function (target) { return target.id; })
       });
     }
-    return { ok: true };
+    return {
+      ok: true,
+      intercepted: !!interception,
+      interceptType: interception ? interception.type : null,
+      enemyId: interception ? interception.enemy.id : null,
+      requested: { r: r, c: c },
+      actual: { r: actual.r, c: actual.c },
+      message: interception
+        ? ((interception.type === 'ambush' ? '遭到伏击！' : '被拦截！') + '停在 ' + coordLabel(actual.r, actual.c) + '。')
+        : ''
+    };
   }
 
   function hasLineOfSight(state, from, to, options) {
@@ -2018,8 +2158,10 @@
       const cur = queue.shift();
       if (cur.steps >= direct) continue;
       for (const n of neighbors(state, cur.r, cur.c)) {
-        if (!isPassableTerrain(state, n.r, n.c)) continue;
+        const terrain = getTerrain(state, n.r, n.c);
+        if (!terrain || !terrain.passable) continue;
         if (n.r === to.r && n.c === to.c) return cur.steps + 1 === direct;
+        if (terrain.blocksVision) continue;
         if (!airborne && heightAt(state, n.r, n.c) >= observerHeight + 2) continue;
         const k = posKey(n.r, n.c);
         if (seen.has(k)) continue;
@@ -2083,6 +2225,7 @@
     if (!unit) return false;
     if (unit.side === side) return true;
     if (!unit.alive || !unit.placed) return false;
+    if (unit.revealedTo && unit.revealedTo.indexOf(side) >= 0) return true;
     return state.units.some(function (observer) {
       return observer.alive && observer.placed && observer.side === side && canUnitObserveUnit(state, observer, unit);
     });

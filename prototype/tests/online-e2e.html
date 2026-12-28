@@ -52,6 +52,17 @@
     function app(win) { return win.FactoryStandoffApp; }
     function online(win) { return app(win).getOnline(); }
     function sig(win) { return JSON.stringify(app(win).getState()); }
+    function sendChat(win, text) {
+      const doc = win.document;
+      const panel = doc.getElementById('chatPanel');
+      if (panel.hidden) click(win, doc, '#chatToggleBtn');
+      const input = doc.getElementById('chatInput');
+      input.value = text;
+      doc.getElementById('chatForm').dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
+    }
+    function chatText(win) {
+      return Array.from(win.document.querySelectorAll('#chatMessages .chat-text')).map(function (el) { return el.textContent; }).join('|');
+    }
 
     window.addEventListener('load', async function () {
       let hostWin = null;
@@ -119,6 +130,16 @@
         check('spectator gets the full-board view', spectatorDoc.getElementById('visionSide').textContent === '全局观战视角');
         check('spectator cannot act', spectatorDoc.getElementById('endPhaseBtn').disabled === true
           && spectatorDoc.getElementById('endPhaseBtn').textContent === '观战中');
+
+        sendChat(hostWin, 'host hello');
+        await waitFor(function () { return chatText(guestWin).includes('host hello') && chatText(spectatorWin).includes('host hello'); }, 'host chat delivery');
+        check('host chat reaches guest and spectator', true);
+        sendChat(guestWin, 'guest hello');
+        await waitFor(function () { return chatText(hostWin).includes('guest hello') && chatText(spectatorWin).includes('guest hello'); }, 'guest chat delivery');
+        check('guest chat reaches host and spectator', true);
+        sendChat(spectatorWin, 'watch hello');
+        await waitFor(function () { return chatText(hostWin).includes('watch hello') && chatText(guestWin).includes('watch hello'); }, 'spectator chat delivery');
+        check('spectator chat reaches host and guest', true);
         check('host sees police-side fog', hostDoc.getElementById('visionSide').textContent === '警察方视野');
         check('guest sees worker-side fog during police phase', guestDoc.getElementById('visionSide').textContent === '工人方视野'
           && app(guestWin).getState().phase === 'police');

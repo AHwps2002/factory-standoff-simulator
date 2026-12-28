@@ -121,6 +121,8 @@
   const SAVED_MAPS_KEY = 'factory-standoff-maps-v1';
   const SAVED_GAMES_KEY = 'factory-standoff-saves-v1';
   const SAVE_SLOT_COUNT = 3;
+  const CHAT_MAX_MESSAGES = 100;
+  const CHAT_MAX_LENGTH = 300;
   const AI_STEP_DELAY = 850;
 
   const els = {};
@@ -133,6 +135,10 @@
   let toastTimer = null;
   let online = null;
   let onlineTab = 'create';
+  let chatOpen = false;
+  let chatMessages = [];
+  let chatUnread = 0;
+  let chatSeq = 0;
   let localMode = 'hotseat'; // 'hotseat' | 'ai' | 'watch'
   let humanSide = 'police';
   let currentScenario = null;
@@ -271,6 +277,15 @@
     els.onlineJoinBtn = document.getElementById('onlineJoinBtn');
     els.onlineJoinStatus = document.getElementById('onlineJoinStatus');
     els.onlineJoinDot = document.getElementById('onlineJoinDot');
+    els.chatToggleBtn = document.getElementById('chatToggleBtn');
+    els.chatPanel = document.getElementById('chatPanel');
+    els.chatCloseBtn = document.getElementById('chatCloseBtn');
+    els.chatMessages = document.getElementById('chatMessages');
+    els.chatForm = document.getElementById('chatForm');
+    els.chatInput = document.getElementById('chatInput');
+    els.chatSendBtn = document.getElementById('chatSendBtn');
+    els.chatNote = document.getElementById('chatNote');
+    els.chatUnreadBadge = document.getElementById('chatUnreadBadge');
 
     els.setupDialog = document.getElementById('setupDialog');
     els.closeSetupX = document.getElementById('closeSetupX');
@@ -852,6 +867,8 @@
         renderStartQuote();
         if (els.tutorialDialog && els.tutorialDialog.open) renderTutorial();
         if (els.saveDialog && els.saveDialog.open) renderSaveSlots();
+        renderChatMessages();
+        updateChatUi();
       });
     }
   }
@@ -2134,6 +2151,153 @@
     }, 280);
   }
 
+  function chatCanSend() {
+    if (!online || online.status === 'ended' || online.status === 'error') return false;
+    if (online.role === 'host') {
+      if (online.connected) return true;
+      return (online.spectators || []).some(function (entry) {
+        return entry.open || (entry.conn && entry.conn.open);
+      });
+    }
+    return !!online.connected;
+  }
+
+  function chatSenderLabel(from, own) {
+    const en = currentLanguage() === 'en';
+    if (own) return en ? 'You' : '你';
+    if (from === 'host') return en ? 'Host' : '房主';
+    if (from === 'guest') return en ? 'Opponent' : '对手';
+    if (from === 'spectator') return en ? 'Spectator' : '观战者';
+    return en ? 'System' : '系统';
+  }
+
+  function renderChatMessages() {
+    if (!els.chatMessages) return;
+    const en = currentLanguage() === 'en';
+    if (!chatMessages.length) {
+      els.chatMessages.innerHTML = '<p class="chat-empty">' + esc(en ? 'No messages yet.' : '暂无消息') + '</p>';
+      return;
+    }
+    els.chatMessages.innerHTML = chatMessages.map(function (message) {
+      const time = new Date(message.at).toLocaleTimeString(en ? 'en-US' : 'zh-CN', { hour: '2-digit', minute: '2-digit' });
+      return '<div class="chat-message ' + (message.own ? 'own' : 'other') + '">' +
+        '<div class="chat-sender">' + esc(chatSenderLabel(message.from, message.own)) + ' · ' + esc(time) + '</div>' +
+        '<div class="chat-text">' + esc(message.text) + '</div>' +
+        '</div>';
+    }).join('');
+    if (chatOpen) els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
+  }
+
+  function updateChatUi() {
+    if (!els.chatPanel) return;
+    const en = currentLanguage() === 'en';
+    const active = !!online;
+    if (!active) {
+      chatOpen = false;
+      chatUnread = 0;
+    }
+    const canSend = chatCanSend();
+    if (els.chatToggleBtn) {
+      els.chatToggleBtn.hidden = !active || chatOpen;
+      els.chatToggleBtn.setAttribute('aria-expanded', chatOpen ? 'true' : 'false');
+    }
+    if (els.chatPanel) els.chatPanel.hidden = !active || !chatOpen;
+    if (els.chatUnreadBadge) {
+      els.chatUnreadBadge.hidden = !chatUnread;
+      els.chatUnreadBadge.textContent = chatUnread > 99 ? '99+' : String(chatUnread);
+    }
+    if (els.chatInput) els.chatInput.disabled = !canSend;
+    if (els.chatSendBtn) els.chatSendBtn.disabled = !canSend;
+    if (els.chatNote) {
+      els.chatNote.textContent = canSend
+        ? (en ? 'Chat is limited to the current online room.' : '聊天仅限当前联机房间。')
+        : (en ? 'Waiting for a connection before you can send messages.' : '等待连接后可发送消息。');
+    }
+  }
+
+  function resetChatState() {
+    chatOpen = false;
+    chatMessages = [];
+    chatUnread = 0;
+    chatSeq = 0;
+    renderChatMessages();
+    updateChatUi();
+  }
+
+  function toggleChatPanel(force) {
+    if (!online) return;
+    chatOpen = typeof force === 'boolean' ? force : !chatOpen;
+    if (chatOpen) chatUnread = 0;
+    updateChatUi();
+    renderChatMessages();
+    if (chatOpen && els.chatInput && !els.chatInput.disabled) els.chatInput.focus();
+  }
+
+  function addChatMessage(message) {
+    chatMessages.push(message);
+    if (chatMessages.length > CHAT_MAX_MESSAGES) chatMessages.shift();
+    if (!chatOpen && !message.own) chatUnread = Math.min(99, chatUnread + 1);
+    renderChatMessages();
+    updateChatUi();
+  }
+
+  function sendOnlineChatRelay(session, message, exceptConn) {
+    if (!online || online !== session) return;
+    const sendTo = function (conn) {
+      if (!conn || conn === exceptConn || !conn.open) return;
+      try { conn.send(message); } catch (err) {}
+    };
+    sendTo(session.conn);
+    (session.spectators || []).forEach(function (entry) { sendTo(entry.conn); });
+  }
+
+  function handleIncomingChat(session, data, sourceConn) {
+    if (!online || online !== session) return;
+    if (session.role === 'host') {
+      const fromKnown = sourceConn === session.conn || (session.spectators || []).some(function (entry) {
+        return entry.conn === sourceConn;
+      });
+      if (!fromKnown) return;
+    } else if (sourceConn && sourceConn !== session.conn) {
+      return;
+    }
+    let from = data.from === 'host' || data.from === 'guest' || data.from === 'spectator' ? data.from : 'spectator';
+    if (session.role === 'host') from = sourceConn === session.conn ? 'guest' : 'spectator';
+    const text = typeof data.text === 'string' ? data.text.trim().slice(0, CHAT_MAX_LENGTH) : '';
+    if (!text) return;
+    const at = Number(data.at) || Date.now();
+    addChatMessage({ from: from, text: text, at: at, own: false });
+    if (session.role === 'host') {
+      sendOnlineChatRelay(session, {
+        type: 'chat',
+        id: data.id || ('chat-relay-' + Date.now()),
+        from: from,
+        text: text,
+        at: at
+      }, sourceConn);
+    }
+  }
+
+  function sendChatMessage() {
+    if (!chatCanSend() || !els.chatInput) {
+      setToast(currentLanguage() === 'en' ? 'Chat is not connected yet.' : '聊天尚未连接。');
+      return;
+    }
+    const text = String(els.chatInput.value || '').trim().slice(0, CHAT_MAX_LENGTH);
+    if (!text) return;
+    const message = {
+      type: 'chat',
+      id: 'chat-' + Date.now() + '-' + (++chatSeq),
+      from: online.role,
+      text: text,
+      at: Date.now()
+    };
+    addChatMessage({ from: online.role, text: text, at: message.at, own: true });
+    sendOnlineMessage(message);
+    els.chatInput.value = '';
+    els.chatInput.focus();
+  }
+
   function sendOnlineMessage(message) {
     if (!online) return false;
     let sent = false;
@@ -2269,6 +2433,7 @@
       if (els.onlineCreateDot) els.onlineCreateDot.className = 'online-dot' + (host && dot ? ' ' + dot : '');
       if (els.onlineJoinDot) els.onlineJoinDot.className = 'online-dot' + ((guest || spectator) && dot ? ' ' + dot : '');
     }
+    updateChatUi();
   }
 
   function handleOnlineError(session, err) {
@@ -2317,8 +2482,13 @@
     render();
   }
 
-  function handleOnlineMessage(session, data) {
+  function handleOnlineMessage(session, data, sourceConn) {
     if (online !== session || !data || typeof data !== 'object') return;
+
+    if (data.type === 'chat') {
+      handleIncomingChat(session, data, sourceConn);
+      return;
+    }
 
     if (data.type === 'lobby') {
       if (session.role === 'host') return;
@@ -2417,7 +2587,7 @@
 
     conn.on('open', markOpen);
     conn.on('data', function (data) {
-      if (online === session && session.conn === conn) handleOnlineMessage(session, data);
+      if (online === session && session.conn === conn) handleOnlineMessage(session, data, conn);
     });
     conn.on('close', function () {
       if (online !== session || session.conn !== conn) return;
@@ -2467,7 +2637,9 @@
       if (game) render();
     };
     conn.on('open', markOpen);
-    conn.on('data', function () {});
+    conn.on('data', function (data) {
+      if (data && data.type === 'chat') handleOnlineMessage(session, data, conn);
+    });
     conn.on('close', remove);
     conn.on('error', remove);
     if (conn.open) markOpen();
@@ -2501,6 +2673,7 @@
       message: '正在创建房间…'
     };
     online = session;
+    resetChatState();
     onlineTab = 'create';
     selectOnlineTab('create');
     openOnlineDialog('create');
@@ -2588,6 +2761,7 @@
       message: spectator ? '正在连接房主，准备观战…' : '正在连接房主…'
     };
     online = session;
+    resetChatState();
     onlineTab = 'join';
     selectOnlineTab('join');
     openOnlineDialog('join');
@@ -2677,6 +2851,7 @@
     (session.spectators || []).forEach(function (entry) { try { entry.conn.close(); } catch (e) {} });
     if (session.peer) { try { session.peer.destroy(); } catch (e) {} }
     online = null;
+    resetChatState();
     localMode = 'hotseat';
     selectedId = null;
     actionMode = null;
@@ -4600,6 +4775,17 @@
       if (event.target === els.resultDialog) els.resultDialog.close();
     });
 
+    if (els.chatToggleBtn) els.chatToggleBtn.addEventListener('click', function () { toggleChatPanel(); });
+    if (els.chatCloseBtn) els.chatCloseBtn.addEventListener('click', function () { toggleChatPanel(false); });
+    if (els.chatForm) els.chatForm.addEventListener('submit', function (event) {
+      event.preventDefault();
+      sendChatMessage();
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && chatOpen && online && !document.querySelector('dialog[open]')) {
+        toggleChatPanel(false);
+      }
+    });
     els.onlineBtn.addEventListener('click', function () {
       openOnlineDialog(online ? (online.role === 'guest' ? 'join' : 'create') : onlineTab);
     });

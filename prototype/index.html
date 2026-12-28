@@ -262,6 +262,31 @@
     </div>
   </section>
 
+  <button class="chat-fab" id="chatToggleBtn" type="button" hidden title="联机聊天" aria-label="打开联机聊天">
+    <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+      <path d="M4 4h16v12H9l-5 4V4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M8 8h8M8 12h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    </svg>
+    <span>聊天</span>
+    <span class="chat-unread" id="chatUnreadBadge" hidden>0</span>
+  </button>
+
+  <aside class="chat-panel" id="chatPanel" hidden aria-label="联机聊天">
+    <div class="chat-head">
+      <div>
+        <p class="chat-kicker">ONLINE CHAT</p>
+        <h2>联机聊天</h2>
+      </div>
+      <button class="icon-btn" id="chatCloseBtn" type="button" aria-label="关闭聊天">×</button>
+    </div>
+    <div class="chat-messages" id="chatMessages" role="log" aria-live="polite"></div>
+    <form class="chat-form" id="chatForm" autocomplete="off">
+      <input class="chat-input" id="chatInput" type="text" maxlength="300" placeholder="输入消息…" aria-label="输入消息">
+      <button class="btn btn-small btn-primary" id="chatSendBtn" type="submit">发送</button>
+    </form>
+    <p class="chat-note" id="chatNote">聊天仅限当前联机房间。</p>
+  </aside>
+
   <dialog class="modal tutorial-modal" id="tutorialDialog">
     <div class="modal-head">
       <div>

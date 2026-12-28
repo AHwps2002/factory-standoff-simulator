@@ -54,6 +54,18 @@
     function app(win) { return win.FactoryStandoffApp; }
     function online(win) { return app(win).getOnline(); }
     function sig(win) { return JSON.stringify(app(win).getState()); }
+    function findMove(win, playerId) {
+      const state = app(win).getState();
+      const E = win.FactoryStandoffEngine;
+      const units = state.units.filter(function (u) { return u.alive && u.placed && u.ownerId === playerId; });
+      for (let i = 0; i < units.length; i++) {
+        const unit = units[i];
+        const reach = E.getReachable(state, unit.id);
+        const key = Object.keys(reach).find(function (k) { return k !== unit.r + ',' + unit.c; });
+        if (key) return { unitId: unit.id, hex: key };
+      }
+      return null;
+    }
     function sendChat(win, text) {
       const doc = win.document;
       const panel = doc.getElementById('chatPanel');
@@ -193,19 +205,25 @@
         check('guest can now act in worker phase', guestDoc.getElementById('endPhaseBtn').disabled === false);
         check('host remains on police-side view while guest acts', hostDoc.getElementById('visionSide').textContent === '警察方视野');
 
-        click(guestWin, guestDoc, '[data-unit="w-worker-1"]');
-        click(guestWin, guestDoc, '.hex-group[data-hex="2,1"]');
-        await waitFor(function () { return app(guestWin).getState().units.some(function (u) { return u.id === 'w-worker-1' && u.r === 2 && u.c === 1; })
-          && app(hostWin).getState().units.some(function (u) { return u.id === 'w-worker-1' && u.r === 2 && u.c === 1; }); }, 'guest move broadcast', 10000);
+        const guestMove = findMove(guestWin, online(guestWin).myId);
+        check('guest owns movable units', !!guestMove);
+        const guestMovePos = guestMove.hex.split(',');
+        click(guestWin, guestDoc, '[data-unit="' + guestMove.unitId + '"]');
+        click(guestWin, guestDoc, '.hex-group[data-hex="' + guestMove.hex + '"]');
+        await waitFor(function () { return app(guestWin).getState().units.some(function (u) { return u.id === guestMove.unitId && u.r === Number(guestMovePos[0]) && u.c === Number(guestMovePos[1]); })
+          && app(hostWin).getState().units.some(function (u) { return u.id === guestMove.unitId && u.r === Number(guestMovePos[0]) && u.c === Number(guestMovePos[1]); }); }, 'guest move broadcast', 10000);
         await sleep(200);
         check('guest move is broadcast to host', sig(hostWin) === sig(guestWin));
         check('guest move is broadcast to second player', sig(hostWin) === sig(guest2Win));
         check('guest move is broadcast to spectator', sig(hostWin) === sig(spectatorWin));
 
-        click(guest2Win, guest2Doc, '[data-unit="w-worker-2"]');
-        click(guest2Win, guest2Doc, '.hex-group[data-hex="2,3"]');
-        await waitFor(function () { return app(hostWin).getState().units.some(function (u) { return u.id === 'w-worker-2' && u.r === 2 && u.c === 3; })
-          && app(guestWin).getState().units.some(function (u) { return u.id === 'w-worker-2' && u.r === 2 && u.c === 3; }); }, 'second player move broadcast', 10000);
+        const guest2Move = findMove(guest2Win, online(guest2Win).myId);
+        check('second player owns movable units', !!guest2Move);
+        const guest2MovePos = guest2Move.hex.split(',');
+        click(guest2Win, guest2Doc, '[data-unit="' + guest2Move.unitId + '"]');
+        click(guest2Win, guest2Doc, '.hex-group[data-hex="' + guest2Move.hex + '"]');
+        await waitFor(function () { return app(hostWin).getState().units.some(function (u) { return u.id === guest2Move.unitId && u.r === Number(guest2MovePos[0]) && u.c === Number(guest2MovePos[1]); })
+          && app(guestWin).getState().units.some(function (u) { return u.id === guest2Move.unitId && u.r === Number(guest2MovePos[0]) && u.c === Number(guest2MovePos[1]); }); }, 'second player move broadcast', 10000);
         await sleep(200);
         check('second player can act for the shared side', sig(hostWin) === sig(guest2Win));
         check('second player move reaches host and first player', sig(hostWin) === sig(guestWin) && sig(hostWin) === sig(spectatorWin));

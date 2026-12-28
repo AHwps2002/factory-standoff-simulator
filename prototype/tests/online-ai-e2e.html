@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Online AI and Interaction E2E</title>
+  <style>
+    body { margin: 0; font-family: Consolas, monospace; background: #111; color: #ddd; }
+    iframe { width: 900px; height: 700px; border: 1px solid #444; }
+    pre { padding: 12px; white-space: pre-wrap; }
+  </style>
+  <script>
+    try { localStorage.setItem('factoryStandoffLanguage', 'zh'); } catch (e) {}
+  </script>
+</head>
+<body>
+  <pre id="result">running...</pre>
+  <div style="display:flex;gap:8px">
+    <iframe id="hostFrame" src="../index.html"></iframe>
+    <iframe id="guestFrame" src="../index.html"></iframe>
+  </div>
+  <script>
+  (function () {
+    'use strict';
+    const out = document.getElementById('result');
+    const results = [];
+    const hostFrame = document.getElementById('hostFrame');
+    const guestFrame = document.getElementById('guestFrame');
+    const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    function log(line) { results.push(line); out.textContent = results.join('\n'); }
+    function check(name, cond, detail) {
+      log((cond ? 'PASS ' : 'FAIL ') + name + (detail ? ' :: ' + detail : ''));
+      if (!cond) throw new Error(name + (detail ? ' :: ' + detail : ''));
+    }
+    async function waitFor(fn, label, timeout) {
+      const end = Date.now() + (timeout || 25000);
+      while (Date.now() < end) {
+        try { if (fn()) return; } catch (e) {}
+        await sleep(100);
+      }
+      throw new Error('timeout: ' + label);
+    }
+    function click(win, doc, selector) {
+      const el = doc.querySelector(selector);
+      if (!el) throw new Error('missing element: ' + selector);
+      el.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true, view: win }));
+    }
+    function app(win) { return win.FactoryStandoffApp; }
+    function online(win) { return app(win).getOnline(); }
+    function sig(win) { return JSON.stringify(app(win).getState()); }
+    function findCard(doc, playerId) {
+      return Array.prototype.slice.call(doc.querySelectorAll('.player-card')).find(function (el) {
+        return el.getAttribute('data-player-id') === playerId;
+      });
+    }
+    (async function () {
+      try {
+        await waitFor(function () { return hostFrame.contentWindow && hostFrame.contentWindow.FactoryStandoffApp; }, 'host app');
+        await waitFor(function () { return guestFrame.contentWindow && guestFrame.contentWindow.FactoryStandoffApp; }, 'guest app');
+        const hostWin = hostFrame.contentWindow;
+        const guestWin = guestFrame.contentWindow;
+        const hostDoc = hostWin.document;
+        const guestDoc = guestWin.document;
+
+        click(hostWin, hostDoc, '#onlineBtn');
+        click(hostWin, hostDoc, '#onlineCreateBtn');
+        await waitFor(function () { return online(hostWin) && /^FS-/.test(hostDoc.getElementById('onlineRoomCode').textContent); }, 'host room code');
+        const code = hostDoc.getElementById('onlineRoomCode').textContent;
+
+        click(guestWin, guestDoc, '#onlineBtn');
+        click(guestWin, guestDoc, '#onlineJoinTab');
+        guestDoc.getElementById('onlineJoinCode').value = code;
+        click(guestWin, guestDoc, '#onlineJoinBtn');
+        await waitFor(function () { return online(hostWin) && online(guestWin) && online(hostWin).connected && online(guestWin).connected; }, 'guest connected', 30000);
+        await waitFor(function () { return online(guestWin).mySide === 'workers'; }, 'guest side', 10000);
+        check('guest connected to the room', true);
+
+        click(hostWin, hostDoc, '#onlineAddAiBtn');
+        await waitFor(function () { return online(hostWin).aiSeats.length === 1 && online(guestWin).lobbyPlayers.some(function (p) { return p.kind === 'ai'; }); }, 'AI added', 10000);
+        check('host can add an AI seat', online(hostWin).aiSeats.length === 1);
+        check('guest sees the AI seat in the roster', online(guestWin).lobbyPlayers.some(function (p) { return p.kind === 'ai'; }));
+
+        const aiRow = hostDoc.querySelector('#onlineAiList [data-online-ai-id]');
+        const aiSelect = aiRow.querySelector('select[data-online-ai-side]');
+        aiSelect.value = 'police';
+        aiSelect.dispatchEvent(new hostWin.Event('change', { bubbles: true }));
+        await waitFor(function () { return online(guestWin).lobbyPlayers.some(function (p) { return p.kind === 'ai' && p.side === 'police'; }); }, 'AI side changed', 10000);
+        check('host can choose the AI side', online(guestWin).lobbyPlayers.some(function (p) { return p.kind === 'ai' && p.side === 'police'; }));
+        const aiSelectAgain = hostDoc.querySelector('#onlineAiList [data-online-ai-id] select[data-online-ai-side]');
+        aiSelectAgain.value = 'workers';
+        aiSelectAgain.dispatchEvent(new hostWin.Event('change', { bubbles: true }));
+        await waitFor(function () { return online(guestWin).lobbyPlayers.some(function (p) { return p.kind === 'ai' && p.side === 'workers'; }); }, 'AI side restored', 10000);
+
+        const startBtn = hostDoc.getElementById('onlineStartBtn');
+        check('host can start with an AI seat', !startBtn.disabled);
+        click(hostWin, hostDoc, '#onlineStartBtn');
+        await waitFor(function () { return hostDoc.getElementById('setupDialog').open; }, 'setup dialog', 5000);
+        const deploy = hostDoc.getElementById('setupDeployment');
+        deploy.checked = false;
+        deploy.dispatchEvent(new hostWin.Event('change', { bubbles: true }));
+        click(hostWin, hostDoc, '#setupStartBtn');
+        await waitFor(function () { return online(guestWin) && online(guestWin).started && app(guestWin).getState().players.length === 3; }, 'game start with AI', 15000);
+        await sleep(500);
+        check('online game state contains the AI seat', app(hostWin).getState().players.some(function (p) { return p.kind === 'ai'; })
+          && app(guestWin).getState().players.some(function (p) { return p.kind === 'ai'; }));
+        check('player cards include the AI seat', hostDoc.querySelectorAll('.player-card').length === 3
+          && hostDoc.querySelectorAll('.player-card.ai').length === 1);
+        check('guest receives the same opening state', sig(hostWin) === sig(guestWin));
+
+        const beforePolice = sig(hostWin);
+        click(hostWin, hostDoc, '#endPhaseBtn');
+        await waitFor(function () { return app(hostWin).getState().phase === 'workers' && app(guestWin).getState().phase === 'workers'; }, 'worker phase', 10000);
+        await waitFor(function () { return hostDoc.getElementById('skipAiBtn') && !hostDoc.getElementById('skipAiBtn').hidden; }, 'host skip AI button', 10000);
+        const beforeSkip = sig(hostWin);
+        click(hostWin, hostDoc, '#skipAiBtn');
+        await sleep(600);
+        check('host can drive online AI actions', sig(hostWin) !== beforeSkip);
+        check('AI does not end a mixed human/AI phase', app(hostWin).getState().phase === 'workers' && app(guestWin).getState().phase === 'workers');
+        check('human player can still act after AI actions', !guestDoc.getElementById('endPhaseBtn').disabled);
+        await sleep(300);
+        check('AI actions are broadcast to the guest', sig(hostWin) === sig(guestWin));
+
+        const hostId = online(hostWin).hostId;
+        const guestId = online(guestWin).myId;
+        const hostCard = findCard(hostDoc, hostId);
+        const guestCardOnHost = findCard(hostDoc, guestId);
+        const guestCardOnGuest = findCard(guestDoc, guestId);
+        const hostCardOnGuest = findCard(guestDoc, hostId);
+        check('player cards are rendered on the map edge', !!hostCard && !!guestCardOnHost && !!guestCardOnGuest && !!hostCardOnGuest);
+        check('cards use matching unit colors', !!hostCard.getAttribute('style') && hostCard.getAttribute('style').indexOf('--player-color') >= 0);
+
+        guestCardOnHost.querySelector('[data-interact="flower"]').dispatchEvent(new hostWin.MouseEvent('click', { bubbles: true, cancelable: true, view: hostWin }));
+        await waitFor(function () { return guestCardOnGuest.classList.contains('flower-hit'); }, 'flower effect', 3000);
+        check('host can send flowers to the guest', guestCardOnGuest.classList.contains('flower-hit'));
+
+        hostCardOnGuest.querySelector('[data-interact="egg"]').dispatchEvent(new guestWin.MouseEvent('click', { bubbles: true, cancelable: true, view: guestWin }));
+        await waitFor(function () { return hostCard.classList.contains('egg-hit'); }, 'egg effect', 3000);
+        check('guest can throw an egg at the host', hostCard.classList.contains('egg-hit'));
+
+        log('ONLINE_AI_E2E_PASS');
+      } catch (err) {
+        log('ONLINE_AI_E2E_FAIL: ' + (err && err.message ? err.message : err));
+      }
+    })();
+  })();
+  </script>
+</body>
+</html>

@@ -1605,6 +1605,56 @@ test('AI 工人不会被左侧佯攻全部调走，右侧仍留有护卫', funct
   assert(workers.some(function (w) { return E.hexDistance(w, rightInfo) <= 1; }));
 });
 
+test('玩家席位：单位按阵营轮流分配，玩家列表写入对局状态', function () {
+  const s = E.createGame({
+    players: [
+      { id: 'h1', name: '人类 1', side: 'workers', kind: 'human' },
+      { id: 'h2', name: '人类 2', side: 'workers', kind: 'human' },
+      { id: 'a1', name: 'AI 1', side: 'police', kind: 'ai' }
+    ]
+  });
+  assert.strictEqual(s.players.length, 3);
+  assert.strictEqual(s.players[0].kind, 'human');
+  assert.strictEqual(s.players[2].kind, 'ai');
+  const workers = s.units.filter(function (u) { return u.side === 'workers'; });
+  assert(workers.some(function (u) { return u.ownerId === 'h1'; }));
+  assert(workers.some(function (u) { return u.ownerId === 'h2'; }));
+  assert(s.units.filter(function (u) { return u.side === 'police'; }).every(function (u) { return u.ownerId === 'a1'; }));
+});
+
+test('AI 席位：与人类同阵营时只行动 AI 自己的单位，并等待人类操作', function () {
+  const s = E.createGame({
+    players: [
+      { id: 'h', side: 'workers', kind: 'human' },
+      { id: 'a', side: 'workers', kind: 'ai' },
+      { id: 'p', side: 'police', kind: 'ai' }
+    ]
+  });
+  s.phase = 'workers';
+  const humanUnits = s.units.filter(function (u) { return u.side === 'workers' && u.ownerId === 'h'; });
+  const aiUnits = s.units.filter(function (u) { return u.side === 'workers' && u.ownerId === 'a'; });
+  const turn = E.aiTakeTurn(s);
+  assert.strictEqual(turn.ok, true);
+  assert.strictEqual(turn.waiting, true);
+  assert.strictEqual(s.phase, 'workers');
+  assert(aiUnits.some(function (u) { return u.activated || u.moved || u.acted; }));
+  assert(humanUnits.every(function (u) { return !u.activated && !u.moved && !u.acted; }));
+});
+
+test('AI 席位：AI 独占一方时完成行动并结束阶段', function () {
+  const s = E.createGame({
+    players: [
+      { id: 'h', side: 'workers', kind: 'human' },
+      { id: 'a', side: 'police', kind: 'ai' }
+    ]
+  });
+  s.phase = 'police';
+  const turn = E.aiTakeTurn(s);
+  assert.strictEqual(turn.ok, true);
+  assert.strictEqual(s.phase, 'workers');
+  assert.strictEqual(s.units.filter(function (u) { return u.side === 'police'; }).every(function (u) { return u.activated; }), true);
+});
+
 test('地图尺寸：支持到 72×72，超过上限会报错；丘陵预设含高度与隐蔽地形', function () {
   const board = Array.from({ length: 72 }, function () { return new Array(72).fill('road'); });
   const large = E.normalizeScenario({

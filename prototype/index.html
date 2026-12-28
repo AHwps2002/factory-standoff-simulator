@@ -40,6 +40,7 @@
       </div>
 
       <div class="top-actions">
+        <button class="btn btn-ghost" id="colorModeBtn" type="button" title="切换单位与玩家卡配色">配色：阵营</button>
         <select class="lang-select" id="topLanguageSelect" aria-label="Language" data-no-i18n title="Language / 语言">
           <option value="zh">中文</option>
           <option value="en">EN</option>
@@ -84,6 +85,7 @@
           </div>
         </div>
         <div class="board-wrap">
+          <div class="player-cards" id="playerCards" aria-label="参与对局的玩家"></div>
           <svg id="board" viewBox="0 0 880 642" role="img" aria-label="工厂对峙模拟器六边形棋盘"></svg>
           <div class="attack-preview" id="attackPreview" hidden aria-live="polite"></div>
           <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -411,6 +413,15 @@
         <li>近战单位从较低地块攀爬高度差 2 的较高地块，或攻击高度差 2 的较高目标，会消耗 1 点耐力。高度差 3 及以上时，地面单位不能攀爬或攻击（水炮车除外）。水炮车和工程车不能攀爬高度差 2 及以上的地块；水炮车攻击不受高度差限制。</li>
       </ul>
 
+      <h3>玩家、AI 与人物卡</h3>
+      <ul>
+        <li>人机对战和观战模式可以添加多个 AI，并为每个 AI 选择阵营；AI 只操作分配给它的单位。</li>
+        <li>联机房间中房主可以添加 AI 并选择阵营；AI 占用 12 个玩家名额之一。</li>
+        <li>每个玩家和 AI 在开局时按阵营轮流获得单位；同一阵营的玩家各自操作自己的单位。</li>
+        <li>棋盘边缘显示玩家与 AI 的人物卡，包含编号、阵营和人物剪影。顶栏“配色”可在按阵营和按玩家编号之间切换，单位与人物卡会同步变色。</li>
+        <li>联机对局中，点击其他玩家人物卡上的“砸蛋”或“送花”可以发送互动特效。</li>
+      </ul>
+
       <h3>操作</h3>
       <ul>
         <li>点击己方单位开始激活；绿色高亮格为可移动；点击红色描边敌人进行攻击。地图上只显示当前方视野内的敌人。</li>
@@ -488,7 +499,15 @@
           <span id="onlineRosterCount"></span>
         </div>
         <div class="online-roster-list" id="onlineRosterList"></div>
-        <p class="online-tip">最多 12 名玩家；同一阵营的玩家共享该阵营的行动权。观战者不占玩家名额。</p>
+        <p class="online-tip">最多 12 名玩家或 AI；同一阵营的玩家共享该阵营的行动权。观战者不占玩家名额。</p>
+      </section>
+      <section class="online-ai" id="onlineAiSection" hidden>
+        <div class="online-ai-head">
+          <h3>AI 玩家</h3>
+          <button class="btn btn-small btn-ghost" id="onlineAddAiBtn" type="button">添加 AI</button>
+        </div>
+        <div class="online-ai-list" id="onlineAiList"></div>
+        <p class="online-tip">房主可添加 AI 并为其选择阵营；AI 会占用玩家名额。</p>
       </section>
     </div>
     <div class="modal-foot">
@@ -535,6 +554,13 @@
           <span>开局前自由部署单位</span>
         </label>
       </div>
+      <section class="setup-ai" id="setupAiSection" hidden>
+        <div class="setup-ai-head">
+          <div><strong>AI 玩家</strong><span class="muted" id="setupAiHint"></span></div>
+          <button class="btn btn-small btn-ghost" id="setupAddAiBtn" type="button">添加 AI</button>
+        </div>
+        <div class="setup-ai-list" id="setupAiList"></div>
+      </section>
       <p class="muted" id="setupMapDescription"></p>
       <div class="setup-note" id="setupNote">部署阶段：警察方先在己方区域放置全部单位，然后工人方部署；部署完成后第 1 回合由警察方先行动。</div>
     </div>

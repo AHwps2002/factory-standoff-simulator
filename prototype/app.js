@@ -150,10 +150,15 @@
     mode: 'hotseat',
     humanSide: 'police',
     deployment: true,
-    scenarioId: E.DEFAULT_SCENARIO_ID
+    scenarioId: E.DEFAULT_SCENARIO_ID,
+    aiSeats: []
   };
   let aiTimer = null;
   let aiStepLabel = '';
+  let setupAiSeats = [];
+  let setupAiSeq = 1;
+  let colorMode = 'faction';
+  let lastInteractionAt = 0;
   let battleRecord = null;
   let tutorialIndex = 0;
   let battleRecordSignature = '';
@@ -183,6 +188,7 @@
     els.startLoadBtn = document.getElementById('startLoadBtn');
     els.startLanguageSelect = document.getElementById('startLanguageSelect');
     els.topLanguageSelect = document.getElementById('topLanguageSelect');
+    els.colorModeBtn = document.getElementById('colorModeBtn');
     els.tutorialBtn = document.getElementById('tutorialBtn');
     els.tutorialDialog = document.getElementById('tutorialDialog');
     els.closeTutorialX = document.getElementById('closeTutorialX');
@@ -193,6 +199,7 @@
     els.tutorialProgress = document.getElementById('tutorialProgress');
     els.tutorialContent = document.getElementById('tutorialContent');
     els.board = document.getElementById('board');
+    els.playerCards = document.getElementById('playerCards');
     els.visionSide = document.getElementById('visionSide');
     els.boardTitle = document.getElementById('boardTitle');
     els.boardDims = document.getElementById('boardDims');
@@ -287,6 +294,9 @@
     els.onlineRoster = document.getElementById('onlineRoster');
     els.onlineRosterCount = document.getElementById('onlineRosterCount');
     els.onlineRosterList = document.getElementById('onlineRosterList');
+    els.onlineAiSection = document.getElementById('onlineAiSection');
+    els.onlineAiList = document.getElementById('onlineAiList');
+    els.onlineAddAiBtn = document.getElementById('onlineAddAiBtn');
     els.chatToggleBtn = document.getElementById('chatToggleBtn');
     els.chatPanel = document.getElementById('chatPanel');
     els.chatCloseBtn = document.getElementById('chatCloseBtn');
@@ -311,6 +321,10 @@
     els.setupDeployment = document.getElementById('setupDeployment');
     els.setupLead = document.getElementById('setupLead');
     els.setupNote = document.getElementById('setupNote');
+    els.setupAiSection = document.getElementById('setupAiSection');
+    els.setupAiList = document.getElementById('setupAiList');
+    els.setupAddAiBtn = document.getElementById('setupAddAiBtn');
+    els.setupAiHint = document.getElementById('setupAiHint');
 
     els.editorDialog = document.getElementById('editorDialog');
     els.editorCloseX = document.getElementById('editorCloseX');
@@ -562,7 +576,7 @@
         kicker: '07 / 开始',
         title: '联机、战报和你的第一局',
         body:
-          '<p class="tutorial-text">主菜单和顶栏都可以进入<strong>联机对战</strong>。房主创建房间，其他玩家用房码加入，也可以把观战链接发给朋友。</p>' +
+          '<p class="tutorial-text">主菜单和顶栏都可以进入<strong>联机对战</strong>。房主创建房间，其他玩家用房码加入，最多 12 人；房主也可以添加 AI 玩家并选择阵营，还可以把观战链接发给朋友。</p>' +
           '<p class="tutorial-text">战报按你的当前视角过滤，不会显示视野外敌方单位的行动。导出 JSON 后，可以随时回看每一步。</p>' +
           '<div class="tutorial-callout">准备开始练习：点击下方“开始人机练习”，你会以警察方进入标准地图，对手由 AI 控制。</div>' +
           '<p class="tutorial-tip">想换边、改地图或调整部署规则，请关闭教程后选择“开始对局”。</p>'
@@ -795,6 +809,11 @@
         deployment: !save.setup || save.setup.deployment !== false,
         scenarioId: currentScenario.id
       }, save.setup || {});
+      if (!Array.isArray(currentSetup.aiSeats)) {
+        currentSetup.aiSeats = (loaded.players || []).filter(function (player) { return player.kind === 'ai'; }).map(function (player) {
+          return { id: player.id, name: player.name, side: player.side, kind: 'ai' };
+        });
+      }
       localMode = save.mode || 'hotseat';
       humanSide = save.humanSide === 'workers' ? 'workers' : 'police';
       pendingEditorScenario = null;
@@ -880,6 +899,8 @@
         renderStartQuote();
         if (els.tutorialDialog && els.tutorialDialog.open) renderTutorial();
         if (els.saveDialog && els.saveDialog.open) renderSaveSlots();
+        updateColorModeButton();
+        renderPlayerCards();
         renderChatMessages();
         updateChatUi();
       });
@@ -892,6 +913,153 @@
 
   function otherSide(side) {
     return side === 'police' ? 'workers' : 'police';
+  }
+
+  const PLAYER_COLORS = [
+    { fill: '#e76f51', stroke: '#ffd3c7', ink: '#2b130d' },
+    { fill: '#4e9cd9', stroke: '#d4ecff', ink: '#0d2235' },
+    { fill: '#e9c46a', stroke: '#fff1bf', ink: '#2b2209' },
+    { fill: '#2a9d8f', stroke: '#c8fff7', ink: '#07221f' },
+    { fill: '#b07cd8', stroke: '#ecd8ff', ink: '#1d0d2e' },
+    { fill: '#e85d9e', stroke: '#ffd3e7', ink: '#2e0b1d' },
+    { fill: '#7bc96f', stroke: '#dcffd7', ink: '#10260d' },
+    { fill: '#f4a261', stroke: '#ffe3ca', ink: '#2f1808' },
+    { fill: '#6c7ae0', stroke: '#dbe0ff', ink: '#0f1336' },
+    { fill: '#d4a373', stroke: '#fff0df', ink: '#2a1a0c' },
+    { fill: '#6ec6d9', stroke: '#d9f8ff', ink: '#092128' },
+    { fill: '#c7d36f', stroke: '#f2fbcf', ink: '#20260b' }
+  ];
+
+  function makeAiSeat(side, index) {
+    const seq = setupAiSeq++;
+    return {
+      id: 'local-ai-' + seq,
+      name: 'AI ' + (index || seq),
+      side: side === 'workers' ? 'workers' : 'police',
+      kind: 'ai'
+    };
+  }
+
+  function defaultSetupAISeats(mode, human) {
+    if (mode === 'watch') return [makeAiSeat('workers', 1), makeAiSeat('police', 2)];
+    if (mode === 'ai') return [makeAiSeat(otherSide(human), 1)];
+    return [];
+  }
+
+  function buildLocalSeats(mode, human, aiSeats) {
+    if (mode === 'hotseat') {
+      return [
+        { id: 'local-human-workers', name: '工人玩家', side: 'workers', kind: 'human' },
+        { id: 'local-human-police', name: '警察玩家', side: 'police', kind: 'human' }
+      ];
+    }
+    const seats = [];
+    if (mode === 'ai') {
+      seats.push({ id: 'local-human', name: '玩家', side: human, kind: 'human' });
+    }
+    const list = Array.isArray(aiSeats) && aiSeats.length ? aiSeats : defaultSetupAISeats(mode, human);
+    list.forEach(function (seat, index) {
+      seats.push({
+        id: seat.id,
+        name: seat.name || ('AI ' + (index + 1)),
+        side: seat.side === 'workers' ? 'workers' : 'police',
+        kind: 'ai'
+      });
+    });
+    return seats;
+  }
+
+  function seatsCoverBothSides(seats) {
+    return seats.some(function (seat) { return seat.side === 'workers'; })
+      && seats.some(function (seat) { return seat.side === 'police'; });
+  }
+
+  function currentPlayers() {
+    if (game && Array.isArray(game.players) && game.players.length) return game.players;
+    if (online) {
+      return onlineRoster(online).map(function (player) {
+        return {
+          id: player.id,
+          name: player.name || (player.host ? '房主' : (player.kind === 'ai' ? 'AI' : '玩家')),
+          side: player.side,
+          kind: player.kind === 'ai' ? 'ai' : 'human'
+        };
+      });
+    }
+    if (localMode === 'watch') {
+      return [
+        { id: 'legacy-ai-workers', name: 'AI 1', side: 'workers', kind: 'ai' },
+        { id: 'legacy-ai-police', name: 'AI 2', side: 'police', kind: 'ai' }
+      ];
+    }
+    if (localMode === 'ai') {
+      return [
+        { id: 'legacy-human', name: '玩家', side: humanSide, kind: 'human' },
+        { id: 'legacy-ai', name: 'AI', side: otherSide(humanSide), kind: 'ai' }
+      ];
+    }
+    return [
+      { id: 'legacy-human-workers', name: '工人玩家', side: 'workers', kind: 'human' },
+      { id: 'legacy-human-police', name: '警察玩家', side: 'police', kind: 'human' }
+    ];
+  }
+
+  function sideHasAISeat(side) {
+    return currentPlayers().some(function (player) { return player.side === side && player.kind === 'ai'; });
+  }
+
+  function sideHasHumanSeat(side) {
+    return currentPlayers().some(function (player) { return player.side === side && player.kind === 'human'; });
+  }
+
+  function localHumanSeatIds() {
+    if (replay) return [];
+    if (online) {
+      if (online.role === 'spectator') return [];
+      return [online.role === 'host' ? online.hostId : online.myId];
+    }
+    if (localMode === 'watch') return [];
+    return currentPlayers().filter(function (player) { return player.kind === 'human'; }).map(function (player) { return player.id; });
+  }
+
+  function playerForUnit(unit) {
+    if (!unit) return null;
+    const players = currentPlayers();
+    return players.find(function (player) { return player.id === unit.ownerId; })
+      || players.find(function (player) { return player.side === unit.side; })
+      || null;
+  }
+
+  function playerNumber(player) {
+    if (!player) return 0;
+    return currentPlayers().findIndex(function (item) { return item.id === player.id; }) + 1;
+  }
+
+  function playerColorFor(player, index) {
+    if (!player) return { fill: '#98a3ae', stroke: '#d6dde4', ink: '#11161a' };
+    if (colorMode === 'player') {
+      const color = PLAYER_COLORS[(Number.isFinite(index) ? index : Math.max(0, playerNumber(player) - 1)) % PLAYER_COLORS.length];
+      return color;
+    }
+    if (player.side === 'workers') return { fill: '#e7a34a', stroke: '#ffd18a', ink: '#231608' };
+    return { fill: '#5b90c9', stroke: '#d4ecff', ink: '#f4f9ff' };
+  }
+
+  function canControlUnit(unit) {
+    if (!unit || !game || replay) return false;
+    if (online) {
+      if (!online.started || online.role === 'spectator' || online.mySide !== game.phase) return false;
+      if (!game.players || !game.players.length) return unit.side === game.phase;
+      return unit.ownerId === online.myId;
+    }
+    if (localMode === 'watch') return false;
+    if (unit.side !== game.phase) return false;
+    if (!game.players || !game.players.length) {
+      if (localMode === 'ai') return unit.side === humanSide;
+      return true;
+    }
+    const ids = localHumanSeatIds();
+    return ids.indexOf(unit.ownerId) >= 0;
   }
 
   function displayRoomCode(code) {
@@ -922,10 +1090,7 @@
 
   function isAISide(side) {
     if (replay) return false;
-    if (online) return false;
-    if (localMode === 'watch') return true;
-    if (localMode === 'ai') return side !== humanSide;
-    return false;
+    return sideHasAISeat(side);
   }
 
   function viewingSide() {
@@ -962,7 +1127,7 @@
   function canLocalAct() {
     if (replay) return false;
     if (online) return !!(online.started && (online.role === 'host' || online.connected) && online.mySide === game.phase);
-    return !isAISide(game.phase);
+    return sideHasHumanSeat(game.phase);
   }
 
   function localAutoLockCopy() {
@@ -974,7 +1139,7 @@
         body: '你正在观战，双方由 AI 控制。' + (aiStepLabel ? aiStepLabel + '。' : '') + '可以查看全局棋盘与战报。'
       };
     }
-    if (localMode === 'ai' && isAISide(game.phase)) {
+    if (!sideHasHumanSeat(game.phase) && isAISide(game.phase)) {
       return {
         kicker: 'AI 行动',
         title: game.stage === 'deploy' ? 'AI 正在部署' : 'AI 正在行动',
@@ -1088,7 +1253,8 @@
   }
 
   function skipAI() {
-    if (online || !game || game.status !== 'playing' || !isAISide(game.phase)) return;
+    if (replay || !game || game.status !== 'playing' || !isAISide(game.phase)) return;
+    if (online && online.role !== 'host') return;
     clearAITimer();
     clearFx();
     selectedId = null;
@@ -1101,18 +1267,21 @@
     }
     lastEffectId = game.fxSeq;
     aiStepLabel = '';
+    if (online) sendOnlineState();
     render();
-    setToast('已跳过 AI 本阶段剩余行动。');
+    setToast(res.waiting ? 'AI 已行动其控制的单位，等待人类玩家。' : '已跳过 AI 本阶段剩余行动。');
   }
 
   function scheduleAIIfNeeded() {
     if (els.startScreen && !els.startScreen.hidden) return;
-    if (online || !game || game.status !== 'playing' || !isAISide(game.phase)) return;
+    if (online && online.role !== 'host') return;
+    if (!game || game.status !== 'playing' || !isAISide(game.phase)) return;
     if (aiTimer) return;
     aiTimer = window.setTimeout(function () {
       aiTimer = null;
       if (els.startScreen && !els.startScreen.hidden) return;
-      if (online || !game || game.status !== 'playing' || !isAISide(game.phase)) return;
+      if (online && online.role !== 'host') return;
+      if (!game || game.status !== 'playing' || !isAISide(game.phase)) return;
       const side = game.phase;
       const stage = game.stage;
       const res = E.aiNextStep(game);
@@ -1120,9 +1289,15 @@
         setToast(res.message || 'AI 无法完成行动。');
         return;
       }
-      selectedId = null;
-      actionMode = null;
-      hoverAttackId = null;
+      if (res.waiting) {
+        aiStepLabel = '';
+        return;
+      }
+      if (!canLocalAct()) {
+        selectedId = null;
+        actionMode = null;
+        hoverAttackId = null;
+      }
       const unit = res.unitId ? E.getUnit(game, res.unitId) : null;
       if (res.stepType === 'deploy') {
         aiStepLabel = unit ? 'AI 正在部署 ' + unit.name : 'AI 正在部署';
@@ -1138,6 +1313,7 @@
         aiStepLabel = 'AI 正在行动';
       }
       if (res.stepType === 'endPhase' && (game.stage !== stage || game.phase !== side)) aiStepLabel = '';
+      if (online) sendOnlineState();
       render();
     }, AI_STEP_DELAY);
   }
@@ -1697,10 +1873,81 @@
     }
   }
 
+  function currentSetupHumanSide() {
+    return els.setupHumanSide && els.setupHumanSide.value === 'workers' ? 'workers' : 'police';
+  }
+
+  function setupSeats() {
+    const mode = els.setupMode ? (els.setupMode.value || 'hotseat') : 'hotseat';
+    const human = currentSetupHumanSide();
+    return buildLocalSeats(mode, human, setupAiSeats);
+  }
+
+  function updateSetupStartAvailability() {
+    if (!els.setupStartBtn) return;
+    if (setupContext === 'online') {
+      els.setupStartBtn.disabled = !(online && online.role === 'host' && seatsCoverBothSides(onlineRoster(online)));
+      return;
+    }
+    els.setupStartBtn.disabled = !seatsCoverBothSides(setupSeats());
+  }
+
+  function renderSetupAiSeats() {
+    if (!els.setupAiSection) return;
+    const onlineContext = setupContext === 'online';
+    const mode = els.setupMode ? (els.setupMode.value || 'hotseat') : 'hotseat';
+    const show = !onlineContext && (mode === 'ai' || mode === 'watch');
+    els.setupAiSection.hidden = !show;
+    if (!show) {
+      updateSetupStartAvailability();
+      return;
+    }
+    if (!Array.isArray(setupAiSeats)) setupAiSeats = [];
+    els.setupAiList.innerHTML = setupAiSeats.map(function (seat, index) {
+      return '<div class="setup-ai-row" data-ai-id="' + esc(seat.id) + '">' +
+        '<span class="ai-badge">AI</span>' +
+        '<strong>' + esc(seat.name || ('AI ' + (index + 1))) + '</strong>' +
+        '<select data-ai-side aria-label="AI 阵营">' +
+          '<option value="police"' + (seat.side === 'police' ? ' selected' : '') + '>警察方</option>' +
+          '<option value="workers"' + (seat.side === 'workers' ? ' selected' : '') + '>工人方</option>' +
+        '</select>' +
+        '<button class="icon-btn setup-ai-remove" type="button" data-ai-remove aria-label="移除 AI">×</button>' +
+        '</div>';
+    }).join('');
+    const count = setupSeats().length;
+    if (els.setupAddAiBtn) els.setupAddAiBtn.disabled = count >= MAX_ONLINE_PLAYERS;
+    if (els.setupAiHint) {
+      const valid = seatsCoverBothSides(setupSeats());
+      els.setupAiHint.textContent = valid
+        ? 'AI 可加入任意阵营；同一阵营的人类与 AI 会分配该阵营的单位。'
+        : '需要工人方和警察方各至少有一名玩家或 AI 才能开始。';
+    }
+    updateSetupStartAvailability();
+  }
+
+  function addSetupAiSeat() {
+    const mode = els.setupMode ? (els.setupMode.value || 'hotseat') : 'hotseat';
+    if (mode !== 'ai' && mode !== 'watch') return;
+    if (setupSeats().length >= MAX_ONLINE_PLAYERS) {
+      setToast('最多 ' + MAX_ONLINE_PLAYERS + ' 名玩家或 AI。');
+      return;
+    }
+    const human = currentSetupHumanSide();
+    const seats = setupSeats();
+    const workers = seats.filter(function (seat) { return seat.side === 'workers'; }).length;
+    const police = seats.filter(function (seat) { return seat.side === 'police'; }).length;
+    const side = workers <= police ? 'workers' : 'police';
+    setupAiSeats.push(makeAiSeat(side, setupAiSeats.length + 1));
+    renderSetupAiSeats();
+  }
+
   function updateSetupModeFields() {
     if (!els.setupMode) return;
     const onlineContext = setupContext === 'online';
     const mode = els.setupMode.value;
+    if (!onlineContext && (mode === 'ai' || mode === 'watch') && !setupAiSeats.length) {
+      setupAiSeats = defaultSetupAISeats(mode, currentSetupHumanSide());
+    }
     if (els.setupModeField) els.setupModeField.hidden = onlineContext;
     if (els.setupHumanSideField) els.setupHumanSideField.hidden = onlineContext || mode !== 'ai';
     if (els.setupLead) {
@@ -1715,6 +1962,7 @@
           ? '部署阶段：警察方先在己方区域放置全部单位，然后工人方部署；部署完成后第 1 回合由警察方先行动。'
           : '关闭自由部署时，双方使用该地图的默认开局位置，第 1 回合由警察方先行动。');
     }
+    renderSetupAiSeats();
   }
 
   function openSetupDialog(context, preferredId) {
@@ -1731,6 +1979,12 @@
     if (els.setupMode) els.setupMode.value = baseSetup.mode || 'hotseat';
     if (els.setupHumanSide) els.setupHumanSide.value = baseSetup.humanSide || 'police';
     if (els.setupDeployment) els.setupDeployment.checked = baseSetup.deployment !== false;
+    setupAiSeats = (Array.isArray(baseSetup.aiSeats) ? baseSetup.aiSeats : []).map(function (seat) {
+      return { id: seat.id, name: seat.name, side: seat.side === 'workers' ? 'workers' : 'police', kind: 'ai' };
+    });
+    if (setupContext !== 'online' && (baseSetup.mode === 'ai' || baseSetup.mode === 'watch') && !setupAiSeats.length) {
+      setupAiSeats = defaultSetupAISeats(baseSetup.mode, baseSetup.humanSide || 'police');
+    }
     if (els.setupStartBtn) els.setupStartBtn.textContent = setupContext === 'online' ? '开始联机对局' : '开始对局';
     updateSetupModeFields();
     updateSetupDescription();
@@ -1752,14 +2006,21 @@
     pendingEditorScenario = null;
     localMode = setup.mode || 'hotseat';
     humanSide = setup.humanSide === 'workers' ? 'workers' : 'police';
+    const setupAi = Array.isArray(setup.aiSeats) ? setup.aiSeats : [];
+    const localSeats = buildLocalSeats(localMode, humanSide, setupAi);
+    if (!seatsCoverBothSides(localSeats)) {
+      setToast('需要工人方和警察方各至少有一名玩家或 AI。');
+      return;
+    }
     currentScenario = scenario;
     currentSetup = {
       mode: localMode,
       humanSide: humanSide,
       deployment: setup.deployment !== false,
-      scenarioId: scenario.id
+      scenarioId: scenario.id,
+      aiSeats: (localMode === 'hotseat' ? [] : localSeats.filter(function (seat) { return seat.kind === 'ai'; }))
     };
-    game = E.createGame({ scenario: scenario, deployment: currentSetup.deployment });
+    game = E.createGame({ scenario: scenario, deployment: currentSetup.deployment, players: localSeats });
     lastEffectId = 0;
     aiStepLabel = '';
     hoverAttackId = null;
@@ -1784,11 +2045,19 @@
     const human = els.setupHumanSide.value === 'workers' ? 'workers' : 'police';
     const deployment = !!els.setupDeployment.checked;
     const scenarioId = els.setupMapSelect.value;
-    const setup = { mode: mode, humanSide: human, deployment: deployment, scenarioId: scenarioId };
+    const setup = {
+      mode: mode,
+      humanSide: human,
+      deployment: deployment,
+      scenarioId: scenarioId,
+      aiSeats: setupAiSeats.map(function (seat) {
+        return { id: seat.id, name: seat.name, side: seat.side, kind: 'ai' };
+      })
+    };
     if (setupContext === 'online') {
       if (!online || online.role !== 'host') return;
-      if (!online.connected) {
-        setToast('等待玩家加入房间。');
+      if (!seatsCoverBothSides(onlineRoster(online))) {
+        setToast('需要工人方和警察方各至少有一名玩家或 AI。');
         return;
       }
       if (online.started && game.log.length > 1 && game.status === 'playing') {
@@ -2371,20 +2640,46 @@
     if (session.role === 'host') {
       const list = [{
         id: session.hostId || 'host',
+        name: '房主',
         side: session.hostSide,
         host: true,
+        kind: 'human',
         connected: true
       }];
-      (session.players || []).forEach(function (player) {
+      (session.players || []).forEach(function (player, index) {
         if (!player || !player.open) return;
-        list.push({ id: player.id, side: player.side, host: false, connected: true });
+        list.push({
+          id: player.id,
+          name: '玩家 ' + (index + 2),
+          side: player.side,
+          host: false,
+          kind: 'human',
+          connected: true
+        });
+      });
+      (session.aiSeats || []).forEach(function (seat) {
+        list.push({
+          id: seat.id,
+          name: seat.name,
+          side: seat.side,
+          host: false,
+          kind: 'ai',
+          connected: true
+        });
       });
       return list;
     }
     return (session.lobbyPlayers || []).filter(function (player) {
       return player && (player.side === 'workers' || player.side === 'police');
     }).map(function (player) {
-      return { id: player.id, side: player.side, host: !!player.host, connected: true };
+      return {
+        id: player.id,
+        name: player.name || (player.host ? '房主' : (player.kind === 'ai' ? 'AI' : '玩家')),
+        side: player.side,
+        host: !!player.host,
+        kind: player.kind === 'ai' ? 'ai' : 'human',
+        connected: true
+      };
     });
   }
 
@@ -2417,12 +2712,14 @@
   }
 
   function refreshHostConnected(session) {
-    session.connected = (session.players || []).some(function (player) { return player.open; });
+    session.connected = (session.players || []).some(function (player) { return player.open; })
+      || (session.aiSeats || []).length > 0;
   }
 
   function refreshHostLobbyStatus(session) {
     if (!session || session.role !== 'host' || session.started) return;
-    if ((session.players || []).some(function (player) { return player.open; })) {
+    if ((session.players || []).some(function (player) { return player.open; })
+      || (session.aiSeats || []).length > 0) {
       session.status = 'lobby';
       session.message = '玩家已加入，等待你开始。';
     } else {
@@ -2441,21 +2738,87 @@
     const counts = onlineSideCounts(online);
     if (els.onlineRosterCount) {
       els.onlineRosterCount.textContent = roster.length + ' / ' + MAX_ONLINE_PLAYERS +
-        (en ? ' players' : ' 玩家') + (en ? ' · Workers ' + counts.workers + ' / Police ' + counts.police : ' · 工人 ' + counts.workers + ' / 警察 ' + counts.police);
+        (en ? ' players/AI' : ' 玩家/AI') + (en ? ' · Workers ' + counts.workers + ' / Police ' + counts.police : ' · 工人 ' + counts.workers + ' / 警察 ' + counts.police);
     }
     if (!els.onlineRosterList) return;
     els.onlineRosterList.innerHTML = roster.map(function (player) {
       const sideName = E.getSideName(player.side);
       const sideText = window.FactoryI18n ? window.FactoryI18n.translateText(sideName) : sideName;
       const isSelf = online.myId === player.id;
-      const roleText = player.host
-        ? (en ? 'Host' : '房主')
-        : (isSelf ? (en ? 'You' : '你') : (en ? 'Player' : '玩家'));
-      return '<div class="online-roster-row ' + esc(player.side) + '">' +
+      const roleText = player.kind === 'ai'
+        ? (player.name || 'AI')
+        : (player.host
+          ? (en ? 'Host' : '房主')
+          : (isSelf ? (en ? 'You' : '你') : (en ? 'Player' : '玩家')));
+      return '<div class="online-roster-row ' + esc(player.side) + (player.kind === 'ai' ? ' ai' : '') + '">' +
         '<span class="online-roster-side">' + esc(sideText) + '</span>' +
         '<span class="online-roster-name">' + esc(roleText) + '</span>' +
         '</div>';
     }).join('');
+  }
+
+  function renderOnlineAiSeats() {
+    if (!els.onlineAiSection) return;
+    const show = !!(online && online.role === 'host' && !online.started);
+    els.onlineAiSection.hidden = !show;
+    if (!show) return;
+    const seats = online.aiSeats || [];
+    els.onlineAiList.innerHTML = seats.map(function (seat) {
+      return '<div class="online-ai-row" data-online-ai-id="' + esc(seat.id) + '">' +
+        '<span class="ai-badge">AI</span>' +
+        '<strong>' + esc(seat.name || 'AI') + '</strong>' +
+        '<select data-online-ai-side aria-label="AI 阵营">' +
+          '<option value="police"' + (seat.side === 'police' ? ' selected' : '') + '>警察方</option>' +
+          '<option value="workers"' + (seat.side === 'workers' ? ' selected' : '') + '>工人方</option>' +
+        '</select>' +
+        '<button class="icon-btn online-ai-remove" type="button" data-online-ai-remove aria-label="移除 AI">×</button>' +
+        '</div>';
+    }).join('');
+    if (els.onlineAddAiBtn) els.onlineAddAiBtn.disabled = onlineRoster(online).length >= MAX_ONLINE_PLAYERS;
+  }
+
+  function addOnlineAiSeat() {
+    if (!online || online.role !== 'host' || online.started) return;
+    if (onlineRoster(online).length >= MAX_ONLINE_PLAYERS) {
+      setToast('最多 ' + MAX_ONLINE_PLAYERS + ' 名玩家或 AI。');
+      return;
+    }
+    const counts = onlineSideCounts(online);
+    const side = counts.workers <= counts.police ? 'workers' : 'police';
+    const seq = online.aiSeq || 1;
+    online.aiSeq = seq + 1;
+    online.aiSeats = online.aiSeats || [];
+    online.aiSeats.push({
+      id: 'online-ai-' + (online.hostId || 'host') + '-' + seq,
+      name: 'AI ' + seq,
+      side: side,
+      kind: 'ai'
+    });
+    refreshHostConnected(online);
+    refreshHostLobbyStatus(online);
+    sendOnlineLobby(online);
+    updateOnlineUi();
+    if (game) render();
+  }
+
+  function removeOnlineAiSeat(id) {
+    if (!online || online.role !== 'host' || online.started) return;
+    online.aiSeats = (online.aiSeats || []).filter(function (seat) { return seat.id !== id; });
+    refreshHostConnected(online);
+    refreshHostLobbyStatus(online);
+    sendOnlineLobby(online);
+    updateOnlineUi();
+    if (game) render();
+  }
+
+  function setOnlineAiSide(id, side) {
+    if (!online || online.role !== 'host' || online.started) return;
+    const seat = (online.aiSeats || []).find(function (item) { return item.id === id; });
+    if (!seat) return;
+    seat.side = side === 'workers' ? 'workers' : 'police';
+    sendOnlineLobby(online);
+    updateOnlineUi();
+    if (game) render();
   }
 
   function updateOnlineUi() {
@@ -2486,7 +2849,7 @@
             dot = 'err';
           } else if (online.role === 'host') {
             text = '房间 ' + room + ' · ' + (online.connected
-              ? '玩家 ' + rosterCount + ' 人（工人 ' + sideCounts.workers + ' / 警察 ' + sideCounts.police + '）' +
+              ? '玩家/AI ' + rosterCount + ' 人（工人 ' + sideCounts.workers + ' / 警察 ' + sideCounts.police + '）' +
                 (bothSidesReady ? '，可以开始' : '，需要双方各一名玩家') + spectatorSuffix
               : (online.status === 'creating' ? '正在创建房间' : '等待玩家加入' + spectatorSuffix));
             dot = online.connected ? 'on' : 'wait';
@@ -2551,7 +2914,7 @@
           if (online.started) createText = online.connected ? '联机对局进行中。' : (online.message || '联机对局进行中，等待玩家重新连接。');
           else if (online.message) createText = online.message;
           else if (online.connected) {
-            createText = '玩家 ' + rosterCount + ' 人（工人 ' + sideCounts.workers + ' / 警察 ' + sideCounts.police + '）' +
+            createText = '玩家/AI ' + rosterCount + ' 人（工人 ' + sideCounts.workers + ' / 警察 ' + sideCounts.police + '）' +
               (bothSidesReady ? '，可以开始对局。' : '，需要双方各至少一名玩家才能开始。') +
               (spectatorCount ? ' 观战 ' + spectatorCount + ' 人。' : '');
           } else createText = '房间已创建，等待玩家加入。';
@@ -2582,6 +2945,7 @@
       if (els.onlineJoinDot) els.onlineJoinDot.className = 'online-dot' + ((guest || spectator) && dot ? ' ' + dot : '');
     }
     renderOnlineRoster();
+    renderOnlineAiSeats();
     updateChatUi();
   }
 
@@ -2645,6 +3009,11 @@
 
     if (data.type === 'chat') {
       handleIncomingChat(session, data, sourceConn);
+      return;
+    }
+
+    if (data.type === 'interaction') {
+      handleIncomingInteraction(session, data, sourceConn);
       return;
     }
 
@@ -2752,7 +3121,7 @@
   function setupPlayerConnection(session, conn) {
     if (!session || !conn) return;
     session.players = session.players || [];
-    if (session.players.length >= MAX_ONLINE_PLAYERS - 1) {
+    if (1 + session.players.length + (session.aiSeats || []).length >= MAX_ONLINE_PLAYERS) {
       try { conn.close(); } catch (e) {}
       session.message = '房间玩家已满（最多 ' + MAX_ONLINE_PLAYERS + ' 人）。';
       updateOnlineUi();
@@ -2901,7 +3270,7 @@
     };
     conn.on('open', markOpen);
     conn.on('data', function (data) {
-      if (data && data.type === 'chat') handleOnlineMessage(session, data, conn);
+      if (data && (data.type === 'chat' || data.type === 'interaction')) handleOnlineMessage(session, data, conn);
     });
     conn.on('close', remove);
     conn.on('error', remove);
@@ -2932,6 +3301,8 @@
       hostId: null,
       myId: null,
       players: [],
+      aiSeats: [],
+      aiSeq: 1,
       lobbyPlayers: [],
       spectators: [],
       connected: false,
@@ -3026,6 +3397,7 @@
       myId: null,
       mySide: null,
       players: [],
+      aiSeats: [],
       lobbyPlayers: [],
       peer: null,
       conn: null,
@@ -3057,8 +3429,8 @@
     hideStartScreen();
     if (replay) exitReplay();
     if (!online || online.role !== 'host') return;
-    if (!online.connected) {
-      setToast('等待玩家加入房间。');
+    if (!seatsCoverBothSides(onlineRoster(online))) {
+      setToast('需要工人方和警察方各至少有一名玩家或 AI。');
       return;
     }
     if (!skipConfirm && game.log.length > 1 && game.status === 'playing') {
@@ -3087,7 +3459,11 @@
     };
     online.mySide = online.hostSide;
     clearAITimer();
-    game = E.createGame({ scenario: scenario, deployment: online.hostSetup.deployment });
+    game = E.createGame({
+      scenario: scenario,
+      deployment: online.hostSetup.deployment,
+      players: onlineRoster(online)
+    });
     lastEffectId = 0;
     aiStepLabel = '';
     hoverAttackId = null;
@@ -3212,14 +3588,45 @@
     }
   }
 
+  function updateColorModeButton() {
+    if (!els.colorModeBtn) return;
+    const en = currentLanguage() === 'en';
+    els.colorModeBtn.textContent = colorMode === 'player'
+      ? (en ? 'Colors: Players' : '配色：玩家')
+      : (en ? 'Colors: Faction' : '配色：阵营');
+    els.colorModeBtn.title = colorMode === 'player'
+      ? (en ? 'Switch to faction colors' : '切换为按阵营配色')
+      : (en ? 'Switch to player-number colors' : '切换为按玩家编号配色');
+  }
+
+  function setColorMode(mode) {
+    colorMode = mode === 'player' ? 'player' : 'faction';
+    try { localStorage.setItem('factoryStandoffColorMode', colorMode); } catch (err) {}
+    document.body.dataset.colorMode = colorMode;
+    updateColorModeButton();
+    render();
+  }
+
+  function loadColorMode() {
+    try {
+      colorMode = localStorage.getItem('factoryStandoffColorMode') === 'player' ? 'player' : 'faction';
+    } catch (err) {
+      colorMode = 'faction';
+    }
+    document.body.dataset.colorMode = colorMode;
+    updateColorModeButton();
+  }
+
   function render() {
     document.body.dataset.phase = game.phase;
     document.body.dataset.online = online ? (online.role + (online.connected ? '-on' : '-off')) : '';
+    document.body.dataset.colorMode = colorMode;
     if (!replay) {
       if (!battleRecord) beginBattleRecord();
       recordBattleSnapshot();
     }
-    if (!canLocalAct() && selectedId) {
+    const selectedForControl = selectedId ? E.getUnit(game, selectedId) : null;
+    if (selectedId && (!canLocalAct() || (selectedForControl && !canControlUnit(selectedForControl)))) {
       selectedId = null;
       actionMode = null;
     }
@@ -3230,6 +3637,7 @@
     if (!isAISide(game.phase)) aiStepLabel = '';
     renderTopbar();
     renderBoard();
+    renderPlayerCards();
     consumeEffects();
     renderSelection();
     renderLog();
@@ -3269,7 +3677,7 @@
       : '警方首次破拆障碍物后，信息员才会开始增加舆论压力。';
     els.pressureBar.classList.toggle('untriggered', !game.pressureStarted);
     if (els.skipAiBtn) {
-      const aiTurn = !online && game.status === 'playing' && isAISide(game.phase);
+      const aiTurn = game.status === 'playing' && isAISide(game.phase) && (!online || online.role === 'host');
       els.skipAiBtn.hidden = !aiTurn;
       els.skipAiBtn.disabled = !aiTurn;
     }
@@ -3525,6 +3933,9 @@
       const building = !!E.getBuildForUnit(game, u.id);
       const sharedAir = u.airborne && visibleGroundByKey.has(u.r + ',' + u.c);
       const attackable = attackTargetIds.has(u.id);
+      const owner = playerForUnit(u);
+      const ownerIndex = owner ? currentPlayers().findIndex(function (player) { return player.id === owner.id; }) : -1;
+      const unitColor = playerColorFor(owner, ownerIndex);
       const classes = ['unit', u.side, 'type-' + u.type];
       if (vehicle) classes.push('vehicle');
       if (u.airborne) classes.push('air');
@@ -3600,6 +4011,7 @@
 
       const iconScale = u.airborne && sharedAir ? 0.5 : (u.airborne ? 0.68 : (vehicle ? 0.86 : 0.8));
       const tooltipBits = [u.name, '耐力 ' + u.sta + '/' + u.maxSta, '观察力 ' + (u.obs || 0), '隐蔽性 ' + E.unitStealth(game, u), '高度 ' + E.heightAt(game, u.r, u.c), E.coordLabel(u.r, u.c)];
+      if (owner) tooltipBits.push('操控者 ' + (owner.name || '玩家') + '（P' + (ownerIndex + 1) + '）');
       if (u.airborne) tooltipBits.push('空中单位');
       if (u.type === 'drone') tooltipBits.push('电量 ' + u.energy + '/' + u.energyMax + '，充电桩 ' + E.coordLabel(E.DRONE_CHARGER.r, E.DRONE_CHARGER.c));
       if (jammed) tooltipBits.push('被屏蔽');
@@ -3608,7 +4020,7 @@
       if (vulnerable.surrounded) tooltipBits.push('围攻：受到的伤害 +1');
 
       parts.push(
-        '<g class="' + classes.join(' ') + '" data-unit="' + u.id + '" data-hex="' + u.r + ',' + u.c + '" transform="translate(' + center.x.toFixed(1) + ',' + center.y.toFixed(1) + ')">',
+        '<g class="' + classes.join(' ') + '" data-unit="' + u.id + '" data-owner="' + esc(u.ownerId || '') + '" data-hex="' + u.r + ',' + u.c + '" style="--player-fill:' + unitColor.fill + ';--player-stroke:' + unitColor.stroke + ';--player-ink:' + unitColor.ink + '" transform="translate(' + center.x.toFixed(1) + ',' + center.y.toFixed(1) + ')">',
         '<title>' + esc(tooltipBits.join(' · ')) + '</title>',
         halo,
         shape,
@@ -3620,6 +4032,156 @@
     });
 
     els.board.innerHTML = parts.join('');
+  }
+
+  function onlineSelfPlayerId() {
+    if (!online) return null;
+    if (online.role === 'host') return online.hostId;
+    if (online.role === 'guest') return online.myId;
+    return null;
+  }
+
+  function playerCardSilhouette() {
+    return '<svg class="player-card-silhouette" viewBox="0 0 48 48" aria-hidden="true">' +
+      '<circle cx="24" cy="14" r="9"/>' +
+      '<path d="M7 46c1-13 8-21 17-21s16 8 17 21z"/>' +
+      '</svg>';
+  }
+
+  function renderPlayerCards() {
+    if (!els.playerCards) return;
+    const hidden = !game || replay || (online && !online.started)
+      || (els.startScreen && !els.startScreen.hidden);
+    els.playerCards.hidden = hidden;
+    if (hidden) {
+      els.playerCards.innerHTML = '';
+      return;
+    }
+    const players = currentPlayers();
+    const selfId = onlineSelfPlayerId();
+    const canInteract = !!(online && online.started && online.role !== 'spectator' && selfId);
+    els.playerCards.innerHTML = players.map(function (player, index) {
+      const color = playerColorFor(player, index);
+      const sideName = E.getSideName(player.side);
+      const sideText = window.FactoryI18n ? window.FactoryI18n.translateText(sideName) : sideName;
+      const displayName = window.FactoryI18n ? window.FactoryI18n.translateText(player.name || '玩家') : (player.name || '玩家');
+      const isSelf = selfId === player.id;
+      const isAI = player.kind === 'ai';
+      const actions = canInteract && !isSelf
+        ? '<div class="player-card-actions">' +
+            '<button class="player-card-action egg" type="button" data-interact="egg" data-target-id="' + esc(player.id) + '">砸蛋</button>' +
+            '<button class="player-card-action flower" type="button" data-interact="flower" data-target-id="' + esc(player.id) + '">送花</button>' +
+          '</div>'
+        : '';
+      return '<div class="player-card ' + esc(player.side) + (isAI ? ' ai' : '') + (isSelf ? ' self' : '') + (player.side === game.phase ? ' phase' : '') + '"' +
+        ' data-player-id="' + esc(player.id) + '"' +
+        ' style="--player-color:' + color.fill + ';--player-stroke:' + color.stroke + ';--player-ink:' + color.ink + '">' +
+          '<div class="player-card-head">' +
+            '<span class="player-card-number">P' + (index + 1) + '</span>' +
+            '<span class="player-card-side">' + esc(sideText) + '</span>' +
+            (isAI ? '<span class="player-card-ai">AI</span>' : '') +
+          '</div>' +
+          '<div class="player-card-main">' +
+            playerCardSilhouette() +
+            '<div class="player-card-name">' + esc(displayName) + (isSelf ? '<span class="player-card-self">' + (currentLanguage() === 'en' ? 'You' : '你') + '</span>' : '') + '</div>' +
+          '</div>' +
+          actions +
+          '<div class="player-card-fx"></div>' +
+        '</div>';
+    }).join('');
+  }
+
+  function interactionEffectHtml(action) {
+    if (action === 'egg') {
+      return '<svg class="player-fx-svg player-fx-egg" viewBox="0 0 80 80" aria-hidden="true">' +
+        '<ellipse cx="40" cy="45" rx="18" ry="23" fill="#f4ead1" stroke="#c8b38b" stroke-width="2.5"/>' +
+        '<path d="M21 44c9 3 13 8 16 16 3-8 8-13 20-16-7-2-12-5-18-10-6 5-11 8-18 10z" fill="#ffd66b" opacity=".95"/>' +
+        '<circle cx="20" cy="30" r="4" fill="#ffd66b"/><circle cx="59" cy="27" r="3.4" fill="#ffd66b"/>' +
+        '<circle cx="63" cy="45" r="3" fill="#f8e3a6"/><circle cx="16" cy="50" r="3" fill="#f8e3a6"/>' +
+        '</svg>';
+    }
+    return '<svg class="player-fx-svg player-fx-flower" viewBox="0 0 80 80" aria-hidden="true">' +
+      '<g fill="#f7a8c4"><circle cx="40" cy="22" r="10"/><circle cx="58" cy="39" r="10"/><circle cx="40" cy="56" r="10"/><circle cx="22" cy="39" r="10"/><circle cx="52" cy="20" r="8"/><circle cx="28" cy="20" r="8"/></g>' +
+      '<circle cx="40" cy="39" r="10" fill="#ffd86b"/>' +
+      '<path d="M40 49v26M40 64c-8-3-12-7-15-13M40 67c8-3 12-7 15-13" fill="none" stroke="#6fb36a" stroke-width="3" stroke-linecap="round"/>' +
+      '<circle cx="18" cy="58" r="3" fill="#f7a8c4" opacity=".85"/><circle cx="64" cy="57" r="3" fill="#f7a8c4" opacity=".85"/>' +
+      '</svg>';
+  }
+
+  function playPlayerInteractionEffect(fromId, toId, action) {
+    const players = currentPlayers();
+    const from = players.find(function (player) { return player.id === fromId; }) || { name: '玩家' };
+    const to = players.find(function (player) { return player.id === toId; }) || { name: '玩家' };
+    const card = Array.prototype.slice.call(document.querySelectorAll('.player-card')).find(function (el) {
+      return el.getAttribute('data-player-id') === toId;
+    });
+    if (card) {
+      const fx = card.querySelector('.player-card-fx');
+      if (card._fxTimer) window.clearTimeout(card._fxTimer);
+      card.classList.remove('egg-hit', 'flower-hit');
+      void card.offsetWidth;
+      card.classList.add(action === 'egg' ? 'egg-hit' : 'flower-hit');
+      if (fx) fx.innerHTML = interactionEffectHtml(action);
+      card._fxTimer = window.setTimeout(function () {
+        card.classList.remove('egg-hit', 'flower-hit');
+        if (fx) fx.innerHTML = '';
+      }, 1600);
+    }
+    const selfId = onlineSelfPlayerId();
+    const fromName = fromId === selfId ? (currentLanguage() === 'en' ? 'You' : '你') : (from.name || '玩家');
+    const actionText = action === 'egg'
+      ? (currentLanguage() === 'en' ? 'threw an egg at' : '向')
+      : (currentLanguage() === 'en' ? 'sent flowers to' : '给');
+    const targetText = to.name || '玩家';
+    if (currentLanguage() === 'en') {
+      setToast(fromName + ' ' + actionText + ' ' + targetText + '.');
+    } else {
+      setToast(fromName + ' ' + actionText + ' ' + targetText + (action === 'egg' ? ' 砸了蛋！' : ' 送了花！'));
+    }
+  }
+
+  function sendPlayerInteraction(targetId, action) {
+    if (!online || replay || !online.started) return;
+    if (online.role !== 'host' && online.role !== 'guest') return;
+    if (action !== 'egg' && action !== 'flower') return;
+    const now = Date.now();
+    if (now - lastInteractionAt < 650) return;
+    const selfId = onlineSelfPlayerId();
+    if (!selfId || !targetId || targetId === selfId) return;
+    if (!currentPlayers().some(function (player) { return player.id === targetId; })) return;
+    lastInteractionAt = now;
+    const message = { type: 'interaction', fromId: selfId, toId: targetId, action: action };
+    sendOnlineMessage(message);
+    playPlayerInteractionEffect(selfId, targetId, action);
+  }
+
+  function relayOnlineInteraction(session, message, exceptConn) {
+    if (!session || session.role !== 'host') return;
+    const sendTo = function (conn) {
+      if (!conn || conn === exceptConn || !conn.open) return;
+      try { conn.send(message); } catch (err) {}
+    };
+    (session.players || []).forEach(function (entry) { sendTo(entry.conn); });
+    (session.spectators || []).forEach(function (entry) { sendTo(entry.conn); });
+  }
+
+  function handleIncomingInteraction(session, data, sourceConn) {
+    if (!online || online !== session || !data) return;
+    if (data.action !== 'egg' && data.action !== 'flower') return;
+    if (session.role === 'host') {
+      const player = (session.players || []).find(function (entry) { return entry.conn === sourceConn; });
+      if (!player) return;
+      const target = onlineRoster(session).find(function (seat) { return seat.id === data.toId; });
+      if (!target || target.id === player.id) return;
+      const message = { type: 'interaction', fromId: player.id, toId: target.id, action: data.action };
+      relayOnlineInteraction(session, message, sourceConn);
+      playPlayerInteractionEffect(message.fromId, message.toId, message.action);
+      return;
+    }
+    const from = currentPlayers().some(function (player) { return player.id === data.fromId; });
+    const to = currentPlayers().some(function (player) { return player.id === data.toId; });
+    if (!from || !to) return;
+    playPlayerInteractionEffect(data.fromId, data.toId, data.action);
   }
 
   function clearAttackPreview() {
@@ -4068,10 +4630,23 @@
 
   function renderDeploymentSelection() {
     const side = game.phase;
-    const sideUnits = game.units.filter(function (u) { return u.alive && u.side === side; });
+    const allSideUnits = game.units.filter(function (u) { return u.alive && u.side === side; });
+    const sideUnits = allSideUnits.filter(function (u) { return canControlUnit(u); });
     const unplaced = sideUnits.filter(function (u) { return !u.placed; });
     const placedCount = sideUnits.length - unplaced.length;
+    const aiUnplaced = allSideUnits.some(function (u) { return !u.placed && !canControlUnit(u); });
     const sel = selectedUnit();
+
+    if (unplaced.length === 0 && aiUnplaced) {
+      els.selectionKicker.textContent = '等待 AI 部署';
+      els.selectionPanel.innerHTML =
+        '<div class="empty-state">' +
+          '<p class="empty-title">你的单位已全部部署</p>' +
+          '<p>还有 AI 控制的单位正在部署，完成后即可继续。</p>' +
+          '<div class="empty-tip">部署阶段不能移动、攻击或使用能力。</div>' +
+        '</div>';
+      return;
+    }
 
     if (unplaced.length === 0) {
       els.selectionKicker.textContent = '部署完成';
@@ -4522,6 +5097,11 @@
         return;
       }
 
+      if (!canControlUnit(u)) {
+        setToast('该单位由其他玩家或 AI 控制。');
+        return;
+      }
+
       if (isPristine(sel) && E.canSelectUnit(game, id)) {
         switchUnit(id);
         return;
@@ -4537,6 +5117,10 @@
 
     if (u.side !== game.phase) {
       setToast('现在是' + E.getPhaseName(game.phase, game) + '。');
+      return;
+    }
+    if (!canControlUnit(u)) {
+      setToast('该单位由其他玩家或 AI 控制。');
       return;
     }
     const err = E.activationError(game, u);
@@ -4681,6 +5265,16 @@
     if (actionMode) {
       setToast('请先完成或取消地形选择（Esc）。');
       return;
+    }
+    if (game.stage === 'play' && sideHasAISeat(game.phase)) {
+      const aiPending = game.units.some(function (u) {
+        return u.alive && u.placed && u.side === game.phase && E.isAIControlledUnit(game, u)
+          && E.activationError(game, u) === null;
+      });
+      if (aiPending) {
+        setToast('AI 尚未完成本阶段行动。');
+        return;
+      }
     }
     selectedId = null;
     actionMode = null;
@@ -4854,6 +5448,18 @@
   }
 
   function bindEvents() {
+    if (els.colorModeBtn) {
+      els.colorModeBtn.addEventListener('click', function () {
+        setColorMode(colorMode === 'player' ? 'faction' : 'player');
+      });
+    }
+    if (els.playerCards) {
+      els.playerCards.addEventListener('click', function (event) {
+        const button = event.target.closest('[data-interact]');
+        if (!button) return;
+        sendPlayerInteraction(button.getAttribute('data-target-id'), button.getAttribute('data-interact'));
+      });
+    }
     els.board.addEventListener('click', onBoardClick);
     els.board.addEventListener('mouseover', function (event) {
       const hexEl = event.target.closest('[data-hex]');
@@ -5005,6 +5611,28 @@
     els.setupDeployment.addEventListener('change', updateSetupModeFields);
     els.setupMapSelect.addEventListener('change', updateSetupDescription);
     els.setupStartBtn.addEventListener('click', startFromSetup);
+    if (els.setupAddAiBtn) els.setupAddAiBtn.addEventListener('click', addSetupAiSeat);
+    if (els.setupAiList) {
+      els.setupAiList.addEventListener('click', function (event) {
+        const remove = event.target.closest('[data-ai-remove]');
+        if (!remove) return;
+        const row = remove.closest('[data-ai-id]');
+        if (!row) return;
+        const id = row.getAttribute('data-ai-id');
+        setupAiSeats = setupAiSeats.filter(function (seat) { return seat.id !== id; });
+        renderSetupAiSeats();
+      });
+      els.setupAiList.addEventListener('change', function (event) {
+        const select = event.target.closest('select[data-ai-side]');
+        if (!select) return;
+        const row = select.closest('[data-ai-id]');
+        if (!row) return;
+        const seat = setupAiSeats.find(function (item) { return item.id === row.getAttribute('data-ai-id'); });
+        if (!seat) return;
+        seat.side = select.value === 'workers' ? 'workers' : 'police';
+        renderSetupAiSeats();
+      });
+    }
     els.closeSetupBtn.addEventListener('click', function () { els.setupDialog.close(); });
     els.closeSetupX.addEventListener('click', function () { els.setupDialog.close(); });
     els.setupDialog.addEventListener('click', function (event) {
@@ -5135,6 +5763,23 @@
         render();
       });
     }
+    if (els.onlineAddAiBtn) els.onlineAddAiBtn.addEventListener('click', addOnlineAiSeat);
+    if (els.onlineAiList) {
+      els.onlineAiList.addEventListener('click', function (event) {
+        const remove = event.target.closest('[data-online-ai-remove]');
+        if (!remove) return;
+        const row = remove.closest('[data-online-ai-id]');
+        if (!row) return;
+        removeOnlineAiSeat(row.getAttribute('data-online-ai-id'));
+      });
+      els.onlineAiList.addEventListener('change', function (event) {
+        const select = event.target.closest('select[data-online-ai-side]');
+        if (!select) return;
+        const row = select.closest('[data-online-ai-id]');
+        if (!row) return;
+        setOnlineAiSide(row.getAttribute('data-online-ai-id'), select.value);
+      });
+    }
     els.onlineJoinCode.addEventListener('keydown', function (event) {
       if (event.key === 'Enter') {
         event.preventDefault();
@@ -5156,6 +5801,7 @@
 
   function init() {
     cacheEls();
+    loadColorMode();
     renderUnitLegend();
     renderStartUnitStrip();
     currentScenario = E.normalizeScenario(currentScenario || currentSetup.scenarioId);

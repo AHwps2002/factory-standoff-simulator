@@ -395,6 +395,52 @@
     };
   }
 
+  function normalizePlayers(seats) {
+    if (!Array.isArray(seats) || !seats.length) return [];
+    const used = new Set();
+    return seats.map(function (seat, index) {
+      const side = seat && seat.side === 'workers' ? 'workers' : 'police';
+      let id = String((seat && seat.id) || ('seat-' + (index + 1)));
+      if (used.has(id)) id = id + '-' + (index + 1);
+      used.add(id);
+      return {
+        id: id,
+        name: String((seat && seat.name) || ('玩家 ' + (index + 1))),
+        side: side,
+        kind: seat && seat.kind === 'ai' ? 'ai' : 'human'
+      };
+    });
+  }
+
+  function assignUnitOwners(units, players) {
+    if (!players.length) return;
+    ['workers', 'police'].forEach(function (side) {
+      const sidePlayers = players.filter(function (p) { return p.side === side; });
+      const sideUnits = units.filter(function (u) { return u.side === side; });
+      sideUnits.forEach(function (unit, index) {
+        unit.ownerId = sidePlayers.length ? sidePlayers[index % sidePlayers.length].id : null;
+      });
+    });
+  }
+
+  function hasHumanSeatOnSide(state, side) {
+    return !!(state && Array.isArray(state.players) && state.players.some(function (player) {
+      return player.side === side && player.kind === 'human';
+    }));
+  }
+
+  function hasAISeatOnSide(state, side) {
+    return !!(state && Array.isArray(state.players) && state.players.some(function (player) {
+      return player.side === side && player.kind === 'ai';
+    }));
+  }
+
+  function isAIControlledUnit(state, unit) {
+    if (!state || !Array.isArray(state.players) || !state.players.length) return true;
+    const owner = state.players.find(function (player) { return player.id === unit.ownerId; });
+    return !owner || owner.kind === 'ai';
+  }
+
   function columnLabel(c) {
     let n = c + 1;
     let label = '';
@@ -1280,7 +1326,7 @@
 
     if (state.stage === 'deploy') {
       const remaining = state.units.filter(function (u) {
-        return u.alive && u.side === state.phase && !u.placed;
+        return u.alive && u.side === state.phase && !u.placed && isAIControlledUnit(state, u);
       });
       if (remaining.length) {
         const unit = remaining[0];
@@ -1290,18 +1336,25 @@
         if (!deployed.ok) return deployed;
         return { ok: true, stepType: 'deploy', unitId: unit.id, action: 'deploy' };
       }
+      if (hasHumanSeatOnSide(state, state.phase)) {
+        return { ok: true, stepType: 'wait', waiting: true };
+      }
       const end = endDeployment(state);
       return end.ok ? { ok: true, stepType: 'endDeployment', phase: end.phase, stage: end.stage } : end;
     }
 
     if (state.pendingPush) {
+      const attacker = getUnit(state, state.pendingPush.attackerId);
+      if (attacker && !isAIControlledUnit(state, attacker)) {
+        return { ok: true, stepType: 'wait', waiting: true };
+      }
       const option = state.pendingPush.options[0];
       const pushed = choosePush(state, option.r, option.c);
       return pushed.ok ? { ok: true, stepType: 'push' } : pushed;
     }
 
     const side = state.phase;
-    const cardChoice = aiEventCardChoice(state);
+    const cardChoice = hasHumanSeatOnSide(state, side) ? null : aiEventCardChoice(state);
     if (cardChoice) {
       const used = useEventCard(state, cardChoice.side);
       if (used.ok) {
@@ -1316,13 +1369,16 @@
       }
     }
     const eligibleUnits = state.units.filter(function (u) {
-      return u.alive && u.placed && u.side === side && activationError(state, u) === null;
+      return u.alive && u.placed && u.side === side && isAIControlledUnit(state, u) && activationError(state, u) === null;
     });
     eligibleUnits.sort(function (a, b) {
       return aiUnitStepPriority(state, a) - aiUnitStepPriority(state, b);
     });
     const eligible = eligibleUnits[0];
     if (!eligible) {
+      if (hasHumanSeatOnSide(state, side)) {
+        return { ok: true, stepType: 'wait', waiting: true };
+      }
       const end = endPhase(state);
       if (!end.ok) return end;
       return { ok: true, stepType: 'endPhase', ended: !!end.ended };
@@ -1348,6 +1404,7 @@
       guard++;
       const step = aiNextStep(state);
       if (!step.ok) return step;
+      if (step.waiting) return { ok: true, waiting: true };
     }
     if (state.status !== 'playing') return { ok: true, ended: true };
     return { ok: true };
@@ -1636,11 +1693,13 @@
     nextLogId = 1;
     const scenario = normalizeScenario(options.scenario || options.scenarioId || DEFAULT_SCENARIO_ID);
     const deployment = options.deployment === true;
+    const players = normalizePlayers(options.players);
     const useDefaultSetup = !deployment && scenario.id === DEFAULT_SCENARIO_ID;
     let units;
     if (useDefaultSetup) units = UNIT_SETUP.map(createUnit);
     else if (deployment) units = buildRoster(scenario).map(createUnit);
     else units = autoPlaceUnits(buildRoster(scenario), scenario).map(createUnit);
+    if (players.length) assignUnitOwners(units, players);
     const state = {
       round: 1,
       phase: 'police',
@@ -1658,6 +1717,7 @@
       reason: null,
       board: scenario.board.map(function (row) { return row.slice(); }),
       heights: scenario.heights.map(function (row) { return row.slice(); }),
+      players: players,
       units: units,
       deployZones: {
         workers: scenario.deployZones.workers.map(clonePos),
@@ -2909,6 +2969,10 @@
     DEFAULT_UNIT_COUNTS: DEFAULT_UNIT_COUNTS,
     UNIT_TYPE_ORDER: UNIT_TYPE_ORDER,
     normalizeScenario: normalizeScenario,
+    normalizePlayers: normalizePlayers,
+    hasHumanSeatOnSide: hasHumanSeatOnSide,
+    hasAISeatOnSide: hasAISeatOnSide,
+    isAIControlledUnit: isAIControlledUnit,
     createGame: createGame,
     getDeploymentOptions: getDeploymentOptions,
     deployUnit: deployUnit,

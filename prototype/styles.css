@@ -5343,18 +5343,18 @@ body[data-theme="light"] .unit-bottom-attrs {
 }
 
 .unit-roster-token .unit-symbol {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
 }
 
 .bottom-token .unit-symbol {
-  width: 48px;
-  height: 48px;
+  width: 56px;
+  height: 56px;
 }
 
 .mini-token .unit-symbol {
-  width: 32px;
-  height: 32px;
+  width: 38px;
+  height: 38px;
 }
 
 .deploy-chip-short .unit-symbol {
@@ -5415,4 +5415,27 @@ body[data-theme="light"] .player-card-action:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--player-color) 72%, #6d5c43);
   color: #1f1a12;
   background: color-mix(in srgb, var(--player-color) 18%, #fffaf0);
+}
+
+body[data-theme="light"] .terrain-head strong {
+  color: var(--text);
+}
+
+body[data-theme="light"] .terrain-desc {
+  color: #4f483d;
+}
+
+body[data-theme="light"] .terrain-fact {
+  border-color: rgba(54, 45, 33, 0.16);
+  color: #4a4236;
+  background: rgba(54, 45, 33, 0.065);
+}
+
+body[data-theme="light"] .terrain-head span {
+  color: #7a6f5f;
+}
+
+.bottom-token.mini-token .unit-symbol {
+  width: 56px;
+  height: 56px;
 }

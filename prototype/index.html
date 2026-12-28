@@ -7,193 +7,205 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body class="start-screen-open">
-  <div class="app">
-    <header class="topbar">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true">FS</span>
-        <div class="brand-copy">
-          <h1>工厂对峙模拟器</h1>
-          <p>FACTORY STANDOFF SIMULATOR · 六边形兵棋</p>
-        </div>
-      </div>
-
-      <div class="status-strip" aria-label="对局状态">
-        <div class="stat">
-          <span class="stat-label">回合</span>
-          <strong id="roundValue">1 / 12</strong>
-        </div>
-        <div class="stat">
-          <span class="stat-label">阶段</span>
-          <strong id="phaseValue">警察阶段</strong>
-        </div>
-        <div class="stat stat-pressure">
-          <div class="stat-pressure-head">
-            <span class="stat-label">舆论压力</span>
-            <strong id="pressureValue">0 / 12</strong>
-          </div>
-          <div class="pressure-bar" id="pressureBar" aria-hidden="true"></div>
-        </div>
-        <div class="stat">
-          <span class="stat-label">工程车破障</span>
-          <strong id="chargeValue">不限</strong>
-        </div>
-      </div>
-
-      <div class="top-actions">
-        <button class="btn btn-ghost" id="colorModeBtn" type="button" title="切换单位与玩家卡配色">配色：阵营</button>
-        <select class="lang-select" id="topLanguageSelect" aria-label="Language" data-no-i18n title="Language / 语言">
-          <option value="zh">中文</option>
-          <option value="en">EN</option>
-        </select>
-        <button class="btn btn-ghost" id="onlineBtn" type="button">联机对战</button>
-        <button class="btn btn-ghost" id="tutorialBtn" type="button">教程</button>
-        <button class="btn btn-ghost" id="rulesBtn" type="button">规则速览</button>
-        <button class="btn btn-ghost" id="restartBtn" type="button">新对局</button>
-        <button class="btn btn-ghost" id="saveBtn" type="button">存档</button>
-        <button class="btn btn-ghost" id="menuBtn" type="button">主菜单</button>
-        <button class="btn btn-warn" id="skipAiBtn" type="button" hidden title="立即完成 AI 本阶段剩余操作">跳过 AI</button>
-        <button class="btn btn-primary" id="endPhaseBtn" type="button">结束警察阶段</button>
-      </div>
-    </header>
-
-    <main class="layout">
-      <section class="board-panel" aria-label="棋盘">
-        <div class="board-head">
-          <div class="board-title">
-            <span class="live-dot" aria-hidden="true"></span>
-            <span id="boardTitle">哈兰汽车零件厂 · 车间、装卸场与正门</span>
-          </div>
-          <div class="board-meta"><span id="boardDims">9 × 8</span> 六边形 · <span id="boardRounds">12</span> 回合 · <span id="visionSide">警察方视野</span></div>
-        </div>
-        <div class="online-bar" id="onlineBar" hidden>
-          <span class="online-dot" id="onlineBarDot"></span>
-          <span class="online-bar-text" id="onlineBarText">联机房间</span>
-          <div class="online-bar-actions">
-            <button class="btn btn-small btn-ghost" id="onlineBarRoomBtn" type="button">房间</button>
-            <button class="btn btn-small btn-warn" id="onlineBarLeaveBtn" type="button">离开</button>
-          </div>
-        </div>
-        <div class="replay-bar" id="replayBar" hidden>
-          <span class="replay-dot" aria-hidden="true"></span>
-          <span class="replay-text" id="replayInfo">战报复盘</span>
-          <input class="replay-slider" id="replaySlider" type="range" min="0" max="0" value="0" aria-label="复盘步骤">
-          <div class="replay-actions">
-            <button class="btn btn-small btn-ghost" id="replayPrevBtn" type="button">上一步</button>
-            <button class="btn btn-small btn-primary" id="replayPlayBtn" type="button">播放</button>
-            <button class="btn btn-small btn-ghost" id="replayNextBtn" type="button">下一步</button>
-            <button class="btn btn-small btn-warn" id="replayCloseBtn" type="button">退出复盘</button>
-          </div>
-        </div>
-        <div class="board-wrap">
-          <div class="player-cards" id="playerCards" aria-label="参与对局的玩家"></div>
-          <div class="board-tools">
-            <div class="zoom-controls" aria-label="地图缩放">
-              <button class="btn btn-small btn-ghost" id="gameZoomOut" type="button" aria-label="缩小地图">−</button>
-              <span class="zoom-label" id="gameZoomLabel">100%</span>
-              <button class="btn btn-small btn-ghost" id="gameZoomIn" type="button" aria-label="放大地图">＋</button>
-              <button class="btn btn-small btn-ghost" id="gameZoomReset" type="button">适应</button>
-            </div>
-            <div class="minimap game-minimap">
-              <canvas id="gameMinimap" aria-label="小地图"></canvas>
-            </div>
-          </div>
-          <div class="board-scroll" id="boardScroll">
-            <svg id="board" viewBox="0 0 880 642" role="img" aria-label="工厂对峙模拟器六边形棋盘"></svg>
-          </div>
-          <div class="attack-preview" id="attackPreview" hidden aria-live="polite"></div>
-          <div class="toast" id="toast" role="status" aria-live="polite"></div>
-        </div>
-        <div class="hint-bar">
-          <span class="hint-label">操作</span>
-          <span id="hintBar">点击己方单位开始激活。未行动且未受击的单位回合结束回复 1 点耐力。</span>
-        </div>
-      </section>
-
-      <aside class="sidebar">
-        <section class="panel selection-panel">
+  <div class="app game-app">
+    <main class="layout game-layout">
+      <aside class="game-left" aria-label="单位、事件卡与小地图">
+        <section class="panel unit-roster-panel">
           <div class="panel-title">
-            <h2>当前单位</h2>
-            <span class="panel-kicker" id="selectionKicker">等待选择</span>
+            <h2 id="unitRosterTitle">可部署单位</h2>
+            <span class="panel-kicker" id="unitRosterKicker">0 个</span>
           </div>
-          <div id="selectionPanel"></div>
+          <div class="unit-roster" id="unitRoster"></div>
         </section>
-
-        <section class="panel log-panel">
-          <div class="panel-title">
-            <h2>战报</h2>
-            <span class="panel-kicker" id="logCount">0 条</span>
-          </div>
-          <div class="log-tools">
-            <button class="btn btn-small btn-ghost" id="exportReportBtn" type="button" title="导出当前视角的战报和复盘步骤">导出视角战报</button>
-            <button class="btn btn-small btn-ghost" id="exportGlobalReportBtn" type="button" title="导出包含全部迷雾信息与复盘步骤的全局战报">导出全局战报</button>
-            <button class="btn btn-small btn-ghost" id="importReplayBtn" type="button" title="读取导出的战报 JSON 并逐步复盘">复盘战报</button>
-            <input id="replayFileInput" type="file" accept=".json,application/json" hidden>
-          </div>
-          <div class="log-list" id="logList" aria-live="polite"></div>
-        </section>
-
         <section class="panel event-panel" id="eventPanel">
-          <div class="panel-title">
-            <h2>事件卡</h2>
-            <span class="panel-kicker" id="eventCardRule">每方 1 次 · 每回合 1 次</span>
-          </div>
-          <div class="event-cards">
-            <div class="event-card police" id="eventCardPolice">
-              <div class="event-card-head">
-                <strong>网络公关</strong>
-                <span class="event-card-uses" id="eventPoliceUses">2 / 2</span>
-              </div>
-              <p class="event-card-desc">降低 2 点舆论压力。仅在警方阶段可用。</p>
-              <div class="event-card-foot">
-                <button class="btn btn-small btn-ghost" id="eventPoliceBtn" type="button">使用</button>
-                <span class="event-card-status" id="eventPoliceStatus"></span>
-              </div>
-            </div>
-            <div class="event-card workers" id="eventCardWorkers">
-              <div class="event-card-head">
-                <strong>即兴演讲</strong>
-                <span class="event-card-uses" id="eventWorkersUses">2 / 2</span>
-              </div>
-              <p class="event-card-desc">所有被组织者串联的单位回复 1 点耐力。仅在工人阶段可用。</p>
-              <div class="event-card-foot">
-                <button class="btn btn-small btn-ghost" id="eventWorkersBtn" type="button">使用</button>
-                <span class="event-card-status" id="eventWorkersStatus"></span>
-              </div>
-            </div>
-          </div>
-          <div class="event-cards player-event-cards" id="playerEventCards"></div>
-        </section>
-
-        <section class="panel terrain-panel" id="terrainPanel">
-          <div class="panel-title">
-            <h2>地形</h2>
-            <span class="panel-kicker">悬停查看</span>
-          </div>
-          <div class="terrain-body" id="terrainBody">
-            <p class="muted">把鼠标移到棋盘格上，查看地形与通过费用。</p>
-          </div>
-        </section>
-
-        <section class="panel legend-panel">
-          <div class="panel-title">
-            <h2>图例</h2>
-            <span class="panel-kicker">速查</span>
-          </div>
-          <div class="legend-grid">
-            <div class="legend-row"><span class="side-dot worker"></span>工人方</div>
-            <div class="legend-row"><span class="side-dot police"></span>警察方</div>
-            <div class="legend-row"><span class="swatch swatch-reach"></span>可移动</div>
-            <div class="legend-row"><span class="swatch swatch-attack"></span>可攻击</div>
-            <div class="legend-row"><span class="swatch swatch-action"></span>可选地形</div>
-            <div class="legend-row"><span class="swatch swatch-push"></span>击退格</div>
-            <div class="legend-row"><span class="swatch swatch-charger"></span>无人机充电桩</div>
-            <div class="legend-row"><span class="swatch swatch-build"></span>在建路障</div>
-            <div class="legend-row"><span class="swatch swatch-fog"></span>视野外</div>
-          </div>
-          <div class="unit-legend" id="unitLegend"></div>
-          <p class="legend-note">只显示当前行动方视野内的敌方单位。组织者和信息员可以穿过友方单位，但不能停在友方单位所在格；其他单位不能穿过彼此。耐力为 0 的单位仍占据格子，并会被下一次近战攻击移除（水炮车不能补刀）。</p>
-        </section>
+                  <div class="panel-title">
+                    <h2>事件卡</h2>
+                    <span class="panel-kicker" id="eventCardRule">每方 1 次 · 每回合 1 次</span>
+                  </div>
+                  <div class="event-cards">
+                    <div class="event-card police" id="eventCardPolice">
+                      <div class="event-card-head">
+                        <strong>网络公关</strong>
+                        <span class="event-card-uses" id="eventPoliceUses">2 / 2</span>
+                      </div>
+                      <p class="event-card-desc">降低 2 点舆论压力。仅在警方阶段可用。</p>
+                      <div class="event-card-foot">
+                        <button class="btn btn-small btn-ghost" id="eventPoliceBtn" type="button">使用</button>
+                        <span class="event-card-status" id="eventPoliceStatus"></span>
+                      </div>
+                    </div>
+                    <div class="event-card workers" id="eventCardWorkers">
+                      <div class="event-card-head">
+                        <strong>即兴演讲</strong>
+                        <span class="event-card-uses" id="eventWorkersUses">2 / 2</span>
+                      </div>
+                      <p class="event-card-desc">所有被组织者串联的单位回复 1 点耐力。仅在工人阶段可用。</p>
+                      <div class="event-card-foot">
+                        <button class="btn btn-small btn-ghost" id="eventWorkersBtn" type="button">使用</button>
+                        <span class="event-card-status" id="eventWorkersStatus"></span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="event-cards player-event-cards" id="playerEventCards"></div>
+                </section>
+        <div class="minimap game-minimap">
+          <canvas id="gameMinimap" aria-label="小地图"></canvas>
+        </div>
       </aside>
+      <section class="game-center" aria-label="棋盘与玩家">
+        <div class="player-cards opponent-cards" id="opponentCards" aria-label="敌方阵营玩家"></div>
+        <section class="board-panel" aria-label="棋盘">
+                <div class="board-head">
+                  <div class="board-title">
+                    <span class="live-dot" aria-hidden="true"></span>
+                    <span id="boardTitle">哈兰汽车零件厂 · 车间、装卸场与正门</span>
+                  </div>
+                  <div class="board-meta"><span id="boardDims">9 × 8</span> 六边形 · <span id="boardRounds">12</span> 回合 · <span id="visionSide">警察方视野</span></div>
+                </div>
+                <div class="online-bar" id="onlineBar" hidden>
+                  <span class="online-dot" id="onlineBarDot"></span>
+                  <span class="online-bar-text" id="onlineBarText">联机房间</span>
+                  <div class="online-bar-actions">
+                    <button class="btn btn-small btn-ghost" id="onlineBarRoomBtn" type="button">房间</button>
+                    <button class="btn btn-small btn-warn" id="onlineBarLeaveBtn" type="button">离开</button>
+                  </div>
+                </div>
+                <div class="replay-bar" id="replayBar" hidden>
+                  <span class="replay-dot" aria-hidden="true"></span>
+                  <span class="replay-text" id="replayInfo">战报复盘</span>
+                  <input class="replay-slider" id="replaySlider" type="range" min="0" max="0" value="0" aria-label="复盘步骤">
+                  <div class="replay-actions">
+                    <button class="btn btn-small btn-ghost" id="replayPrevBtn" type="button">上一步</button>
+                    <button class="btn btn-small btn-primary" id="replayPlayBtn" type="button">播放</button>
+                    <button class="btn btn-small btn-ghost" id="replayNextBtn" type="button">下一步</button>
+                    <button class="btn btn-small btn-warn" id="replayCloseBtn" type="button">退出复盘</button>
+                  </div>
+                </div>
+                <div class="board-wrap">
+                  <div class="board-tools">
+                    <div class="zoom-controls" aria-label="地图缩放">
+                      <button class="btn btn-small btn-ghost" id="gameZoomOut" type="button" aria-label="缩小地图">−</button>
+                      <span class="zoom-label" id="gameZoomLabel">100%</span>
+                      <button class="btn btn-small btn-ghost" id="gameZoomIn" type="button" aria-label="放大地图">＋</button>
+                      <button class="btn btn-small btn-ghost" id="gameZoomReset" type="button">适应</button>
+                    </div>
+                  </div>
+                  <div class="board-scroll" id="boardScroll">
+                    <svg id="board" viewBox="0 0 880 642" role="img" aria-label="工厂对峙模拟器六边形棋盘"></svg>
+                  </div>
+                  <div class="map-dialogue" id="mapDialogue" hidden aria-live="polite"></div>
+                  <div class="attack-preview" id="attackPreview" hidden aria-live="polite"></div>
+                  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+                </div>
+                <div class="hint-bar">
+                  <span class="hint-label">操作</span>
+                  <span id="hintBar">点击己方单位开始激活。未行动且未受击的单位回合结束回复 1 点耐力。</span>
+                </div>
+              </section>
+        <div class="player-cards own-cards" id="ownCards" aria-label="我方阵营玩家"></div>
+      </section>
+      <aside class="game-right" aria-label="菜单、战报与图例">
+        <header class="topbar">
+              <div class="brand">
+                <span class="brand-mark" aria-hidden="true">FS</span>
+                <div class="brand-copy">
+                  <h1>工厂对峙模拟器</h1>
+                  <p>FACTORY STANDOFF SIMULATOR · 六边形兵棋</p>
+                </div>
+              </div>
+        
+              <div class="status-strip" aria-label="对局状态">
+                <div class="stat">
+                  <span class="stat-label">回合</span>
+                  <strong id="roundValue">1 / 12</strong>
+                </div>
+                <div class="stat">
+                  <span class="stat-label">阶段</span>
+                  <strong id="phaseValue">警察阶段</strong>
+                </div>
+                <div class="stat stat-pressure">
+                  <div class="stat-pressure-head">
+                    <span class="stat-label">舆论压力</span>
+                    <strong id="pressureValue">0 / 12</strong>
+                  </div>
+                  <div class="pressure-bar" id="pressureBar" aria-hidden="true"></div>
+                </div>
+                <div class="stat">
+                  <span class="stat-label">工程车破障</span>
+                  <strong id="chargeValue">不限</strong>
+                </div>
+              </div>
+        
+              <div class="top-actions">
+                <button class="btn btn-ghost" id="settingsBtn" type="button">设置</button>
+                <button class="btn btn-ghost" id="colorModeBtn" type="button" title="切换单位与玩家卡配色">配色：阵营</button>
+                <select class="lang-select" id="topLanguageSelect" aria-label="Language" data-no-i18n title="Language / 语言">
+                  <option value="zh">中文</option>
+                  <option value="en">EN</option>
+                </select>
+                <button class="btn btn-ghost" id="onlineBtn" type="button">联机对战</button>
+                <button class="btn btn-ghost" id="tutorialBtn" type="button">教程</button>
+                <button class="btn btn-ghost" id="rulesBtn" type="button">规则速览</button>
+                <button class="btn btn-ghost" id="restartBtn" type="button">新对局</button>
+                <button class="btn btn-ghost" id="saveBtn" type="button">存档</button>
+                <button class="btn btn-ghost" id="menuBtn" type="button">主菜单</button>
+                <button class="btn btn-warn" id="skipAiBtn" type="button" hidden title="立即完成 AI 本阶段剩余操作">跳过 AI</button>
+                <button class="btn btn-primary" id="endPhaseBtn" type="button">结束警察阶段</button>
+              </div>
+            </header>
+        <div class="game-right-scroll">
+          <section class="panel log-panel">
+                    <div class="panel-title">
+                      <h2>战报</h2>
+                      <span class="panel-kicker" id="logCount">0 条</span>
+                    </div>
+                    <div class="log-tools">
+                      <button class="btn btn-small btn-ghost" id="exportReportBtn" type="button" title="导出当前视角的战报和复盘步骤">导出视角战报</button>
+                      <button class="btn btn-small btn-ghost" id="exportGlobalReportBtn" type="button" title="导出包含全部迷雾信息与复盘步骤的全局战报">导出全局战报</button>
+                      <button class="btn btn-small btn-ghost" id="importReplayBtn" type="button" title="读取导出的战报 JSON 并逐步复盘">复盘战报</button>
+                      <input id="replayFileInput" type="file" accept=".json,application/json" hidden>
+                    </div>
+                    <div class="log-list" id="logList" aria-live="polite"></div>
+                  </section>
+          <section class="panel terrain-panel" id="terrainPanel">
+                    <div class="panel-title">
+                      <h2>地形</h2>
+                      <span class="panel-kicker">悬停查看</span>
+                    </div>
+                    <div class="terrain-body" id="terrainBody">
+                      <p class="muted">把鼠标移到棋盘格上，查看地形与通过费用。</p>
+                    </div>
+                  </section>
+          <section class="panel legend-panel">
+                    <div class="panel-title">
+                      <h2>图例</h2>
+                      <span class="panel-kicker">速查</span>
+                    </div>
+                    <div class="legend-grid">
+                      <div class="legend-row"><span class="side-dot worker"></span>工人方</div>
+                      <div class="legend-row"><span class="side-dot police"></span>警察方</div>
+                      <div class="legend-row"><span class="swatch swatch-reach"></span>可移动</div>
+                      <div class="legend-row"><span class="swatch swatch-attack"></span>可攻击</div>
+                      <div class="legend-row"><span class="swatch swatch-action"></span>可选地形</div>
+                      <div class="legend-row"><span class="swatch swatch-push"></span>击退格</div>
+                      <div class="legend-row"><span class="swatch swatch-charger"></span>无人机充电桩</div>
+                      <div class="legend-row"><span class="swatch swatch-build"></span>在建路障</div>
+                      <div class="legend-row"><span class="swatch swatch-fog"></span>视野外</div>
+                    </div>
+                    <div class="unit-legend" id="unitLegend"></div>
+                    <p class="legend-note">只显示当前行动方视野内的敌方单位。组织者和信息员可以穿过友方单位，但不能停在友方单位所在格；其他单位不能穿过彼此。耐力为 0 的单位仍占据格子，并会被下一次近战攻击移除（水炮车不能补刀）。</p>
+                  </section>
+        </div>
+      </aside>
+      <section class="game-bottom" aria-label="单位与技能">
+        <section class="panel selection-panel">
+                  <div class="panel-title">
+                    <h2>当前单位</h2>
+                    <span class="panel-kicker" id="selectionKicker">等待选择</span>
+                  </div>
+                  <div id="selectionPanel"></div>
+                </section>
+      </section>
     </main>
   </div>
 
@@ -276,6 +288,7 @@
         <button class="start-link" id="startContinueBtn" type="button" hidden>继续当前对局</button>
         <button class="start-link" id="startLoadBtn" type="button">读取存档</button>
         <button class="start-link" id="startRulesBtn" type="button">规则速览</button>
+        <button class="start-link" id="startSettingsBtn" type="button">设置</button>
         <button class="start-link" id="startQuickBtn" type="button">直接进入默认棋盘</button>
       </div>
     </div>
@@ -723,6 +736,43 @@
       <button class="btn btn-ghost" id="editorSaveBtn" type="button">保存到本地</button>
       <button class="btn btn-ghost" id="editorCloseBtn" type="button">关闭</button>
       <button class="btn btn-primary" id="editorUseBtn" type="button">使用此地图</button>
+    </div>
+  </dialog>
+
+  <dialog class="modal settings-modal" id="settingsDialog">
+    <div class="modal-head">
+      <div>
+        <p class="modal-eyebrow">SETTINGS</p>
+        <h2>设置</h2>
+      </div>
+      <button class="icon-btn" id="closeSettingsX" type="button" aria-label="关闭设置">×</button>
+    </div>
+    <div class="modal-body settings-body">
+      <div class="settings-row">
+        <div>
+          <strong>配色主题</strong>
+          <p>修改游戏界面的整体配色，不影响玩家阵营识别。</p>
+        </div>
+        <select id="themeSelect" aria-label="配色主题">
+          <option value="dark">深色</option>
+          <option value="light">浅色</option>
+          <option value="sepia">档案黄</option>
+          <option value="contrast">高对比</option>
+        </select>
+      </div>
+      <div class="settings-row">
+        <div>
+          <strong>单位与玩家配色</strong>
+          <p>按阵营固定配色，或按玩家编号分配独立颜色。</p>
+        </div>
+        <select id="colorModeSelect" aria-label="单位与玩家配色">
+          <option value="faction">按阵营</option>
+          <option value="player">按玩家编号</option>
+        </select>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-primary" id="closeSettingsBtn" type="button">关闭</button>
     </div>
   </dialog>
 

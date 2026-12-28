@@ -195,6 +195,7 @@
   let setupAiSeats = [];
   let setupAiSeq = 1;
   let colorMode = 'faction';
+  let colorTheme = 'dark';
   let lastInteractionAt = 0;
   let battleRecord = null;
   let tutorialIndex = 0;
@@ -219,11 +220,13 @@
   let storyAllUnlocked = false;
   let storyPendingMissionId = null;
   let storyProgressLoaded = false;
+  let mapDialogueTimer = null;
 
   function cacheEls() {
     els.startScreen = document.getElementById('startScreen');
     els.startLocalBtn = document.getElementById('startLocalBtn');
     els.startStoryBtn = document.getElementById('startStoryBtn');
+    els.startSettingsBtn = document.getElementById('startSettingsBtn');
     els.startEditorBtn = document.getElementById('startEditorBtn');
     els.startTutorialBtn = document.getElementById('startTutorialBtn');
     els.startOnlineBtn = document.getElementById('startOnlineBtn');
@@ -254,7 +257,18 @@
     els.gameZoomIn = document.getElementById('gameZoomIn');
     els.gameZoomReset = document.getElementById('gameZoomReset');
     els.gameZoomLabel = document.getElementById('gameZoomLabel');
-    els.playerCards = document.getElementById('playerCards');
+    els.opponentCards = document.getElementById('opponentCards');
+    els.ownCards = document.getElementById('ownCards');
+    els.unitRoster = document.getElementById('unitRoster');
+    els.unitRosterKicker = document.getElementById('unitRosterKicker');
+    els.unitRosterTitle = document.getElementById('unitRosterTitle');
+    els.mapDialogue = document.getElementById('mapDialogue');
+    els.settingsBtn = document.getElementById('settingsBtn');
+    els.settingsDialog = document.getElementById('settingsDialog');
+    els.themeSelect = document.getElementById('themeSelect');
+    els.colorModeSelect = document.getElementById('colorModeSelect');
+    els.closeSettingsX = document.getElementById('closeSettingsX');
+    els.closeSettingsBtn = document.getElementById('closeSettingsBtn');
     els.visionSide = document.getElementById('visionSide');
     els.boardTitle = document.getElementById('boardTitle');
     els.boardDims = document.getElementById('boardDims');
@@ -931,6 +945,19 @@
       aiSeats: [],
       storyMissionId: mission.id
     });
+    if (mission.intro) showMapDialogue(mission.intro, 7200);
+  }
+
+  function showMapDialogue(text, duration) {
+    if (!els.mapDialogue || !text) return;
+    if (mapDialogueTimer) window.clearTimeout(mapDialogueTimer);
+    els.mapDialogue.textContent = text;
+    els.mapDialogue.hidden = false;
+    mapDialogueTimer = window.setTimeout(function () {
+      els.mapDialogue.hidden = true;
+      els.mapDialogue.textContent = '';
+      mapDialogueTimer = null;
+    }, duration || 6000);
   }
 
   function storyCurrentMission() {
@@ -1547,7 +1574,8 @@
     const scroll = els.boardScroll;
     const beforeX = scroll.scrollWidth ? (scroll.scrollLeft + scroll.clientWidth / 2) / scroll.scrollWidth : 0.5;
     const beforeY = scroll.scrollHeight ? (scroll.scrollTop + scroll.clientHeight / 2) / scroll.scrollHeight : 0.5;
-    els.board.style.width = (gameZoom * 100) + '%';
+    els.board.style.height = (gameZoom * 100) + '%';
+    els.board.style.width = 'auto';
     els.board.style.maxWidth = 'none';
     updatePanCursor(scroll);
     scroll.scrollLeft = Math.max(0, beforeX * scroll.scrollWidth - scroll.clientWidth / 2);
@@ -2565,7 +2593,14 @@
 
   function startLocalGame(setup) {
     hideStartScreen();
-    if (!setup.storyMissionId) storyState = null;
+    if (!setup.storyMissionId) {
+      storyState = null;
+      if (mapDialogueTimer) window.clearTimeout(mapDialogueTimer);
+      if (els.mapDialogue) {
+        els.mapDialogue.hidden = true;
+        els.mapDialogue.textContent = '';
+      }
+    }
     if (replay) exitReplay();
     clearAITimer();
     let scenario;
@@ -4427,6 +4462,7 @@
     colorMode = mode === 'player' ? 'player' : 'faction';
     try { localStorage.setItem('factoryStandoffColorMode', colorMode); } catch (err) {}
     document.body.dataset.colorMode = colorMode;
+    if (els.colorModeSelect) els.colorModeSelect.value = colorMode;
     updateColorModeButton();
     render();
   }
@@ -4438,7 +4474,32 @@
       colorMode = 'faction';
     }
     document.body.dataset.colorMode = colorMode;
+    if (els.colorModeSelect) els.colorModeSelect.value = colorMode;
     updateColorModeButton();
+  }
+
+  function applyTheme(theme) {
+    const allowed = ['dark', 'light', 'sepia', 'contrast'];
+    colorTheme = allowed.indexOf(theme) >= 0 ? theme : 'dark';
+    document.body.dataset.theme = colorTheme;
+    if (els.themeSelect) els.themeSelect.value = colorTheme;
+  }
+
+  function setTheme(theme) {
+    applyTheme(theme);
+    try { localStorage.setItem('factoryStandoffTheme', colorTheme); } catch (err) {}
+  }
+
+  function loadTheme() {
+    try {
+      applyTheme(localStorage.getItem('factoryStandoffTheme') || 'dark');
+    } catch (err) {
+      applyTheme('dark');
+    }
+  }
+
+  function openSettingsDialog() {
+    if (els.settingsDialog && !els.settingsDialog.open) els.settingsDialog.showModal();
   }
 
   function render() {
@@ -4463,6 +4524,7 @@
     renderBoard();
     applyGameZoom(gameZoom);
     renderPlayerCards();
+    renderUnitRoster();
     consumeEffects();
     renderSelection();
     renderLog();
@@ -4881,26 +4943,42 @@
       '</svg>';
   }
 
+  function playerCardsPerspectiveSide() {
+    if (online && online.started) {
+      const selfId = onlineSelfPlayerId();
+      const self = selfId && currentPlayers().find(function (player) { return player.id === selfId; });
+      if (self) return self.side;
+      return game ? game.phase : null;
+    }
+    if (localMode === 'ai') return humanSide;
+    if (localMode === 'watch') return game ? game.phase : null;
+    if (localMode === 'hotseat') return game ? game.phase : null;
+    return game ? game.phase : null;
+  }
+
   function renderPlayerCards() {
-    if (!els.playerCards) return;
+    if (!els.opponentCards || !els.ownCards) return;
     const hidden = !game || replay || (online && !online.started)
       || (els.startScreen && !els.startScreen.hidden);
-    els.playerCards.hidden = hidden;
+    els.opponentCards.hidden = hidden;
+    els.ownCards.hidden = hidden;
     if (hidden) {
-      els.playerCards.innerHTML = '';
+      els.opponentCards.innerHTML = '';
+      els.ownCards.innerHTML = '';
       return;
     }
     const players = currentPlayers();
     const selfId = onlineSelfPlayerId();
-    const canInteract = !!(online && online.started && online.role !== 'spectator' && selfId);
-    els.playerCards.innerHTML = players.map(function (player, index) {
+    const perspectiveSide = playerCardsPerspectiveSide();
+    const enabled = online && online.started && online.role !== 'spectator' && selfId;
+    const cardHtml = function (player, index) {
       const color = playerColorFor(player, index);
       const sideName = E.getSideName(player.side);
       const sideText = window.FactoryI18n ? window.FactoryI18n.translateText(sideName) : sideName;
       const displayName = window.FactoryI18n ? window.FactoryI18n.translateText(player.name || '玩家') : (player.name || '玩家');
       const isSelf = selfId === player.id;
       const isAI = player.kind === 'ai';
-      const actions = canInteract && !isSelf
+      const actions = enabled && !isSelf
         ? '<div class="player-card-actions">' +
             '<button class="player-card-action egg" type="button" data-interact="egg" data-target-id="' + esc(player.id) + '">砸蛋</button>' +
             '<button class="player-card-action flower" type="button" data-interact="flower" data-target-id="' + esc(player.id) + '">送花</button>' +
@@ -4921,6 +4999,53 @@
           actions +
           '<div class="player-card-fx"></div>' +
         '</div>';
+    };
+    const opponent = [];
+    const own = [];
+    players.forEach(function (player, index) {
+      if (perspectiveSide && player.side === perspectiveSide) own.push(cardHtml(player, index));
+      else opponent.push(cardHtml(player, index));
+    });
+    els.opponentCards.innerHTML = opponent.join('');
+    els.ownCards.innerHTML = own.join('');
+  }
+
+  function renderUnitRoster() {
+    if (!els.unitRoster) return;
+    if (!game || replay || (online && !online.started) || (els.startScreen && !els.startScreen.hidden)) {
+      els.unitRoster.innerHTML = '';
+      if (els.unitRosterKicker) els.unitRosterKicker.textContent = '0 个';
+      return;
+    }
+    const side = playerCardsPerspectiveSide() || game.phase;
+    const allUnits = game.units.filter(function (u) { return u.alive && u.side === side; });
+    const unplaced = allUnits.filter(function (u) { return !u.placed; });
+    const deploying = game.stage === 'deploy';
+    const units = deploying && unplaced.length ? unplaced : allUnits;
+    if (els.unitRosterTitle) els.unitRosterTitle.textContent = deploying ? '可部署单位' : '当前阵营单位';
+    if (els.unitRosterKicker) {
+      els.unitRosterKicker.textContent = deploying
+        ? '已部署 ' + (allUnits.length - unplaced.length) + ' / ' + allUnits.length
+        : allUnits.length + ' 个';
+    }
+    if (!units.length) {
+      els.unitRoster.innerHTML = '<p class="unit-roster-empty">' + (deploying ? '本阵营单位已全部部署。' : '当前没有可操作单位。') + '</p>';
+      return;
+    }
+    els.unitRoster.innerHTML = units.map(function (u) {
+      const def = u.customDef || E.UNIT_TYPES[u.type];
+      const controllable = canControlUnit(u);
+      const selected = selectedId === u.id;
+      let status = '可行动';
+      if (game.stage === 'deploy') status = u.placed ? '已部署' : '未部署';
+      else if (u.sta <= 0) status = '力竭';
+      else if (u.activated || u.acted) status = '已行动';
+      else if (!controllable) status = online && online.started ? '他人单位' : 'AI 控制';
+      return '<button class="unit-roster-item' + (selected ? ' selected' : '') + '" type="button" data-roster-unit="' + esc(u.id) + '"' +
+        (controllable && game.status === 'playing' ? '' : ' disabled') + '>' +
+        '<span class="unit-roster-token ' + u.side + (isVehicle(u) ? ' vehicle' : '') + (u.airborne ? ' air' : '') + '">' + esc(u.short) + '</span>' +
+        '<span class="unit-roster-main"><strong>' + esc(u.name) + '</strong><span>' + esc(def.label) + ' · ' + status + '</span></span>' +
+      '</button>';
     }).join('');
   }
 
@@ -4941,24 +5066,69 @@
       '</svg>';
   }
 
+  function playerCardElement(playerId) {
+    return Array.prototype.slice.call(document.querySelectorAll('.player-card')).find(function (el) {
+      return el.getAttribute('data-player-id') === playerId;
+    }) || null;
+  }
+
+  function playerCardAvatarPoint(card) {
+    if (!card) return null;
+    const avatar = card.querySelector('.player-card-silhouette') || card;
+    const rect = avatar.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  }
+
+  function triggerPlayerCardHit(card, action) {
+    if (!card) return;
+    const fx = card.querySelector('.player-card-fx');
+    if (card._fxTimer) window.clearTimeout(card._fxTimer);
+    card.classList.remove('egg-hit', 'flower-hit');
+    void card.offsetWidth;
+    card.classList.add(action === 'egg' ? 'egg-hit' : 'flower-hit');
+    if (fx) fx.innerHTML = interactionEffectHtml(action);
+    card._fxTimer = window.setTimeout(function () {
+      card.classList.remove('egg-hit', 'flower-hit');
+      if (fx) fx.innerHTML = '';
+    }, 1600);
+  }
+
   function playPlayerInteractionEffect(fromId, toId, action) {
     const players = currentPlayers();
     const from = players.find(function (player) { return player.id === fromId; }) || { name: '玩家' };
     const to = players.find(function (player) { return player.id === toId; }) || { name: '玩家' };
-    const card = Array.prototype.slice.call(document.querySelectorAll('.player-card')).find(function (el) {
-      return el.getAttribute('data-player-id') === toId;
-    });
-    if (card) {
-      const fx = card.querySelector('.player-card-fx');
-      if (card._fxTimer) window.clearTimeout(card._fxTimer);
-      card.classList.remove('egg-hit', 'flower-hit');
-      void card.offsetWidth;
-      card.classList.add(action === 'egg' ? 'egg-hit' : 'flower-hit');
-      if (fx) fx.innerHTML = interactionEffectHtml(action);
-      card._fxTimer = window.setTimeout(function () {
-        card.classList.remove('egg-hit', 'flower-hit');
-        if (fx) fx.innerHTML = '';
-      }, 1600);
+    const fromCard = playerCardElement(fromId);
+    const toCard = playerCardElement(toId);
+    const fromPoint = playerCardAvatarPoint(fromCard);
+    const toPoint = playerCardAvatarPoint(toCard);
+    const reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (fromPoint && toPoint && !reducedMotion) {
+      const projectile = document.createElement('div');
+      projectile.className = 'player-fx-projectile ' + action;
+      projectile.innerHTML = interactionEffectHtml(action);
+      projectile.style.left = fromPoint.x + 'px';
+      projectile.style.top = fromPoint.y + 'px';
+      document.body.appendChild(projectile);
+      const dx = toPoint.x - fromPoint.x;
+      const dy = toPoint.y - fromPoint.y;
+      const duration = 820;
+      let hitDone = false;
+      const finish = function () {
+        if (hitDone) return;
+        hitDone = true;
+        if (projectile.isConnected) projectile.remove();
+        triggerPlayerCardHit(toCard, action);
+      };
+      const animation = projectile.animate([
+        { transform: 'translate(-50%, -50%) translate(0px, 0px) scale(0.52) rotate(-12deg)', opacity: 0 },
+        { transform: 'translate(-50%, -50%) translate(' + (dx * 0.55) + 'px, ' + (dy * 0.55 - 42) + 'px) scale(1.05) rotate(150deg)', opacity: 1, offset: 0.58 },
+        { transform: 'translate(-50%, -50%) translate(' + dx + 'px, ' + dy + 'px) scale(1.18) rotate(330deg)', opacity: 1 }
+      ], { duration: duration, easing: 'cubic-bezier(0.22, 0.65, 0.3, 1)', fill: 'both' });
+      animation.onfinish = finish;
+      animation.oncancel = finish;
+      window.setTimeout(finish, duration + 160);
+    } else {
+      triggerPlayerCardHit(toCard, action);
     }
     const selfId = onlineSelfPlayerId();
     const fromName = fromId === selfId ? (currentLanguage() === 'en' ? 'You' : '你') : (from.name || '玩家');
@@ -6419,11 +6589,38 @@
         setColorMode(colorMode === 'player' ? 'faction' : 'player');
       });
     }
-    if (els.playerCards) {
-      els.playerCards.addEventListener('click', function (event) {
+    if (els.settingsBtn) els.settingsBtn.addEventListener('click', openSettingsDialog);
+    if (els.closeSettingsX) els.closeSettingsX.addEventListener('click', function () { els.settingsDialog.close(); });
+    if (els.closeSettingsBtn) els.closeSettingsBtn.addEventListener('click', function () { els.settingsDialog.close(); });
+    if (els.settingsDialog) els.settingsDialog.addEventListener('click', function (event) {
+      if (event.target === els.settingsDialog) els.settingsDialog.close();
+    });
+    if (els.themeSelect) els.themeSelect.addEventListener('change', function () { setTheme(els.themeSelect.value); });
+    if (els.colorModeSelect) els.colorModeSelect.addEventListener('change', function () { setColorMode(els.colorModeSelect.value); });
+    [els.opponentCards, els.ownCards].forEach(function (container) {
+      if (!container) return;
+      container.addEventListener('click', function (event) {
         const button = event.target.closest('[data-interact]');
         if (!button) return;
         sendPlayerInteraction(button.getAttribute('data-target-id'), button.getAttribute('data-interact'));
+      });
+    });
+    if (els.unitRoster) {
+      els.unitRoster.addEventListener('click', function (event) {
+        const button = event.target.closest('[data-roster-unit]');
+        if (!button || button.disabled || !game) return;
+        const unitId = button.getAttribute('data-roster-unit');
+        if (game.stage === 'deploy') {
+          if (!canLocalAct()) {
+            setToast('请等待当前部署方结束部署。');
+            return;
+          }
+          selectedId = unitId;
+          actionMode = null;
+          render();
+          return;
+        }
+        handleUnitClick(unitId);
       });
     }
     if (els.gameZoomOut) els.gameZoomOut.addEventListener('click', function () { applyGameZoom(gameZoom - 0.25); });
@@ -6555,6 +6752,7 @@
 
     els.startLocalBtn.addEventListener('click', function () { openSetupDialog('local'); });
     if (els.startStoryBtn) els.startStoryBtn.addEventListener('click', openStoryDialog);
+    if (els.startSettingsBtn) els.startSettingsBtn.addEventListener('click', openSettingsDialog);
     if (els.startEditorBtn) els.startEditorBtn.addEventListener('click', openEditorDialog);
     els.startTutorialBtn.addEventListener('click', openTutorial);
     els.startOnlineBtn.addEventListener('click', function () { openOnlineDialog('create'); });
@@ -7014,6 +7212,7 @@
     cacheEls();
     await loadOptionalMaps();
     loadColorMode();
+    loadTheme();
     renderUnitLegend();
     renderStartUnitStrip();
     currentScenario = E.normalizeScenario(currentScenario || currentSetup.scenarioId);

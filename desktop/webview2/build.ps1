@@ -46,6 +46,9 @@ foreach ($file in @('index.html', 'styles.css', 'engine.js', 'app.js', 'i18n.js'
   Copy-Item -LiteralPath (Join-Path $prototypeDir $file) -Destination (Join-Path $webDir $file) -Force
 }
 Copy-Item -LiteralPath (Join-Path $prototypeDir 'vendor') -Destination (Join-Path $webDir 'vendor') -Recurse -Force
+if (Test-Path -LiteralPath (Join-Path $prototypeDir 'maps')) {
+  Copy-Item -LiteralPath (Join-Path $prototypeDir 'maps') -Destination (Join-Path $webDir 'maps') -Recurse -Force
+}
 
 Copy-Item -LiteralPath $coreDll -Destination (Join-Path $outDir 'Microsoft.Web.WebView2.Core.dll') -Force
 Copy-Item -LiteralPath $winFormsDll -Destination (Join-Path $outDir 'Microsoft.Web.WebView2.WinForms.dll') -Force

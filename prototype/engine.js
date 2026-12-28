@@ -554,6 +554,19 @@
     return { r: Math.max(0, rows - 1), c: Math.max(0, cols - 1) };
   }
 
+  function registerScenarios(list) {
+    if (!Array.isArray(list)) return [];
+    const added = [];
+    list.forEach(function (scenario) {
+      if (!scenario || !scenario.id) return;
+      const index = SCENARIOS.findIndex(function (item) { return item.id === scenario.id; });
+      if (index >= 0) return;
+      SCENARIOS.push(scenario);
+      added.push(scenario);
+    });
+    return added;
+  }
+
   function normalizeCustomUnits(raw) {
     if (!Array.isArray(raw)) return [];
     const seen = new Set();
@@ -3480,6 +3493,7 @@
     UNIT_TYPE_ORDER: UNIT_TYPE_ORDER,
     normalizeScenario: normalizeScenario,
     normalizePlayers: normalizePlayers,
+    registerScenarios: registerScenarios,
     hasHumanSeatOnSide: hasHumanSeatOnSide,
     hasAISeatOnSide: hasAISeatOnSide,
     isAIControlledUnit: isAIControlledUnit,

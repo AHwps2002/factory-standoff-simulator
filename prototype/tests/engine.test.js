@@ -1,6 +1,8 @@
 'use strict';
 
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const E = require('../engine.js');
 
 let passed = 0;
@@ -105,6 +107,29 @@ test('初始局面：10 名工人、10 名警察，警察先手', function () {
   assert.strictEqual(E.DRONE_ENERGY_MAX, 3);
   assert.strictEqual(E.DRONE_CHARGER.r, 6);
   assert.strictEqual(E.DRONE_CHARGER.c, 5);
+});
+
+test('可选地图文件夹：所有 JSON 地图可规范化并通过部署区容量校验', function () {
+  const dir = path.join(__dirname, '..', 'maps');
+  const index = JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'));
+  assert(Array.isArray(index));
+  assert(index.length >= 4);
+  const ids = new Set();
+  index.forEach(function (file) {
+    const map = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+    assert(map.id, file + ' 缺少 id');
+    assert(!ids.has(map.id), '重复地图 id: ' + map.id);
+    ids.add(map.id);
+    assert.strictEqual(map.optional, true, file + ' 应标记为可选地图');
+    const norm = E.normalizeScenario(map);
+    assert(norm.deployZones.workers.length > 0, file + ' 工人部署区为空');
+    assert(norm.deployZones.police.length > 0, file + ' 警察部署区为空');
+    const workerTotal = Object.keys(norm.unitCounts.workers).reduce(function (sum, key) { return sum + norm.unitCounts.workers[key]; }, 0);
+    const policeTotal = Object.keys(norm.unitCounts.police).reduce(function (sum, key) { return sum + norm.unitCounts.police[key]; }, 0);
+    assert(workerTotal <= norm.deployZones.workers.length, file + ' 工人容量不足');
+    assert(policeTotal <= norm.deployZones.police.length, file + ' 警察容量不足');
+  });
+  assert(ids.has('medium-depth'), '缺少用户提供的中等纵深地图');
 });
 
 test('预设地图：提供 5 种尺寸，部署区容量足够，充电桩在警察一侧', function () {

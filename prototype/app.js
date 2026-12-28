@@ -218,6 +218,7 @@
   function cacheEls() {
     els.startScreen = document.getElementById('startScreen');
     els.startLocalBtn = document.getElementById('startLocalBtn');
+    els.startEditorBtn = document.getElementById('startEditorBtn');
     els.startTutorialBtn = document.getElementById('startTutorialBtn');
     els.startOnlineBtn = document.getElementById('startOnlineBtn');
     els.startRulesBtn = document.getElementById('startRulesBtn');
@@ -360,7 +361,6 @@
     els.closeSetupX = document.getElementById('closeSetupX');
     els.closeSetupBtn = document.getElementById('closeSetupBtn');
     els.setupStartBtn = document.getElementById('setupStartBtn');
-    els.setupOpenEditorBtn = document.getElementById('setupOpenEditorBtn');
     els.setupMode = document.getElementById('setupMode');
     els.setupHumanSide = document.getElementById('setupHumanSide');
     els.setupModeField = document.getElementById('setupModeField');
@@ -2139,6 +2139,35 @@
     }
   }
 
+  let optionalMapsLoaded = false;
+
+  async function loadOptionalMaps() {
+    if (optionalMapsLoaded) return;
+    optionalMapsLoaded = true;
+    try {
+      const indexResponse = await fetch('maps/index.json', { cache: 'no-store' });
+      if (!indexResponse.ok) return;
+      const files = await indexResponse.json();
+      if (!Array.isArray(files)) return;
+      const maps = [];
+      for (const file of files) {
+        try {
+          const response = await fetch('maps/' + encodeURIComponent(file), { cache: 'no-store' });
+          if (!response.ok) continue;
+          const map = await response.json();
+          if (!map || !map.id) continue;
+          map.optional = true;
+          maps.push(map);
+        } catch (err) {
+          console.warn('无法读取可选地图：' + file, err);
+        }
+      }
+      E.registerScenarios(maps);
+    } catch (err) {
+      console.warn('可选地图文件夹不可用，使用内置预设地图。', err);
+    }
+  }
+
   function findScenarioById(id) {
     if (id === '__pending__' && pendingEditorScenario) return E.normalizeScenario(pendingEditorScenario);
     const saved = readSavedMaps().find(function (sc) { return sc.id === id; });
@@ -2152,7 +2181,11 @@
     const saved = readSavedMaps();
     const groups = [];
     if (pendingEditorScenario) groups.push(['当前地图', [pendingEditorScenario]]);
-    groups.push(['预设地图', E.SCENARIOS], ['本地保存', saved]);
+    groups.push(
+      ['预设地图', E.SCENARIOS.filter(function (sc) { return !sc.optional; })],
+      ['可选地图', E.SCENARIOS.filter(function (sc) { return sc.optional; })],
+      ['本地保存', saved]
+    );
     const options = [];
     groups.forEach(function (group) {
       if (!group[1].length) return;
@@ -6264,6 +6297,7 @@
     });
 
     els.startLocalBtn.addEventListener('click', function () { openSetupDialog('local'); });
+    if (els.startEditorBtn) els.startEditorBtn.addEventListener('click', openEditorDialog);
     els.startTutorialBtn.addEventListener('click', openTutorial);
     els.startOnlineBtn.addEventListener('click', function () { openOnlineDialog('create'); });
     els.startRulesBtn.addEventListener('click', openRules);
@@ -6352,7 +6386,6 @@
     els.setupDialog.addEventListener('click', function (event) {
       if (event.target === els.setupDialog) els.setupDialog.close();
     });
-    els.setupOpenEditorBtn.addEventListener('click', openEditorDialog);
     els.editorCloseX.addEventListener('click', function () { els.editorDialog.close(); });
     els.editorCloseBtn.addEventListener('click', function () { els.editorDialog.close(); });
     els.editorDialog.addEventListener('click', function (event) {
@@ -6648,8 +6681,9 @@
     });
   }
 
-  function init() {
+  async function init() {
     cacheEls();
+    await loadOptionalMaps();
     loadColorMode();
     renderUnitLegend();
     renderStartUnitStrip();

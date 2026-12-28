@@ -5404,3 +5404,15 @@ body[data-theme="light"] .unit-bottom-attrs .badge-worker {
   color: #7a4b0c;
   background: rgba(211, 145, 52, 0.16);
 }
+
+body[data-theme="light"] .player-card-action {
+  border-color: color-mix(in srgb, var(--player-color) 55%, #8b7d66);
+  color: #3f362a;
+  background: rgba(255, 250, 240, 0.76);
+}
+
+body[data-theme="light"] .player-card-action:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--player-color) 72%, #6d5c43);
+  color: #1f1a12;
+  background: color-mix(in srgb, var(--player-color) 18%, #fffaf0);
+}

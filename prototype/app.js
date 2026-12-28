@@ -216,6 +216,8 @@
   let activeEditorCardId = null;
   let storyState = null;
   let storyProgress = [];
+  let storyAllUnlocked = false;
+  let storyPendingMissionId = null;
   let storyProgressLoaded = false;
 
   function cacheEls() {
@@ -322,6 +324,13 @@
     els.storyCloseX = document.getElementById('storyCloseX');
     els.storyCloseBtn = document.getElementById('storyCloseBtn');
     els.storyResetBtn = document.getElementById('storyResetBtn');
+    els.storyUnlockAllBtn = document.getElementById('storyUnlockAllBtn');
+    els.storyBriefingDialog = document.getElementById('storyBriefingDialog');
+    els.storyBriefingKicker = document.getElementById('storyBriefingKicker');
+    els.storyBriefingTitle = document.getElementById('storyBriefingTitle');
+    els.storyBriefingBody = document.getElementById('storyBriefingBody');
+    els.storyBriefingBackBtn = document.getElementById('storyBriefingBackBtn');
+    els.storyBriefingStartBtn = document.getElementById('storyBriefingStartBtn');
     els.storyEndingDialog = document.getElementById('storyEndingDialog');
     els.storyEndingKicker = document.getElementById('storyEndingKicker');
     els.storyEndingTitle = document.getElementById('storyEndingTitle');
@@ -755,8 +764,10 @@
       const raw = window.localStorage.getItem(STORY_PROGRESS_KEY);
       const parsed = raw ? JSON.parse(raw) : [];
       storyProgress = Array.isArray(parsed) ? parsed.filter(function (id) { return typeof id === 'string'; }) : [];
+      storyAllUnlocked = window.localStorage.getItem('factoryStandoffStoryAllUnlocked') === '1';
     } catch (err) {
       storyProgress = [];
+      storyAllUnlocked = false;
     }
     return storyProgress;
   }
@@ -764,6 +775,8 @@
   function saveStoryProgress() {
     try {
       window.localStorage.setItem(STORY_PROGRESS_KEY, JSON.stringify(storyProgress));
+      if (storyAllUnlocked) window.localStorage.setItem('factoryStandoffStoryAllUnlocked', '1');
+      else window.localStorage.removeItem('factoryStandoffStoryAllUnlocked');
     } catch (err) {}
   }
 
@@ -777,7 +790,7 @@
 
   function storyMissionUnlocked(index) {
     loadStoryProgress();
-    if (index <= 0) return true;
+    if (storyAllUnlocked || index <= 0) return true;
     const missions = storyData().missions;
     const previous = missions[index - 1];
     return !!previous && storyProgress.indexOf(previous.id) >= 0;
@@ -810,6 +823,10 @@
     const data = storyData();
     loadStoryProgress();
     if (els.storyTitle) els.storyTitle.textContent = data.title || '剧情模式';
+    if (els.storyUnlockAllBtn) {
+      els.storyUnlockAllBtn.textContent = storyAllUnlocked ? '已解锁全部关卡' : '解锁全部关卡';
+      els.storyUnlockAllBtn.disabled = storyAllUnlocked;
+    }
     const chapterHtml = (data.chapters || []).map(function (chapter) {
       const missions = data.missions.filter(function (mission) { return mission.chapter === chapter.id; });
       if (!missions.length) return '';
@@ -844,7 +861,48 @@
     if (els.storyDialog && !els.storyDialog.open) els.storyDialog.showModal();
   }
 
+  function showStoryBriefing(missionId) {
+    loadStoryProgress();
+    const mission = storyData().missions.find(function (item) { return item.id === missionId; });
+    if (!mission) return;
+    const index = storyMissionIndex(missionId);
+    if (!storyMissionUnlocked(index)) {
+      setToast('请先完成上一关。');
+      return;
+    }
+    const chapter = (storyData().chapters || []).find(function (item) { return item.id === mission.chapter; }) || {};
+    const lang = currentLanguage();
+    const quote = chapter.quote || null;
+    const quoteText = quote ? (lang === 'en' ? (quote.en || quote.zh) : quote.zh) : '';
+    const quoteSource = quote ? (lang === 'en' ? (quote.sourceEn || quote.sourceZh) : quote.sourceZh) : '';
+    const story = Array.isArray(chapter.story) ? chapter.story : [];
+    storyPendingMissionId = mission.id;
+    if (els.storyBriefingKicker) els.storyBriefingKicker.textContent = chapter.title || 'STORY MISSION';
+    if (els.storyBriefingTitle) els.storyBriefingTitle.textContent = mission.title;
+    if (els.storyBriefingBody) {
+      els.storyBriefingBody.innerHTML =
+        (quoteText ? '<blockquote class="story-briefing-quote">“' + esc(quoteText) + '”<cite>' +
+          (quoteSource ? '— ' + esc(quoteSource) : '') + '</cite></blockquote>' : '') +
+        (story.length ? '<div class="story-briefing-story">' + story.map(function (line) {
+          return '<p>' + esc(line) + '</p>';
+        }).join('') + '</div>' : '') +
+        '<div class="story-briefing-mission">' +
+          '<p class="story-briefing-mission-title">本关：' + esc(mission.title) + '</p>' +
+          '<p>' + esc(mission.description || '') + '</p>' +
+          '<p><strong>你的阵营：</strong>' + (mission.playerSide === 'workers' ? '工人方' : '警方') + '</p>' +
+          '<p><strong>目标：</strong>' + esc(mission.objective || '') + '</p>' +
+          (mission.intro ? '<p class="story-briefing-intro">' + esc(mission.intro) + '</p>' : '') +
+        '</div>';
+    }
+    if (els.storyDialog && els.storyDialog.open) els.storyDialog.close();
+    if (els.storyBriefingDialog && !els.storyBriefingDialog.open) els.storyBriefingDialog.showModal();
+  }
+
   function startStoryMission(missionId) {
+    showStoryBriefing(missionId);
+  }
+
+  function beginStoryMission(missionId) {
     loadStoryProgress();
     const mission = storyData().missions.find(function (item) { return item.id === missionId; });
     if (!mission) return;
@@ -862,6 +920,7 @@
     }
     storyState = { missionId: mission.id, index: index, success: null };
     if (els.storyDialog && els.storyDialog.open) els.storyDialog.close();
+    if (els.storyBriefingDialog && els.storyBriefingDialog.open) els.storyBriefingDialog.close();
     if (els.resultDialog && els.resultDialog.open) els.resultDialog.close();
     if (els.storyEndingDialog && els.storyEndingDialog.open) els.storyEndingDialog.close();
     startLocalGame({
@@ -6789,13 +6848,38 @@
       if (!button || button.disabled) return;
       startStoryMission(button.getAttribute('data-story-mission'));
     });
+    if (els.storyUnlockAllBtn) els.storyUnlockAllBtn.addEventListener('click', function () {
+      storyAllUnlocked = true;
+      storyProgressLoaded = true;
+      saveStoryProgress();
+      renderStoryDialog();
+      setToast('已解锁全部剧情关卡。');
+    });
     if (els.storyResetBtn) els.storyResetBtn.addEventListener('click', function () {
       if (!confirmLocalized('重置剧情进度？所有关卡会重新锁定。')) return;
       storyProgress = [];
+      storyAllUnlocked = false;
       storyProgressLoaded = true;
       saveStoryProgress();
       renderStoryDialog();
       setToast('剧情进度已重置。');
+    });
+    if (els.storyBriefingStartBtn) els.storyBriefingStartBtn.addEventListener('click', function () {
+      if (!storyPendingMissionId) return;
+      const missionId = storyPendingMissionId;
+      storyPendingMissionId = null;
+      beginStoryMission(missionId);
+    });
+    if (els.storyBriefingBackBtn) els.storyBriefingBackBtn.addEventListener('click', function () {
+      if (els.storyBriefingDialog && els.storyBriefingDialog.open) els.storyBriefingDialog.close();
+      storyPendingMissionId = null;
+      openStoryDialog();
+    });
+    if (els.storyBriefingDialog) els.storyBriefingDialog.addEventListener('click', function (event) {
+      if (event.target !== els.storyBriefingDialog) return;
+      els.storyBriefingDialog.close();
+      storyPendingMissionId = null;
+      openStoryDialog();
     });
     if (els.storyBackBtn) els.storyBackBtn.addEventListener('click', function () {
       if (els.resultDialog.open) els.resultDialog.close();

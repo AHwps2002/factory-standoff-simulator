@@ -60,7 +60,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 输出位于 `desktop/webview2/dist/`：
 
 - `Factory Standoff Simulator/Factory Standoff Simulator.exe`
-- `Factory-Standoff-Simulator-0.29.1-win32-x64.zip`
+- `Factory-Standoff-Simulator-0.30.0-win32-x64.zip`
 
 桌面版需要 Windows 10/11、.NET Framework 4.8 和 Microsoft Edge WebView2 Runtime（Windows 11 通常已内置）。本地地图保存在 WebView2 用户数据目录；地图导出使用系统保存对话框；桌面房主复制的邀请链接会使用公开网页地址，网页玩家也能加入。可执行程序已使用 Authenticode 证书签名，发布者显示为 **Factory Standoff Simulator**；该证书为项目自签名证书，新机器首次运行前可执行发行包内的 `Install-PublisherCertificate.ps1` 信任该证书（当前用户范围，无需管理员权限）。公开分发若希望完全避免 SmartScreen，需要换用公共 CA 代码签名证书或可信签名服务。详见 [desktop/README.md](desktop/README.md) 和 [desktop/codesign/README.md](desktop/codesign/README.md)。
 
@@ -121,7 +121,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 - **第三章 · 舆论与无人机**：在中等纵深厂区进行。信息员加入工人方以施加舆论压力，警方获得无人机应对隐匿。
 - **终章 · 最后一栋楼**：双方在中等纵深厂区互有胜负；结束后以最后一栋楼里工人和警察的互相喊话收尾，暗示罢工的失败和矛盾的根源仍未解决。
 
-剧情进度保存在浏览器 localStorage；完成当前关卡后解锁下一关，也可以从剧情面板重玩已完成关卡或重置进度。
+剧情进度保存在浏览器 localStorage；完成当前关卡后解锁下一关，也可以从剧情面板重玩已完成关卡、一键解锁全部关卡，或重置进度。
+
+每个章节都结合游戏内格言拟写剧情：第一章引用“法律若只在围栏外生效，它就只是另一道路障”，第二章引用“制服的分量，在于它站在谁的前面”，第三章引用“秩序不是让所有人沉默，而是让每一种声音都能被听见”，终章引用“权力需要边界，诉求需要出口”。进入关卡前会先弹出剧情简报，展示章节格言、章节剧情、本关目标、玩家阵营和关卡说明，确认后才开始对局。
 
 剧情关卡使用预设的初始单位布局，而不是在最后一排简单堆叠：组织者和信息员位于厂房、楼房或树林等纵深位置，普通工人分散在围栏前沿和通道，警方警员分布在入口两侧，水炮车、工程车、屏蔽车和无人机位于后方道路或充电桩。每关的初始位置都会根据地图和剧情阶段单独配置。
 

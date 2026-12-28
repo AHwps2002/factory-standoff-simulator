@@ -144,6 +144,12 @@ test('剧情模式：关卡数据覆盖早中后期，阵营和中纵深地图�
   const story = loadStoryData();
   assert(story && Array.isArray(story.missions));
   assert(story.missions.length >= 8);
+  const appSource = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  story.chapters.forEach(function (chapter) {
+    assert(chapter.quote && chapter.quote.zh, chapter.id + ' 缺少章节格言');
+    assert(appSource.indexOf(chapter.quote.zh) >= 0, chapter.id + ' 的格言应来自游戏内格言');
+    assert(Array.isArray(chapter.story) && chapter.story.length >= 3, chapter.id + ' 缺少章节剧情');
+  });
   const maps = new Map();
   E.SCENARIOS.forEach(function (sc) { maps.set(sc.id, sc); });
   const index = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'maps', 'index.json'), 'utf8'));

@@ -17,11 +17,19 @@ Open:
 
 The distribution zip is:
 
-`webview2/dist/Factory-Standoff-Simulator-0.32.1-win32-x64.zip`
+`webview2/dist/Factory-Standoff-Simulator-0.32.2-win32-x64.zip`
 
 The executable is signed with an Authenticode certificate (`CN=Factory Standoff Simulator, O=AHwps2002`) and shows the publisher as **Factory Standoff Simulator**. The certificate is self-signed; on a machine that has never trusted it, run `Install-PublisherCertificate.ps1` from the distribution folder once (current-user trust, no administrator rights) to avoid the “Unknown publisher” prompt.
 
 For public distribution without any publisher warning, replace the self-signed certificate with a publicly trusted code-signing certificate or a trusted signing service. The signing setup is documented in `codesign/README.md`.
+
+### SmartScreen and the “from the internet” mark
+
+A ZIP downloaded from GitHub receives a `Zone.Identifier` stream. Windows may show “无法访问 Microsoft Defender SmartScreen” on the first launch of an extracted executable, especially when the SmartScreen service is unreachable.
+
+- The app now deletes `Zone.Identifier` from its executable and all files under its app folder on startup. The first launch may still show the prompt; later launches should not.
+- To avoid even the first prompt, right-click the downloaded ZIP → Properties → Unblock before extracting, or run `Unblock-FactoryStandoff.ps1` once in the extracted folder.
+- This removes the download-origin mark. It does not replace antivirus scanning or code-signing reputation.
 
 ## Build
 
@@ -36,7 +44,7 @@ The build script:
 2. Downloads the WebView2 SDK into `webview2/packages/` if needed.
 3. Compiles the WinForms host with the .NET Framework C# compiler.
 4. Signs the executable with the certificate in `codesign/` (skip with `-SkipSign`).
-5. Copies the public publisher certificate and its install script into the app folder.
+5. Copies the public publisher certificate, its install script, and the SmartScreen unblock helper into the app folder.
 6. Writes the unpacked app and a portable zip under `webview2/dist/`.
 
 If the WebView2 SDK download is blocked, download `Microsoft.Web.WebView2` 1.0.4443.33 from NuGet and place the extracted package at `desktop/webview2/packages/Microsoft.Web.WebView2.1.0.4443.33/`.

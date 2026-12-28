@@ -60,9 +60,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 输出位于 `desktop/webview2/dist/`：
 
 - `Factory Standoff Simulator/Factory Standoff Simulator.exe`
-- `Factory-Standoff-Simulator-0.32.1-win32-x64.zip`
+- `Factory-Standoff-Simulator-0.32.2-win32-x64.zip`
 
-桌面版需要 Windows 10/11、.NET Framework 4.8 和 Microsoft Edge WebView2 Runtime（Windows 11 通常已内置）。本地地图保存在 WebView2 用户数据目录；地图导出使用系统保存对话框；桌面房主复制的邀请链接会使用公开网页地址，网页玩家也能加入。可执行程序已使用 Authenticode 证书签名，发布者显示为 **Factory Standoff Simulator**；该证书为项目自签名证书，新机器首次运行前可执行发行包内的 `Install-PublisherCertificate.ps1` 信任该证书（当前用户范围，无需管理员权限）。公开分发若希望完全避免 SmartScreen，需要换用公共 CA 代码签名证书或可信签名服务。详见 [desktop/README.md](desktop/README.md) 和 [desktop/codesign/README.md](desktop/codesign/README.md)。
+桌面版需要 Windows 10/11、.NET Framework 4.8 和 Microsoft Edge WebView2 Runtime（Windows 11 通常已内置）。本地地图保存在 WebView2 用户数据目录；地图导出使用系统保存对话框；桌面房主复制的邀请链接会使用公开网页地址，网页玩家也能加入。可执行程序已使用 Authenticode 证书签名，发布者显示为 **Factory Standoff Simulator**；该证书为项目自签名证书，新机器首次运行前可执行发行包内的 `Install-PublisherCertificate.ps1` 信任该证书（当前用户范围，无需管理员权限）。
+
+下载 ZIP 后，Windows 会给解压出的文件加上“来自 Internet”的标记，首次启动时可能显示“目前无法访问 SmartScreen”。程序启动时会自动清除自身及同目录文件的该标记，之后启动不再询问；也可以在解压前右键 ZIP → 属性 → 解除锁定，或运行发行包内的 `Unblock-FactoryStandoff.ps1` 一次。公开分发若要完全消除首次 SmartScreen 提示，仍需要公共 CA 代码签名证书或可信签名服务。详见 [desktop/README.md](desktop/README.md) 和 [desktop/codesign/README.md](desktop/codesign/README.md)。
 
 网页版不需要安装或构建。支持以下模式：
 

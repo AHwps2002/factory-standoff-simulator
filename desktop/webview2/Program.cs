@@ -4,19 +4,58 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
+[assembly: AssemblyTitle("Factory Standoff Simulator")]
+[assembly: AssemblyDescription("Factory Standoff Simulator")]
+[assembly: AssemblyCompany("AHwps2002")]
+[assembly: AssemblyProduct("Factory Standoff Simulator")]
+[assembly: AssemblyCopyright("Copyright © 2026 AHwps2002")]
+[assembly: AssemblyVersion("0.32.2.0")]
+[assembly: AssemblyFileVersion("0.32.2.0")]
+
 namespace FactoryStandoffDesktop
 {
     internal static class Program
     {
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool DeleteFile(string fileName);
+
+        private static void RemoveZoneIdentifier(string filePath)
+        {
+            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) return;
+            try { DeleteFile(filePath + ":Zone.Identifier"); } catch (Exception) { }
+        }
+
+        private static void RemoveZoneIdentifiersFromFolder(string folder)
+        {
+            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return;
+            try
+            {
+                foreach (string file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+                {
+                    RemoveZoneIdentifier(file);
+                }
+            }
+            catch (Exception) { }
+        }
+
         [STAThread]
         private static void Main(string[] args)
         {
+            // A downloaded ZIP marks every extracted file as coming from the internet.
+            // Windows SmartScreen can then block or query the network on every launch.
+            // The first launch may still show the prompt; once this code runs, the
+            // Zone.Identifier streams are removed and later launches are local files.
+            RemoveZoneIdentifier(Application.ExecutablePath);
+            RemoveZoneIdentifiersFromFolder(AppDomain.CurrentDomain.BaseDirectory);
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new MainForm(args));

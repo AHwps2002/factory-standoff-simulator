@@ -56,6 +56,7 @@ Copy-Item -LiteralPath $loaderDll -Destination (Join-Path $outDir 'WebView2Loade
 Copy-Item -LiteralPath (Join-Path $desktopDir 'assets\icon.ico') -Destination (Join-Path $outDir 'icon.ico') -Force
 Copy-Item -LiteralPath (Join-Path $webviewDir 'app.config') -Destination (Join-Path $outDir 'Factory Standoff Simulator.exe.config') -Force
 Copy-Item -LiteralPath (Join-Path $webviewDir 'README.txt') -Destination (Join-Path $outDir 'README.txt') -Force
+Copy-Item -LiteralPath (Join-Path $webviewDir 'Unblock-FactoryStandoff.ps1') -Destination (Join-Path $outDir 'Unblock-FactoryStandoff.ps1') -Force
 
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path -LiteralPath $csc)) {

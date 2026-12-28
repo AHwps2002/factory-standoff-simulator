@@ -260,6 +260,10 @@
           <span>开始对局</span>
           <span class="start-action-note">选择地图、模式与部署规则</span>
         </button>
+        <button class="btn btn-ghost start-action" id="startStoryBtn" type="button">
+          <span>剧情模式</span>
+          <span class="start-action-note">欠薪、法律援助于罢工的八个阶段</span>
+        </button>
         <button class="btn btn-ghost start-action" id="startTutorialBtn" type="button">
           <span>新手教程</span>
           <span class="start-action-note">7 步了解核心规则</span>
@@ -727,6 +731,34 @@
     </div>
   </dialog>
 
+  <dialog class="modal story-modal" id="storyDialog">
+    <div class="modal-head">
+      <div>
+        <p class="modal-eyebrow">STORY MODE</p>
+        <h2 id="storyTitle">欠薪与罢工</h2>
+      </div>
+      <button class="icon-btn" id="storyCloseX" type="button" aria-label="关闭剧情模式">×</button>
+    </div>
+    <div class="modal-body story-body" id="storyBody"></div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" id="storyResetBtn" type="button">重置剧情进度</button>
+      <button class="btn btn-ghost" id="storyCloseBtn" type="button">关闭</button>
+    </div>
+  </dialog>
+
+  <dialog class="modal story-ending-modal" id="storyEndingDialog">
+    <div class="modal-head">
+      <div>
+        <p class="modal-eyebrow" id="storyEndingKicker">EPILOGUE</p>
+        <h2 id="storyEndingTitle">最后一栋楼</h2>
+      </div>
+    </div>
+    <div class="modal-body story-ending-body" id="storyEndingBody"></div>
+    <div class="modal-foot">
+      <button class="btn btn-primary" id="storyEndingCloseBtn" type="button">返回主菜单</button>
+    </div>
+  </dialog>
+
   <dialog class="modal result-modal" id="resultDialog">
     <div class="result-band" id="resultBand" aria-hidden="true"></div>
     <div class="modal-head">
@@ -741,12 +773,16 @@
     </div>
     <div class="modal-foot">
       <button class="btn btn-ghost" id="closeResultBtn" type="button">查看棋盘</button>
+      <button class="btn btn-ghost" id="storyBackBtn" type="button" hidden>返回剧情</button>
+      <button class="btn btn-ghost" id="storyRetryBtn" type="button" hidden>重试本关</button>
+      <button class="btn btn-primary" id="storyNextBtn" type="button" hidden>下一关</button>
       <button class="btn btn-primary" id="newGameBtn" type="button">再来一局</button>
     </div>
   </dialog>
 
   <script src="vendor/peerjs.min.js"></script>
   <script src="engine.js"></script>
+  <script src="story.js"></script>
   <script src="i18n-data.js"></script>
   <script src="i18n.js"></script>
   <script src="app.js"></script>

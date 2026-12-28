@@ -3,7 +3,15 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 const E = require('../engine.js');
+
+function loadStoryData() {
+  const code = fs.readFileSync(path.join(__dirname, '..', 'story.js'), 'utf8');
+  const sandbox = { window: {} };
+  vm.runInNewContext(code, sandbox);
+  return sandbox.window.FactoryStoryData;
+}
 
 let passed = 0;
 function test(name, fn) {
@@ -130,6 +138,71 @@ test('可选地图文件夹：所有 JSON 地图可规范化并通过部署区�
     assert(policeTotal <= norm.deployZones.police.length, file + ' 警察容量不足');
   });
   assert(ids.has('medium-depth'), '缺少用户提供的中等纵深地图');
+});
+
+test('剧情模式：关卡数据覆盖早中后期，阵营和中纵深地图符合设定', function () {
+  const story = loadStoryData();
+  assert(story && Array.isArray(story.missions));
+  assert(story.missions.length >= 8);
+  const maps = new Map();
+  E.SCENARIOS.forEach(function (sc) { maps.set(sc.id, sc); });
+  const index = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'maps', 'index.json'), 'utf8'));
+  index.forEach(function (file) {
+    const map = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'maps', file), 'utf8'));
+    maps.set(map.id, map);
+  });
+  story.missions.forEach(function (mission) {
+    assert(mission.id && mission.title && mission.mapId, '剧情关卡缺少字段');
+    assert(mission.playerSide === 'workers' || mission.playerSide === 'police');
+    assert(Array.isArray(mission.success) && mission.success.length, mission.id + ' 缺少成功条件');
+    const base = maps.get(mission.mapId);
+    assert(base, mission.id + ' 地图不存在');
+    const scenario = E.normalizeScenario({
+      id: 'story-' + mission.id,
+      name: mission.title,
+      description: mission.description,
+      rows: base.rows,
+      cols: base.cols,
+      pressureMax: base.pressureMax,
+      roundLimit: base.roundLimit,
+      eventCardUses: base.eventCardUses,
+      board: base.board,
+      heights: base.heights,
+      unitCounts: mission.unitCounts,
+      customUnits: [],
+      customEventCards: [],
+      deployZonesCustom: false
+    });
+    const workerTotal = Object.keys(scenario.unitCounts.workers).reduce(function (sum, key) { return sum + scenario.unitCounts.workers[key]; }, 0);
+    const policeTotal = Object.keys(scenario.unitCounts.police).reduce(function (sum, key) { return sum + scenario.unitCounts.police[key]; }, 0);
+    assert(workerTotal <= scenario.deployZones.workers.length, mission.id + ' 工人容量不足');
+    assert(policeTotal <= scenario.deployZones.police.length, mission.id + ' 警察容量不足');
+  });
+  const early = story.missions.filter(function (m) { return m.chapter === 'early'; });
+  const mid = story.missions.filter(function (m) { return m.chapter === 'mid'; });
+  const late = story.missions.filter(function (m) { return m.chapter === 'late' || m.chapter === 'final'; });
+  assert(early.length >= 3 && mid.length >= 2 && late.length >= 3);
+  early.forEach(function (m) {
+    assert.strictEqual(m.playerSide, 'workers');
+    assert.strictEqual(m.unitCounts.workers.info, 0);
+    assert.strictEqual(m.unitCounts.police.water, 0);
+    assert.strictEqual(m.unitCounts.police.engineer, 0);
+    assert(m.success.indexOf('compromise') >= 0);
+  });
+  mid.forEach(function (m) {
+    assert.strictEqual(m.playerSide, 'police');
+    assert.strictEqual(m.unitCounts.workers.info, 0);
+    assert(m.unitCounts.police.water > 0);
+    assert(m.unitCounts.police.engineer > 0);
+    assert(m.success.indexOf('police_win') >= 0);
+  });
+  late.forEach(function (m) {
+    assert.strictEqual(m.mapId, 'medium-depth');
+    assert(m.unitCounts.workers.info > 0);
+  });
+  const final = story.missions[story.missions.length - 1];
+  assert.strictEqual(final.mapId, 'medium-depth');
+  assert(final.success.indexOf('workers_win') >= 0 && final.success.indexOf('police_win') >= 0 && final.success.indexOf('compromise') >= 0);
 });
 
 test('预设地图：提供 5 种尺寸，部署区容量足够，充电桩在警察一侧', function () {

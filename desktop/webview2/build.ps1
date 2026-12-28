@@ -42,7 +42,7 @@ if (Test-Path -LiteralPath $outDir) {
 New-Item -ItemType Directory -Force -Path $webDir | Out-Null
 
 $prototypeDir = Join-Path $projectDir 'prototype'
-foreach ($file in @('index.html', 'styles.css', 'engine.js', 'app.js', 'i18n.js', 'i18n-data.js')) {
+foreach ($file in @('index.html', 'styles.css', 'engine.js', 'story.js', 'app.js', 'i18n.js', 'i18n-data.js')) {
   Copy-Item -LiteralPath (Join-Path $prototypeDir $file) -Destination (Join-Path $webDir $file) -Force
 }
 Copy-Item -LiteralPath (Join-Path $prototypeDir 'vendor') -Destination (Join-Path $webDir 'vendor') -Recurse -Force

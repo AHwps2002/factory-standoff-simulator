@@ -214,10 +214,14 @@
   let editorZoom = 1;
   let activeEditorUnitId = null;
   let activeEditorCardId = null;
+  let storyState = null;
+  let storyProgress = [];
+  let storyProgressLoaded = false;
 
   function cacheEls() {
     els.startScreen = document.getElementById('startScreen');
     els.startLocalBtn = document.getElementById('startLocalBtn');
+    els.startStoryBtn = document.getElementById('startStoryBtn');
     els.startEditorBtn = document.getElementById('startEditorBtn');
     els.startTutorialBtn = document.getElementById('startTutorialBtn');
     els.startOnlineBtn = document.getElementById('startOnlineBtn');
@@ -309,6 +313,20 @@
     els.resultStats = document.getElementById('resultStats');
     els.closeResultBtn = document.getElementById('closeResultBtn');
     els.newGameBtn = document.getElementById('newGameBtn');
+    els.storyBackBtn = document.getElementById('storyBackBtn');
+    els.storyRetryBtn = document.getElementById('storyRetryBtn');
+    els.storyNextBtn = document.getElementById('storyNextBtn');
+    els.storyDialog = document.getElementById('storyDialog');
+    els.storyTitle = document.getElementById('storyTitle');
+    els.storyBody = document.getElementById('storyBody');
+    els.storyCloseX = document.getElementById('storyCloseX');
+    els.storyCloseBtn = document.getElementById('storyCloseBtn');
+    els.storyResetBtn = document.getElementById('storyResetBtn');
+    els.storyEndingDialog = document.getElementById('storyEndingDialog');
+    els.storyEndingKicker = document.getElementById('storyEndingKicker');
+    els.storyEndingTitle = document.getElementById('storyEndingTitle');
+    els.storyEndingBody = document.getElementById('storyEndingBody');
+    els.storyEndingCloseBtn = document.getElementById('storyEndingCloseBtn');
 
     els.onlineBtn = document.getElementById('onlineBtn');
     els.onlineBar = document.getElementById('onlineBar');
@@ -726,6 +744,152 @@
     if (els.saveDialog && els.saveDialog.open) els.saveDialog.close();
     showStartScreen(true);
     renderStartQuote();
+  }
+
+  const STORY_PROGRESS_KEY = 'factoryStandoffStoryProgress';
+
+  function loadStoryProgress() {
+    if (storyProgressLoaded) return storyProgress;
+    storyProgressLoaded = true;
+    try {
+      const raw = window.localStorage.getItem(STORY_PROGRESS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      storyProgress = Array.isArray(parsed) ? parsed.filter(function (id) { return typeof id === 'string'; }) : [];
+    } catch (err) {
+      storyProgress = [];
+    }
+    return storyProgress;
+  }
+
+  function saveStoryProgress() {
+    try {
+      window.localStorage.setItem(STORY_PROGRESS_KEY, JSON.stringify(storyProgress));
+    } catch (err) {}
+  }
+
+  function storyData() {
+    return window.FactoryStoryData || { title: '剧情模式', intro: '', chapters: [], missions: [], ending: { title: '', lines: [] } };
+  }
+
+  function storyMissionIndex(missionId) {
+    return storyData().missions.findIndex(function (mission) { return mission.id === missionId; });
+  }
+
+  function storyMissionUnlocked(index) {
+    loadStoryProgress();
+    if (index <= 0) return true;
+    const missions = storyData().missions;
+    const previous = missions[index - 1];
+    return !!previous && storyProgress.indexOf(previous.id) >= 0;
+  }
+
+  function storyScenario(mission) {
+    const base = findScenarioById(mission.mapId || E.DEFAULT_SCENARIO_ID);
+    return E.normalizeScenario({
+      id: 'story-' + mission.id,
+      name: mission.title,
+      description: mission.description,
+      rows: base.rows,
+      cols: base.cols,
+      pressureMax: mission.pressureMax || base.pressureMax,
+      roundLimit: mission.roundLimit || base.roundLimit,
+      eventCardUses: mission.eventCardUses === undefined ? base.eventCardUses : mission.eventCardUses,
+      board: base.board,
+      heights: base.heights,
+      unitCounts: mission.unitCounts || base.unitCounts,
+      customUnits: mission.customUnits || [],
+      customEventCards: mission.customEventCards || [],
+      deployZonesCustom: false,
+      optional: false
+    });
+  }
+
+  function renderStoryDialog() {
+    if (!els.storyBody) return;
+    const data = storyData();
+    loadStoryProgress();
+    if (els.storyTitle) els.storyTitle.textContent = data.title || '剧情模式';
+    const chapterHtml = (data.chapters || []).map(function (chapter) {
+      const missions = data.missions.filter(function (mission) { return mission.chapter === chapter.id; });
+      if (!missions.length) return '';
+      return '<section class="story-chapter">' +
+        '<div class="story-chapter-head"><h3>' + esc(chapter.title) + '</h3></div>' +
+        '<p class="story-chapter-summary">' + esc(chapter.summary || '') + '</p>' +
+        '<div class="story-missions">' +
+        missions.map(function (mission) {
+          const index = storyMissionIndex(mission.id);
+          const completed = storyProgress.indexOf(mission.id) >= 0;
+          const unlocked = storyMissionUnlocked(index);
+          const status = completed ? '已完成' : (unlocked ? '可挑战' : '未解锁');
+          const sideText = mission.playerSide === 'workers' ? '工人阵营' : '警方阵营';
+          const meta = '你操控：' + sideText + ' · 地图：' + (mission.mapId || '默认') + ' · 目标：' + mission.objective;
+          return '<button class="story-mission' + (completed ? ' completed' : '') + (unlocked ? '' : ' locked') + '" type="button" data-story-mission="' + esc(mission.id) + '"' + (unlocked ? '' : ' disabled') + '>' +
+            '<span class="story-mission-index">' + (completed ? '✓' : (index + 1)) + '</span>' +
+            '<span><span class="story-mission-title">' + esc(mission.title) + '<span class="story-mission-status">' + status + '</span></span>' +
+            '<span class="story-mission-desc">' + esc(mission.description || '') + '</span>' +
+            '<span class="story-mission-meta">' + esc(meta) + '</span></span>' +
+          '</button>';
+        }).join('') +
+        '</div>' +
+      '</section>';
+    }).join('');
+    els.storyBody.innerHTML =
+      '<p class="story-intro">' + esc(data.intro || '') + '</p>' + chapterHtml;
+  }
+
+  function openStoryDialog() {
+    loadStoryProgress();
+    renderStoryDialog();
+    if (els.storyDialog && !els.storyDialog.open) els.storyDialog.showModal();
+  }
+
+  function startStoryMission(missionId) {
+    loadStoryProgress();
+    const mission = storyData().missions.find(function (item) { return item.id === missionId; });
+    if (!mission) return;
+    const index = storyMissionIndex(missionId);
+    if (!storyMissionUnlocked(index)) {
+      setToast('请先完成上一关。');
+      return;
+    }
+    let scenario;
+    try {
+      scenario = storyScenario(mission);
+    } catch (err) {
+      setToast('剧情地图无法使用：' + (err && err.message ? err.message : '未知错误'));
+      return;
+    }
+    storyState = { missionId: mission.id, index: index, success: null };
+    if (els.storyDialog && els.storyDialog.open) els.storyDialog.close();
+    if (els.resultDialog && els.resultDialog.open) els.resultDialog.close();
+    if (els.storyEndingDialog && els.storyEndingDialog.open) els.storyEndingDialog.close();
+    startLocalGame({
+      mode: 'ai',
+      humanSide: mission.playerSide,
+      deployment: mission.deployment === true,
+      scenario: scenario,
+      aiSeats: [],
+      storyMissionId: mission.id
+    });
+  }
+
+  function storyCurrentMission() {
+    if (!storyState) return null;
+    return storyData().missions.find(function (mission) { return mission.id === storyState.missionId; }) || null;
+  }
+
+  function showStoryEnding() {
+    const data = storyData();
+    const ending = data.ending || { title: '结局', kicker: 'EPILOGUE', lines: [] };
+    if (els.resultDialog && els.resultDialog.open) els.resultDialog.close();
+    if (els.storyEndingKicker) els.storyEndingKicker.textContent = ending.kicker || 'EPILOGUE';
+    if (els.storyEndingTitle) els.storyEndingTitle.textContent = ending.title || '结局';
+    if (els.storyEndingBody) {
+      els.storyEndingBody.innerHTML = (ending.lines || []).map(function (line) {
+        return '<p class="story-ending-line">' + esc(line) + '</p>';
+      }).join('');
+    }
+    if (els.storyEndingDialog && !els.storyEndingDialog.open) els.storyEndingDialog.showModal();
   }
 
   function readSaveSlots() {
@@ -2341,6 +2505,7 @@
 
   function startLocalGame(setup) {
     hideStartScreen();
+    if (!setup.storyMissionId) storyState = null;
     if (replay) exitReplay();
     clearAITimer();
     let scenario;
@@ -2365,6 +2530,7 @@
       humanSide: humanSide,
       deployment: setup.deployment !== false,
       scenarioId: scenario.id,
+      storyMissionId: setup.storyMissionId || null,
       aiSeats: (localMode === 'hotseat' ? [] : localSeats.filter(function (seat) { return seat.kind === 'ai'; }))
     };
     game = E.createGame({ scenario: scenario, deployment: currentSetup.deployment, players: localSeats });
@@ -6109,6 +6275,37 @@
       return '<div class="result-stat"><span>' + esc(pair[0]) + '</span><strong>' + esc(pair[1]) + '</strong></div>';
     }).join('');
 
+    const storyMission = storyState ? storyCurrentMission() : null;
+    if (storyMission) {
+      const success = (storyMission.success || []).indexOf(game.status) >= 0;
+      storyState.success = success;
+      if (success) {
+        loadStoryProgress();
+        if (storyProgress.indexOf(storyMission.id) < 0) {
+          storyProgress.push(storyMission.id);
+          saveStoryProgress();
+        }
+      }
+      if (els.storyBackBtn) els.storyBackBtn.hidden = false;
+      if (els.storyRetryBtn) els.storyRetryBtn.hidden = false;
+      if (els.storyNextBtn) {
+        els.storyNextBtn.hidden = !success;
+        els.storyNextBtn.textContent = storyState.index === storyData().missions.length - 1 ? '查看结局' : '下一关';
+      }
+      if (els.newGameBtn) els.newGameBtn.hidden = true;
+      if (els.resultEyebrow) els.resultEyebrow.textContent = success ? 'STORY MISSION CLEAR' : 'STORY MISSION FAILED';
+      if (els.resultTitle) els.resultTitle.textContent = storyMission.title + (success ? ' · 完成' : ' · 失败');
+      if (els.resultText) {
+        els.resultText.textContent = E.getStatusText(game) + ' ' +
+          (success ? (storyMission.outro || '') : ('任务失败。' + (storyMission.objective || '')));
+      }
+    } else {
+      if (els.storyBackBtn) els.storyBackBtn.hidden = true;
+      if (els.storyRetryBtn) els.storyRetryBtn.hidden = true;
+      if (els.storyNextBtn) els.storyNextBtn.hidden = true;
+      if (els.newGameBtn) els.newGameBtn.hidden = false;
+    }
+
     if (els.newGameBtn) {
       els.newGameBtn.textContent = online && online.role === 'guest'
         ? '请求房主再来一局'
@@ -6297,6 +6494,7 @@
     });
 
     els.startLocalBtn.addEventListener('click', function () { openSetupDialog('local'); });
+    if (els.startStoryBtn) els.startStoryBtn.addEventListener('click', openStoryDialog);
     if (els.startEditorBtn) els.startEditorBtn.addEventListener('click', openEditorDialog);
     els.startTutorialBtn.addEventListener('click', openTutorial);
     els.startOnlineBtn.addEventListener('click', function () { openOnlineDialog('create'); });
@@ -6580,6 +6778,52 @@
       importEditorMap(els.editorImportInput.files && els.editorImportInput.files[0]);
     });
     els.editorUseBtn.addEventListener('click', useEditorMap);
+    if (els.storyCloseX) els.storyCloseX.addEventListener('click', function () { els.storyDialog.close(); });
+    if (els.storyCloseBtn) els.storyCloseBtn.addEventListener('click', function () { els.storyDialog.close(); });
+    if (els.storyDialog) els.storyDialog.addEventListener('click', function (event) {
+      if (event.target === els.storyDialog) els.storyDialog.close();
+    });
+    if (els.storyBody) els.storyBody.addEventListener('click', function (event) {
+      const button = event.target.closest('[data-story-mission]');
+      if (!button || button.disabled) return;
+      startStoryMission(button.getAttribute('data-story-mission'));
+    });
+    if (els.storyResetBtn) els.storyResetBtn.addEventListener('click', function () {
+      if (!confirmLocalized('重置剧情进度？所有关卡会重新锁定。')) return;
+      storyProgress = [];
+      storyProgressLoaded = true;
+      saveStoryProgress();
+      renderStoryDialog();
+      setToast('剧情进度已重置。');
+    });
+    if (els.storyBackBtn) els.storyBackBtn.addEventListener('click', function () {
+      if (els.resultDialog.open) els.resultDialog.close();
+      storyState = null;
+      openStoryDialog();
+    });
+    if (els.storyRetryBtn) els.storyRetryBtn.addEventListener('click', function () {
+      if (!storyState) return;
+      const missionId = storyState.missionId;
+      if (els.resultDialog.open) els.resultDialog.close();
+      startStoryMission(missionId);
+    });
+    if (els.storyNextBtn) els.storyNextBtn.addEventListener('click', function () {
+      if (!storyState) return;
+      const missions = storyData().missions;
+      const next = missions[storyState.index + 1];
+      if (els.resultDialog.open) els.resultDialog.close();
+      if (!next) {
+        showStoryEnding();
+        return;
+      }
+      startStoryMission(next.id);
+    });
+    if (els.storyEndingCloseBtn) els.storyEndingCloseBtn.addEventListener('click', function () {
+      if (els.storyEndingDialog.open) els.storyEndingDialog.close();
+      storyState = null;
+      showStartScreen();
+      renderStartQuote();
+    });
     els.closeResultBtn.addEventListener('click', function () { els.resultDialog.close(); });
     els.newGameBtn.addEventListener('click', function () {
       if (online) {

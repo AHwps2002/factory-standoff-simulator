@@ -48,6 +48,40 @@ function setupCustom(units) {
   return state;
 }
 
+function setupOpen(units, rows, cols) {
+  const height = rows || 8;
+  const width = cols || 9;
+  const board = Array.from({ length: height }, function () { return new Array(width).fill('road'); });
+  const scenario = E.normalizeScenario({
+    id: 'test-open',
+    name: '测试空地',
+    rows: height,
+    cols: width,
+    pressureMax: 12,
+    roundLimit: 12,
+    eventCardUses: 1,
+    board: board,
+    unitCounts: E.DEFAULT_UNIT_COUNTS,
+    droneCharger: { r: height - 2, c: Math.floor(width / 2) }
+  });
+  const state = E.createGame({ scenario: scenario });
+  clearAllUnits(state);
+  units.forEach(function (spec) {
+    const u = state.units.find(function (x) { return x.id === spec.id; });
+    assert(u, 'unknown unit ' + spec.id);
+    u.alive = true;
+    u.sta = spec.sta === undefined ? u.maxSta : spec.sta;
+    u.r = spec.r;
+    u.c = spec.c;
+    u.activated = false;
+    u.moved = false;
+    u.acted = false;
+    u.boostUsed = false;
+    u.attacked = false;
+  });
+  return state;
+}
+
 test('初始局面：10 名工人、10 名警察，警察先手', function () {
   const s = E.createGame();
   assert.strictEqual(s.round, 1);
@@ -73,10 +107,10 @@ test('初始局面：10 名工人、10 名警察，警察先手', function () {
   assert.strictEqual(E.DRONE_CHARGER.c, 5);
 });
 
-test('预设地图：提供 4 种尺寸，部署区容量足够，充电桩在警察一侧', function () {
-  assert.strictEqual(E.SCENARIOS.length, 4);
+test('预设地图：提供 5 种尺寸，部署区容量足够，充电桩在警察一侧', function () {
+  assert.strictEqual(E.SCENARIOS.length, 5);
   const sizes = E.SCENARIOS.map(function (sc) { return sc.rows + 'x' + sc.cols; });
-  assert.strictEqual(new Set(sizes).size, 4);
+  assert.strictEqual(new Set(sizes).size, 5);
   E.SCENARIOS.forEach(function (scenario) {
     const norm = E.normalizeScenario(scenario);
     const workerTotal = ['worker', 'organizer', 'info'].reduce(function (sum, type) { return sum + norm.unitCounts.workers[type]; }, 0);
@@ -1569,6 +1603,111 @@ test('AI 工人不会被左侧佯攻全部调走，右侧仍留有护卫', funct
   const workers = s.units.filter(function (u) { return u.alive && u.side === 'workers' && u.type === 'worker'; });
   assert(workers.some(function (w) { return E.hexDistance(w, rightOrganizer) <= 1; }));
   assert(workers.some(function (w) { return E.hexDistance(w, rightInfo) <= 1; }));
+});
+
+test('地图尺寸：支持到 72×72，超过上限会报错；丘陵预设含高度与隐蔽地形', function () {
+  const board = Array.from({ length: 72 }, function () { return new Array(72).fill('road'); });
+  const large = E.normalizeScenario({
+    id: 'test-72',
+    name: '72×72 测试地图',
+    rows: 72,
+    cols: 72,
+    board: board,
+    unitCounts: E.DEFAULT_UNIT_COUNTS
+  });
+  assert.strictEqual(large.rows, 72);
+  assert.strictEqual(large.cols, 72);
+  assert.strictEqual(large.heights.length, 72);
+  const largeGame = E.createGame({ scenario: large });
+  assert.strictEqual(largeGame.rows, 72);
+  assert.strictEqual(largeGame.cols, 72);
+  assert.strictEqual(largeGame.heights.length, 72);
+  const tooLargeBoard = Array.from({ length: 73 }, function () { return new Array(73).fill('road'); });
+  assert.throws(function () {
+    E.normalizeScenario({ id: 'test-73', name: '过大', rows: 73, cols: 73, board: tooLargeBoard });
+  }, /72/);
+  const hills = E.SCENARIOS.find(function (sc) { return sc.id === 'hillside-12x10'; });
+  assert(hills && hills.heights && hills.heights.some(function (row) { return row.some(function (h) { return h >= 3; }); }));
+  assert(hills.board.some(function (row) { return row.indexOf('forest') >= 0 && row.indexOf('bush') >= 0; }));
+});
+
+test('观察与隐蔽：低地看不到远处目标，高地可扩展视野但观察力仍随距离衰减', function () {
+  const s = setupOpen([
+    { id: 'w-worker-1', r: 3, c: 1 },
+    { id: 'p-officer-1', r: 3, c: 4 }
+  ], 8, 9);
+  const worker = E.getUnit(s, 'w-worker-1');
+  const officer = E.getUnit(s, 'p-officer-1');
+  assert.strictEqual(E.hexDistance(worker, officer), 3);
+  assert.strictEqual(E.isUnitVisibleToSide(s, officer, 'workers'), false);
+  s.heights[3][1] = 2;
+  assert.strictEqual(E.heightAt(s, 3, 1), 2);
+  assert.strictEqual(E.isUnitVisibleToSide(s, officer, 'workers'), true);
+  s.board[3][4] = 'forest';
+  assert.strictEqual(E.unitStealth(s, officer), 4);
+  assert.strictEqual(E.isUnitVisibleToSide(s, officer, 'workers'), false);
+});
+
+test('高地遮挡：中间地块比观察者高 2 层时，地面视线被阻挡', function () {
+  const s = setupOpen([], 8, 9);
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 9; c++) s.board[r][c] = 'building';
+  }
+  for (let c = 0; c <= 3; c++) s.board[3][c] = 'road';
+  assert.strictEqual(E.hasLineOfSight(s, { r: 3, c: 0 }, { r: 3, c: 3 }), true);
+  s.heights[3][1] = 2;
+  assert.strictEqual(E.hasLineOfSight(s, { r: 3, c: 0 }, { r: 3, c: 3 }), false);
+});
+
+test('高度移动：近战单位爬 2 层消耗耐力，水炮车和工程车不能爬 2 层', function () {
+  const s = setupOpen([
+    { id: 'w-worker-1', r: 3, c: 1 },
+    { id: 'p-water-1', r: 1, c: 1 },
+    { id: 'p-engineer-1', r: 1, c: 3 }
+  ], 8, 9);
+  s.heights[1][2] = 2;
+  s.heights[1][4] = 2;
+  s.heights[3][2] = 2;
+  s.phase = 'police';
+  assert.strictEqual(E.getReachable(s, 'p-water-1')['1,2'], undefined);
+  assert.strictEqual(E.getReachable(s, 'p-engineer-1')['1,4'], undefined);
+  s.phase = 'workers';
+  const worker = E.getUnit(s, 'w-worker-1');
+  const before = worker.sta;
+  assert.notStrictEqual(E.getReachable(s, 'w-worker-1')['3,2'], undefined);
+  const moved = E.moveUnit(s, 'w-worker-1', 3, 2);
+  assert.strictEqual(moved.ok, true);
+  assert.strictEqual(worker.sta, before - 1);
+});
+
+test('高度战斗：近战攻击 2 层高地消耗耐力，3 层不可攻击；水炮不受高度限制', function () {
+  const s = setupOpen([
+    { id: 'p-officer-1', r: 3, c: 1 },
+    { id: 'w-worker-1', r: 3, c: 2 }
+  ], 8, 9);
+  s.phase = 'police';
+  s.heights[3][2] = 2;
+  const officer = E.getUnit(s, 'p-officer-1');
+  const before = officer.sta;
+  const preview = E.previewAttack(s, 'p-officer-1', 'w-worker-1');
+  assert.strictEqual(preview.ok, true);
+  assert.strictEqual(preview.heightCost, 1);
+  const hit = E.performAttack(s, 'p-officer-1', 'w-worker-1');
+  assert.strictEqual(hit.ok, true);
+  assert.strictEqual(officer.sta, before - 1);
+  s.heights[3][2] = 3;
+  officer.acted = false;
+  officer.activated = false;
+  officer.moved = false;
+  assert.strictEqual(E.getAttackTargets(s, 'p-officer-1').length, 0);
+
+  const waterState = setupOpen([
+    { id: 'p-water-1', r: 3, c: 0 },
+    { id: 'w-worker-1', r: 3, c: 3 }
+  ], 8, 9);
+  waterState.phase = 'police';
+  waterState.heights[3][3] = 3;
+  assert(waterState && E.getAttackTargets(waterState, 'p-water-1').some(function (u) { return u.id === 'w-worker-1'; }));
 });
 
 console.log('\n' + passed + ' tests passed.');

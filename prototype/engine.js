@@ -10,6 +10,8 @@
 
   const ROWS = 8;
   const COLS = 9;
+  const MAX_BOARD_SIZE = 72;
+  const MAX_HEIGHT = 9;
   const ROUND_LIMIT = 12;
   const PRESSURE_MAX = 12;
   const JAM_RADIUS = 3;
@@ -44,6 +46,18 @@
       name: '卷帘门', passable: false, cost: Infinity, breachTo: 'gate',
       desc: '不可通行，阻挡视线；只有工程车可以打开，变为开启的厂门。'
     },
+    bush: {
+      name: '灌木', passable: true, cost: 2, stealth: 1,
+      desc: '可通行，进入消耗 2 点移动力；地面单位隐蔽性 +1。'
+    },
+    forest: {
+      name: '树林', passable: true, cost: 3, stealth: 2,
+      desc: '可通行，进入消耗 3 点移动力；地面单位隐蔽性 +2。'
+    },
+    house: {
+      name: '楼房', passable: true, cost: 2, stealth: 2,
+      desc: '可通行，进入消耗 2 点移动力；地面单位隐蔽性 +2。'
+    },
     road: {
       name: '柏油路', passable: true, cost: 1,
       desc: '进入消耗 1 点移动力。'
@@ -69,42 +83,42 @@
   const UNIT_TYPES = {
     worker: {
       side: 'workers', label: '罢工工人', short: '工', maxSta: 3, mp: 3,
-      attack: 1, range: 1, vision: 2, ability: 'build',
+      attack: 1, range: 1, vision: 2, obs: 4, stealth: 1, ability: 'build',
       desc: '工人方的基本单位。可以攻击、拆除路障，也可以用一回合准备设立路障。'
     },
     organizer: {
       side: 'workers', label: '组织者', short: '组', maxSta: 4, mp: 3,
-      attack: 1, range: 1, vision: 3, ability: 'balance',
+      attack: 1, range: 1, vision: 3, obs: 5, stealth: 2, ability: 'balance',
       desc: '串联：行动，平衡 2 格内与自己相连的工人单位的耐力；随后回复网络中耐力最低者 1 点（优先组织者/信息员）。'
     },
     info: {
       side: 'workers', label: '信息员', short: '信', maxSta: 2, mp: 3,
-      attack: 1, range: 1, vision: 2, ability: 'opinion',
+      attack: 1, range: 1, vision: 2, obs: 4, stealth: 2, ability: 'opinion',
       desc: '舆论：每回合结束时若未被屏蔽，压力 +1。耐力为 0 仍生效。'
     },
     officer: {
       side: 'police', label: '警员', short: '警', maxSta: 4, mp: 3,
-      attack: 1, range: 1, vision: 3, ability: 'none',
+      attack: 1, range: 1, vision: 3, obs: 5, stealth: 2, ability: 'none',
       desc: '警察方的基本单位。近战攻击，承担逮捕任务，也可以拆除相邻的木制路障。'
     },
     water: {
       side: 'police', label: '水炮车', short: '水', maxSta: 5, mp: 3,
-      attack: 1, range: 3, vision: 3, ability: 'water',
-      desc: '水炮：射程 1–3，需要视线，造成 1 点耐力伤害。水炮不能攻击已力竭（0 耐力）的目标，也不能实施逮捕。'
+      attack: 1, range: 3, vision: 3, obs: 5, stealth: 3, ability: 'water',
+      desc: '水炮：射程 1–3，需要视线，造成 1 点耐力伤害。水炮不能攻击已力竭（0 耐力）的目标，也不能实施逮捕。水炮攻击不受地块高度差限制。'
     },
     jammer: {
       side: 'police', label: '屏蔽车', short: '屏', maxSta: 5, mp: 3,
-      attack: 0, range: 0, vision: 3, ability: 'jam',
+      attack: 0, range: 0, vision: 3, obs: 5, stealth: 3, ability: 'jam',
       desc: '屏蔽：半径 3 内的信息员无法增加压力，不需要视线。'
     },
     engineer: {
       side: 'police', label: '工程车', short: '械', maxSta: 5, mp: 3,
-      attack: 0, range: 0, vision: 2, ability: 'breach',
-      desc: '破障：不限制总次数。把相邻的路障/铁丝网变为缺口，或打开卷帘门。'
+      attack: 0, range: 0, vision: 2, obs: 4, stealth: 3, ability: 'breach',
+      desc: '破障：不限制总次数。把相邻的路障/铁丝网变为缺口，或打开卷帘门。不能攀爬高度差 2 及以上的地块。'
     },
     drone: {
       side: 'police', label: '无人机', short: '机', maxSta: 3, mp: 4,
-      attack: 0, range: 0, vision: 3, energyMax: DRONE_ENERGY_MAX, ability: 'recon', airborne: true,
+      attack: 0, range: 0, vision: 3, obs: 5, stealth: 2, energyMax: DRONE_ENERGY_MAX, ability: 'recon', airborne: true,
       desc: '空中单位：视野 3，不受障碍影响，可以停留在任何地形上空；只能被正下方同一格的敌方单位攻击；不阻挡地面移动，也不会被击退。'
     }
   };
@@ -190,6 +204,31 @@
     ['grass', 'grass', 'grass', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'concrete', 'grass', 'grass', 'grass']
   ];
 
+  const HILLS_BOARD = [
+    ['building', 'building', 'building', 'building', 'building', 'building', 'building', 'building', 'building', 'building', 'building', 'building'],
+    ['concrete', 'concrete', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'concrete', 'concrete'],
+    ['concrete', 'house', 'road', 'road', 'road', 'road', 'road', 'road', 'house', 'concrete', 'concrete', 'concrete'],
+    ['concrete', 'concrete', 'road', 'road', 'concrete', 'concrete', 'road', 'road', 'concrete', 'concrete', 'concrete', 'concrete'],
+    ['concrete', 'concrete', 'concrete', 'road', 'road', 'road', 'road', 'road', 'road', 'concrete', 'concrete', 'concrete'],
+    ['wall', 'barricade', 'wire', 'wire', 'wire', 'shutter', 'wire', 'wire', 'wire', 'barricade', 'barricade', 'wall'],
+    ['road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road', 'road'],
+    ['grass', 'grass', 'concrete', 'concrete', 'bush', 'bush', 'concrete', 'concrete', 'grass', 'grass', 'grass', 'grass'],
+    ['bush', 'forest', 'forest', 'concrete', 'concrete', 'concrete', 'concrete', 'forest', 'forest', 'forest', 'grass', 'grass'],
+    ['forest', 'forest', 'forest', 'grass', 'grass', 'grass', 'grass', 'forest', 'forest', 'forest', 'forest', 'grass']
+  ];
+  const HILLS_HEIGHTS = [
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3],
+    [0, 1, 1, 1, 1, 1, 2, 2, 3, 3, 3, 2],
+    [1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 2, 1]
+  ];
+
   const SCENARIOS = [
     {
       id: 'standard-9x8',
@@ -251,6 +290,20 @@
       },
       droneCharger: { r: 8, c: 6 },
       description: '大规模战场。13×10 棋盘，18 点舆论压力，16 回合。'
+    },
+    {
+      id: 'hillside-12x10',
+      name: '丘陵厂区（12×10）',
+      rows: 10,
+      cols: 12,
+      pressureMax: 16,
+      roundLimit: 14,
+      eventCardUses: 1,
+      board: HILLS_BOARD,
+      heights: HILLS_HEIGHTS,
+      unitCounts: DEFAULT_UNIT_COUNTS,
+      droneCharger: { r: 8, c: 6 },
+      description: '带楼房、灌木、树林与 0–3 层高地的郊区厂区；高地会影响视野、视线与攀爬。'
     }
   ];
 
@@ -321,6 +374,8 @@
       attack: def.attack,
       range: def.range,
       vision: def.vision,
+      obs: def.obs || 0,
+      stealth: def.stealth || 0,
       airborne: !!def.airborne,
       energyMax: def.energyMax || 0,
       energy: def.energyMax || 0,
@@ -413,12 +468,24 @@
     const rows = board.length;
     const cols = board[0] ? board[0].length : 0;
     if (rows < 3 || cols < 3) throw new Error('地图尺寸至少需要 3×3。');
+    if (rows > MAX_BOARD_SIZE || cols > MAX_BOARD_SIZE) throw new Error('地图尺寸不能超过 ' + MAX_BOARD_SIZE + '×' + MAX_BOARD_SIZE + '。');
     board.forEach(function (row, r) {
       if (row.length !== cols) throw new Error('第 ' + (r + 1) + ' 行宽度不一致。');
       row.forEach(function (cell, c) {
         if (!TERRAIN[cell]) throw new Error('未知地形：' + cell + '（' + columnLabel(c) + (r + 1) + '）。');
       });
     });
+    const heights = [];
+    for (let r = 0; r < rows; r++) {
+      const row = [];
+      for (let c = 0; c < cols; c++) {
+        const rawHeight = raw.heights && Array.isArray(raw.heights[r])
+          ? Number(raw.heights[r][c])
+          : 0;
+        row.push(Math.max(0, Math.min(MAX_HEIGHT, Number.isFinite(rawHeight) ? Math.floor(rawHeight) : 0)));
+      }
+      heights.push(row);
+    }
     const pressureMax = Math.max(1, Math.floor(Number(raw.pressureMax) || 12));
     const roundLimit = Math.max(1, Math.floor(Number(raw.roundLimit) || 12));
     const rawEventUses = raw.eventCardUses === undefined || raw.eventCardUses === null || raw.eventCardUses === ''
@@ -450,6 +517,7 @@
       roundLimit: roundLimit,
       eventCardUses: eventCardUses,
       board: board,
+      heights: heights,
       unitCounts: unitCounts,
       deployZones: deployZones,
       droneCharger: droneCharger
@@ -1365,6 +1433,56 @@
     return !!t && t.passable;
   }
 
+  function heightAt(state, r, c) {
+    if (!inBounds(state, r, c)) return 0;
+    if (!state.heights || !Array.isArray(state.heights[r])) return 0;
+    const value = Number(state.heights[r][c]);
+    return Number.isFinite(value) ? Math.max(0, Math.min(MAX_HEIGHT, Math.floor(value))) : 0;
+  }
+
+  function isMeleeUnit(unit) {
+    return !!unit && !unit.airborne && unit.attack > 0 && unit.range === 1;
+  }
+
+  function climbStaminaCost(unit, fromHeight, toHeight) {
+    if (!unit || unit.airborne) return 0;
+    const diff = toHeight - fromHeight;
+    if (diff < 2) return 0;
+    if (diff >= 3) return Infinity;
+    if (unit.type === 'water' || unit.type === 'engineer') return Infinity;
+    return isMeleeUnit(unit) ? 1 : 0;
+  }
+
+  function heightAttackCost(state, unit, target) {
+    if (!unit || !target || target.airborne || unit.type === 'water') return 0;
+    const diff = heightAt(state, target.r, target.c) - heightAt(state, unit.r, unit.c);
+    if (diff >= 3) return Infinity;
+    if (diff >= 2 && isMeleeUnit(unit)) return 1;
+    return 0;
+  }
+
+  function terrainStealthBonus(state, unit) {
+    if (!unit || unit.airborne) return 0;
+    const t = getTerrain(state, unit.r, unit.c);
+    return t && t.stealth ? t.stealth : 0;
+  }
+
+  function unitStealth(state, unit) {
+    return (unit && Number(unit.stealth) || 0) + terrainStealthBonus(state, unit);
+  }
+
+  function effectiveObservation(observer, distance) {
+    if (!observer) return 0;
+    return Math.max(0, (Number(observer.obs) || 0) - Math.max(0, distance - 1));
+  }
+
+  function visionRangeFor(state, observer, targetHeight, targetAirborne) {
+    if (!observer) return 0;
+    if (observer.airborne || targetAirborne) return Number(observer.vision) || 0;
+    const bonus = Math.max(0, heightAt(state, observer.r, observer.c) - (Number(targetHeight) || 0));
+    return (Number(observer.vision) || 0) + bonus;
+  }
+
   function createEventCardState(uses) {
     const maxUses = Number.isFinite(uses) ? Math.max(0, Math.floor(uses)) : EVENT_CARD_USES;
     return {
@@ -1539,6 +1657,7 @@
       winner: null,
       reason: null,
       board: scenario.board.map(function (row) { return row.slice(); }),
+      heights: scenario.heights.map(function (row) { return row.slice(); }),
       units: units,
       deployZones: {
         workers: scenario.deployZones.workers.map(clonePos),
@@ -1695,11 +1814,15 @@
   function getReachable(state, unitId) {
     const u = getUnit(state, unitId);
     const err = activationError(state, u);
-    if (err || u.moved) return {};
+    const empty = {};
+    Object.defineProperty(empty, '__stamina', { value: {}, enumerable: false });
+    if (err || u.moved) return empty;
     const maxMp = u.mp + (u.boostUsed ? 1 : 0);
     const startKey = posKey(u.r, u.c);
     const best = {};
+    const bestStamina = {};
     best[startKey] = 0;
+    bestStamina[startKey] = 0;
 
     if (u.airborne) {
       // 空中单位可以飞越任何地形和地面单位；每格仍消耗 1 点移动力。
@@ -1711,22 +1834,28 @@
           const otherAir = airUnitAt(state, r, c);
           if (otherAir && otherAir.id !== u.id) continue;
           best[posKey(r, c)] = d;
+          bestStamina[posKey(r, c)] = 0;
         }
       }
+      Object.defineProperty(best, '__stamina', { value: bestStamina, enumerable: false });
       return best;
     }
 
     const canPassFriendly = u.type === 'organizer' || u.type === 'info';
-    const frontier = [{ r: u.r, c: u.c, cost: 0 }];
+    const startHeight = heightAt(state, u.r, u.c);
+    const strictStates = {};
+    const frontier = [{ r: u.r, c: u.c, cost: 0, stamina: 0 }];
 
     while (frontier.length) {
       let bi = 0;
       for (let i = 1; i < frontier.length; i++) {
-        if (frontier[i].cost < frontier[bi].cost) bi = i;
+        const a = frontier[i];
+        const b = frontier[bi];
+        if (a.cost < b.cost || (a.cost === b.cost && a.stamina < b.stamina)) bi = i;
       }
       const cur = frontier.splice(bi, 1)[0];
-      const curKey = posKey(cur.r, cur.c);
-      if (cur.cost > best[curKey]) continue;
+      const curStateKey = posKey(cur.r, cur.c) + ':' + cur.stamina;
+      if (cur.cost > strictStates[curStateKey]) continue;
       for (const n of neighbors(state, cur.r, cur.c)) {
         const t = getTerrain(state, n.r, n.c);
         if (!t || !t.passable) continue;
@@ -1734,24 +1863,44 @@
         if (occ && occ.id !== u.id) {
           if (!canPassFriendly || occ.side !== u.side) continue;
         }
+        const nextHeight = heightAt(state, n.r, n.c);
+        const climb = climbStaminaCost(u, heightAt(state, cur.r, cur.c), nextHeight);
+        if (!Number.isFinite(climb)) continue;
+        const nextStamina = cur.stamina + climb;
+        if (nextStamina > u.sta) continue;
         const nextCost = cur.cost + t.cost;
         if (nextCost > maxMp) continue;
-        const k = posKey(n.r, n.c);
-        if (best[k] === undefined || nextCost < best[k]) {
-          best[k] = nextCost;
-          frontier.push({ r: n.r, c: n.c, cost: nextCost });
+        const nextStateKey = posKey(n.r, n.c) + ':' + nextStamina;
+        if (strictStates[nextStateKey] === undefined || nextCost < strictStates[nextStateKey]) {
+          strictStates[nextStateKey] = nextCost;
+          frontier.push({ r: n.r, c: n.c, cost: nextCost, stamina: nextStamina });
         }
       }
     }
+
+    Object.keys(strictStates).forEach(function (stateKey) {
+      const parts = stateKey.split(':');
+      const key = parts[0];
+      const stamina = Number(parts[1]) || 0;
+      const cost = strictStates[stateKey];
+      if (best[key] === undefined || cost < best[key] || (cost === best[key] && stamina < bestStamina[key])) {
+        best[key] = cost;
+        bestStamina[key] = stamina;
+      }
+    });
 
     if (canPassFriendly) {
       Object.keys(best).forEach(function (key) {
         if (key === startKey) return;
         const parts = key.split(',');
         const occ = unitAt(state, Number(parts[0]), Number(parts[1]));
-        if (occ && occ.id !== u.id) delete best[key];
+        if (occ && occ.id !== u.id) {
+          delete best[key];
+          delete bestStamina[key];
+        }
       });
     }
+    Object.defineProperty(best, '__stamina', { value: bestStamina, enumerable: false });
     return best;
   }
 
@@ -1764,9 +1913,15 @@
     if (reach[posKey(r, c)] === undefined) return { ok: false, message: '该格不在可到达范围内。' };
     if (r === u.r && c === u.c) return { ok: false, message: '请选择一个不同的目的地。' };
     const from = { r: u.r, c: u.c };
+    const climbCost = reach.__stamina ? (reach.__stamina[posKey(r, c)] || 0) : 0;
     u.r = r;
     u.c = c;
     u.moved = true;
+    if (climbCost > 0) {
+      const beforeSta = u.sta;
+      u.sta = Math.max(0, u.sta - climbCost);
+      addLog(state, u.name + ' 攀爬消耗 ' + climbCost + ' 点耐力（' + beforeSta + '→' + u.sta + '）。', 'move', actorLogSides(state, u));
+    }
     addLog(state, u.name + ' 移动到 ' + coordLabel(r, c) + '。', 'move', actorLogSides(state, u));
     emitEffect(state, {
       type: 'move',
@@ -1787,12 +1942,16 @@
     return { ok: true };
   }
 
-  function hasLineOfSight(state, from, to) {
+  function hasLineOfSight(state, from, to, options) {
     // 简化视线：只要存在一条“长度等于六边形距离”的可通行路径，视线就通畅。
     // 这样，擦着障碍边缘的射击不会因为坐标取整而变成“隔墙打人”，
     // 同时也保留了院墙与卷帘门对远程火力的遮挡。
     const direct = hexDistance(from, to);
     if (direct <= 1) return true;
+    const observerHeight = options && Number.isFinite(options.observerHeight)
+      ? options.observerHeight
+      : heightAt(state, from.r, from.c);
+    const airborne = !!(options && options.airborne);
     const queue = [{ r: from.r, c: from.c, steps: 0 }];
     const seen = new Set([posKey(from.r, from.c)]);
     while (queue.length) {
@@ -1801,6 +1960,7 @@
       for (const n of neighbors(state, cur.r, cur.c)) {
         if (!isPassableTerrain(state, n.r, n.c)) continue;
         if (n.r === to.r && n.c === to.c) return cur.steps + 1 === direct;
+        if (!airborne && heightAt(state, n.r, n.c) >= observerHeight + 2) continue;
         const k = posKey(n.r, n.c);
         if (seen.has(k)) continue;
         seen.add(k);
@@ -1813,18 +1973,43 @@
   function canUnitSeePosition(state, unit, pos) {
     if (!unit || !unit.alive || !unit.placed) return false;
     const d = hexDistance(unit, pos);
-    if (d > (unit.vision || 0)) return false;
+    const targetHeight = heightAt(state, pos.r, pos.c);
+    if (d > visionRangeFor(state, unit, targetHeight, false)) return false;
     if (d === 0) return true;
     if (unit.airborne) return true;
-    return hasLineOfSight(state, unit, pos);
+    return hasLineOfSight(state, unit, pos, {
+      observerHeight: heightAt(state, unit.r, unit.c),
+      airborne: false
+    });
+  }
+
+  function canUnitObserveUnit(state, observer, target) {
+    if (!observer || !target || !observer.alive || !observer.placed || !target.alive || !target.placed) return false;
+    if (observer.side === target.side) return true;
+    const d = hexDistance(observer, target);
+    if (d === 0) return true;
+    const targetHeight = heightAt(state, target.r, target.c);
+    if (d > visionRangeFor(state, observer, targetHeight, target.airborne)) return false;
+    if (!observer.airborne) {
+      if (!hasLineOfSight(state, observer, target, {
+        observerHeight: heightAt(state, observer.r, observer.c),
+        airborne: false
+      })) return false;
+    }
+    return unitStealth(state, target) <= effectiveObservation(observer, d);
   }
 
   function getVisionHexes(state, side) {
     const visible = new Set();
     state.units.forEach(function (u) {
       if (!u.alive || !u.placed || u.side !== side) return;
-      for (let r = 0; r < state.rows; r++) {
-        for (let c = 0; c < state.cols; c++) {
+      const maxRange = (u.vision || 0) + (u.airborne ? 0 : MAX_HEIGHT);
+      const r0 = Math.max(0, u.r - maxRange);
+      const r1 = Math.min(state.rows - 1, u.r + maxRange);
+      const c0 = Math.max(0, u.c - maxRange);
+      const c1 = Math.min(state.cols - 1, u.c + maxRange);
+      for (let r = r0; r <= r1; r++) {
+        for (let c = c0; c <= c1; c++) {
           if (canUnitSeePosition(state, u, { r: r, c: c })) {
             visible.add(posKey(r, c));
           }
@@ -1838,7 +2023,9 @@
     if (!unit) return false;
     if (unit.side === side) return true;
     if (!unit.alive || !unit.placed) return false;
-    return getVisionHexes(state, side).has(posKey(unit.r, unit.c));
+    return state.units.some(function (observer) {
+      return observer.alive && observer.placed && observer.side === side && canUnitObserveUnit(state, observer, unit);
+    });
   }
 
   function cubeDirection(from, to) {
@@ -1901,6 +2088,10 @@
       const d = hexDistance(u, t);
       if (d < 1 || d > u.range) continue;
       if (u.type === 'water' && !hasLineOfSight(state, u, t)) continue;
+      if (u.type !== 'water' && !t.airborne) {
+        const heightCost = heightAttackCost(state, u, t);
+        if (!Number.isFinite(heightCost) || heightCost > u.sta) continue;
+      }
       targets.push(t);
     }
     return targets;
@@ -1997,6 +2188,11 @@
     if (attacker.type === 'water' && target.sta <= 0) {
       return '水炮车不能逮捕已经力竭的目标。';
     }
+    if (attacker.type !== 'water' && !target.airborne) {
+      const heightCost = heightAttackCost(state, attacker, target);
+      if (!Number.isFinite(heightCost)) return '不能攻击高出自己 3 层及以上的目标。';
+      if (heightCost > attacker.sta) return '耐力不足，无法攻击高处的目标。';
+    }
     return null;
   }
 
@@ -2007,6 +2203,7 @@
     if (err) return { ok: false, message: err };
 
     const vulnerability = vulnerabilityForUnit(state, target);
+    const heightCost = attacker.type === 'water' ? 0 : heightAttackCost(state, attacker, target);
     const before = target.sta;
     const capture = before <= 0;
     const damage = capture ? 0 : 1 + vulnerability.bonus;
@@ -2031,6 +2228,7 @@
       attackerType: attacker.type,
       targetType: target.type,
       damage: damage,
+      heightCost: Number.isFinite(heightCost) ? heightCost : 0,
       targetBefore: before,
       targetAfter: after,
       capture: capture,
@@ -2053,6 +2251,12 @@
     const targetPos = clonePos(target);
     attacker.acted = true;
     attacker.activated = true;
+    const heightCost = attacker.type === 'water' ? 0 : heightAttackCost(state, attacker, target);
+    if (heightCost > 0) {
+      const beforeSta = attacker.sta;
+      attacker.sta = Math.max(0, attacker.sta - heightCost);
+      addLog(state, attacker.name + ' 攻击高处目标消耗 ' + heightCost + ' 点耐力（' + beforeSta + '→' + attacker.sta + '）。', 'attack', actorLogSides(state, attacker));
+    }
 
     if (target.sta <= 0) {
       const side = target.side;
@@ -2691,6 +2895,8 @@
     ROUND_LIMIT: ROUND_LIMIT,
     PRESSURE_MAX: PRESSURE_MAX,
     JAM_RADIUS: JAM_RADIUS,
+    MAX_BOARD_SIZE: MAX_BOARD_SIZE,
+    MAX_HEIGHT: MAX_HEIGHT,
     DRONE_ENERGY_MAX: DRONE_ENERGY_MAX,
     DRONE_CHARGER: DRONE_CHARGER,
     COL_LABELS: COL_LABELS,
@@ -2717,7 +2923,12 @@
     getBuildForUnit: getBuildForUnit,
     getTerrain: getTerrain,
     getTerrainId: getTerrainId,
+    heightAt: heightAt,
     isPassableTerrain: isPassableTerrain,
+    unitStealth: unitStealth,
+    effectiveObservation: effectiveObservation,
+    climbStaminaCost: climbStaminaCost,
+    heightAttackCost: heightAttackCost,
     coordLabel: coordLabel,
     columnLabel: columnLabel,
     inBounds: inBounds,

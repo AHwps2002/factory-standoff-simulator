@@ -638,6 +638,16 @@ body[data-phase="workers"] .board-wrap {
   pointer-events: none;
 }
 
+.height-label {
+  fill: #f2c94c;
+  opacity: 0.85;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 9px;
+  font-weight: 900;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
 .unit {
   cursor: pointer;
   transition: opacity 160ms ease, filter 140ms ease;
@@ -3312,6 +3322,70 @@ body.start-screen-open {
   .start-unit-strip {
     margin: 18px 0 20px;
   }
+}
+
+/* ---------- Online roster ---------- */
+.online-roster {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 11px;
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.online-roster-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.online-roster-head h3 {
+  margin: 0;
+  color: #e6e0d6;
+  font-size: 13px;
+}
+
+.online-roster-head span {
+  color: #8b97a4;
+  font-size: 11px;
+}
+
+.online-roster-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.online-roster-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 11px;
+}
+
+.online-roster-row.workers {
+  border-color: rgba(231, 163, 74, 0.28);
+  background: rgba(231, 163, 74, 0.08);
+}
+
+.online-roster-row.police {
+  border-color: rgba(91, 144, 201, 0.3);
+  background: rgba(91, 144, 201, 0.08);
+}
+
+.online-roster-side {
+  color: #dfe6ed;
+  font-weight: 700;
+}
+
+.online-roster-name {
+  color: #8f9ca9;
 }
 
 /* ---------- Online chat ---------- */

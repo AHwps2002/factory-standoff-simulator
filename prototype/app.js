@@ -27,7 +27,10 @@
     concrete: '地',
     grass: '草',
     gap: '缺',
-    gate: '开'
+    gate: '开',
+    bush: '灌',
+    forest: '林',
+    house: '楼'
   };
 
   const START_QUOTES = [
@@ -123,6 +126,7 @@
   const SAVE_SLOT_COUNT = 3;
   const CHAT_MAX_MESSAGES = 100;
   const CHAT_MAX_LENGTH = 300;
+  const MAX_ONLINE_PLAYERS = 12;
   const AI_STEP_DELAY = 850;
 
   const els = {};
@@ -161,6 +165,7 @@
   let setupContext = 'local';
   let editorDraft = null;
   let editorPaint = 'road';
+  let editorHeightMode = false;
   let pendingEditorScenario = null;
 
   function cacheEls() {
@@ -277,6 +282,11 @@
     els.onlineJoinBtn = document.getElementById('onlineJoinBtn');
     els.onlineJoinStatus = document.getElementById('onlineJoinStatus');
     els.onlineJoinDot = document.getElementById('onlineJoinDot');
+    els.onlineGuestSideField = document.getElementById('onlineGuestSideField');
+    els.onlineGuestSideSelect = document.getElementById('onlineGuestSideSelect');
+    els.onlineRoster = document.getElementById('onlineRoster');
+    els.onlineRosterCount = document.getElementById('onlineRosterCount');
+    els.onlineRosterList = document.getElementById('onlineRosterList');
     els.chatToggleBtn = document.getElementById('chatToggleBtn');
     els.chatPanel = document.getElementById('chatPanel');
     els.chatCloseBtn = document.getElementById('chatCloseBtn');
@@ -309,6 +319,8 @@
     els.editorName = document.getElementById('editorName');
     els.editorCols = document.getElementById('editorCols');
     els.editorRows = document.getElementById('editorRows');
+    els.editorHeightMode = document.getElementById('editorHeightMode');
+    els.editorHeightValue = document.getElementById('editorHeightValue');
     els.editorApplySize = document.getElementById('editorApplySize');
     els.editorBoard = document.getElementById('editorBoard');
     els.editorHint = document.getElementById('editorHint');
@@ -550,7 +562,7 @@
         kicker: '07 / 开始',
         title: '联机、战报和你的第一局',
         body:
-          '<p class="tutorial-text">主菜单和顶栏都可以进入<strong>联机对战</strong>。房主创建房间，对手用房码加入，也可以把观战链接发给朋友。</p>' +
+          '<p class="tutorial-text">主菜单和顶栏都可以进入<strong>联机对战</strong>。房主创建房间，其他玩家用房码加入，也可以把观战链接发给朋友。</p>' +
           '<p class="tutorial-text">战报按你的当前视角过滤，不会显示视野外敌方单位的行动。导出 JSON 后，可以随时回看每一步。</p>' +
           '<div class="tutorial-callout">准备开始练习：点击下方“开始人机练习”，你会以警察方进入标准地图，对手由 AI 控制。</div>' +
           '<p class="tutorial-tip">想换边、改地图或调整部署规则，请关闭教程后选择“开始对局”。</p>'
@@ -771,6 +783,7 @@
       window.clearTimeout(resultTimer);
       window.clearTimeout(toastTimer);
       const loaded = JSON.parse(JSON.stringify(save.state));
+      ensureStateCompatibility(loaded);
       loaded.effects = [];
       loaded.fxSeq = 0;
       E.ensureEventCards(loaded);
@@ -948,7 +961,7 @@
 
   function canLocalAct() {
     if (replay) return false;
-    if (online) return !!(online.started && online.connected && online.mySide === game.phase);
+    if (online) return !!(online.started && (online.role === 'host' || online.connected) && online.mySide === game.phase);
     return !isAISide(game.phase);
   }
 
@@ -988,7 +1001,7 @@
     if (online.status === 'ended') {
       return {
         kicker: '联机结束',
-        title: online.role === 'host' ? '对手已离开' : '房主已离开',
+        title: online.role === 'host' ? '玩家已离开' : '房主已离开',
         body: '当前联机房间已经结束。你可以离开房间，回到双人同屏；当前棋盘状态会保留。'
       };
     }
@@ -1018,7 +1031,7 @@
         kicker: '联机中断',
         title: '连接已断开',
         body: online.role === 'host'
-          ? '对手已断开连接。可以等待对手重新加入，或离开房间。'
+          ? '有玩家已断开连接。可以等待玩家重新加入，或离开房间。'
           : '与房主的连接已断开。你可以尝试“重新连接”，或离开房间回到双人同屏。'
       };
     }
@@ -1026,10 +1039,10 @@
       if (online.role === 'host') {
         return {
           kicker: '等待房间',
-          title: online.connected ? '对手已加入' : '等待对手加入',
+          title: online.connected ? '玩家已加入' : '等待玩家加入',
           body: online.connected
-            ? '对手已连接到房间。请点击“开始对局”开始联机对局。'
-            : '房间已创建，正在等待对手输入房间码加入。你可以复制邀请链接发给对方。'
+            ? '玩家已连接到房间。请点击“开始对局”开始联机对局。'
+            : '房间已创建，正在等待玩家输入房间码加入。你可以复制邀请链接发给朋友。'
         };
       }
       return {
@@ -1046,14 +1059,14 @@
         title: '连接已断开',
         body: online.role === 'guest'
           ? '与房主的连接已断开。你可以尝试“重新连接”，或离开房间回到双人同屏。'
-          : '对手已断开连接。可以等待对手重新加入，或离开房间。'
+          : '有玩家已断开连接。可以等待该玩家重新加入，或离开房间。'
       };
     }
     if (online.started && online.mySide !== game.phase) {
       return {
-        kicker: game.stage === 'deploy' ? '等待对手部署' : '等待对手行动',
+        kicker: game.stage === 'deploy' ? '等待另一阵营部署' : '等待另一阵营行动',
         title: game.stage === 'deploy' ? '对方正在部署' : '对方正在行动',
-        body: '当前是' + E.getPhaseName(game.phase, game) + '。你只能看到己方视野内的单位，棋盘暂时锁定；对手结束后会自动同步。'
+        body: '当前是' + E.getPhaseName(game.phase, game) + '。你只能看到己方视野内的单位，棋盘暂时锁定；另一阵营结束后会自动同步。'
       };
     }
     return null;
@@ -1493,12 +1506,13 @@
     const safeIndex = Math.max(0, Math.min(total - 1, index));
     const snapshot = replay.record.snapshots[safeIndex];
     const state = JSON.parse(JSON.stringify(snapshot.state));
+    ensureStateCompatibility(state);
     state.log = (replay.record.log || []).slice(0, snapshot.state.logCount || 0);
     state.effects = [];
     state.fxSeq = 0;
     if (replay.viewerSide) {
       state.units = state.units.filter(function (u) {
-        return u.side === replay.viewerSide || E.isUnitVisibleToSide(snapshot.state, u, replay.viewerSide);
+        return u.side === replay.viewerSide || E.isUnitVisibleToSide(state, u, replay.viewerSide);
       });
     }
     E.ensureEventCards(state);
@@ -1696,7 +1710,7 @@
     }
     if (els.setupNote) {
       els.setupNote.textContent = onlineContext
-        ? '联机对局由房主选择地图与部署规则；开始后，对手会收到同一张地图与当前状态。观战位可以同时观看全局。'
+        ? '联机对局由房主选择地图与部署规则；开始后，所有玩家会收到同一张地图与当前状态。观战位可以同时观看全局。'
         : (els.setupDeployment && els.setupDeployment.checked
           ? '部署阶段：警察方先在己方区域放置全部单位，然后工人方部署；部署完成后第 1 回合由警察方先行动。'
           : '关闭自由部署时，双方使用该地图的默认开局位置，第 1 回合由警察方先行动。');
@@ -1774,7 +1788,7 @@
     if (setupContext === 'online') {
       if (!online || online.role !== 'host') return;
       if (!online.connected) {
-        setToast('等待对手加入房间。');
+        setToast('等待玩家加入房间。');
         return;
       }
       if (online.started && game.log.length > 1 && game.status === 'playing') {
@@ -1896,7 +1910,7 @@
   }
 
   function renderEditorPalette() {
-    const order = ['building', 'wall', 'barricade', 'wire', 'shutter', 'road', 'concrete', 'grass', 'gap', 'gate'];
+    const order = ['building', 'wall', 'barricade', 'wire', 'shutter', 'road', 'concrete', 'grass', 'bush', 'forest', 'house', 'gap', 'gate'];
     els.editorPalette.innerHTML = order.map(function (terrain) {
       const def = E.TERRAIN[terrain];
       return '<button class="editor-swatch' + (editorPaint === terrain ? ' active' : '') + '" type="button" data-editor-terrain="' + terrain + '">' +
@@ -1941,12 +1955,14 @@
         const center = centerFor(r, c);
         const points = hexPoints(center.x, center.y);
         const isCharger = charger && charger.r === r && charger.c === c;
+        const height = editorDraft.heights && editorDraft.heights[r] ? editorDraft.heights[r][c] : 0;
         parts.push(
           '<g class="hex-group editor-hex" data-editor-hex="' + r + ',' + c + '">',
-          '<title>点击绘制' + t.name + ' · ' + E.coordLabel(r, c) + '</title>',
+          '<title>点击绘制' + t.name + ' · ' + E.coordLabel(r, c) + ' · 高度 ' + height + '</title>',
           '<polygon class="hex-base" points="' + points + '" fill="url(#pat-' + terrain + ')"/>',
           '<text class="coord-label" x="' + center.x.toFixed(1) + '" y="' + (center.y - 33).toFixed(1) + '">' + E.coordLabel(r, c) + '</text>',
           '<text class="terrain-label" x="' + center.x.toFixed(1) + '" y="' + (center.y + 35).toFixed(1) + '">' + (TERRAIN_GLYPH[terrain] || '?') + '</text>',
+          height > 0 ? '<text class="height-label" x="' + (center.x + 27).toFixed(1) + '" y="' + (center.y - 17).toFixed(1) + '">H' + height + '</text>' : '',
           isCharger ? '<circle class="charger-ring" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" r="30"/><text class="charger-mark" x="' + center.x.toFixed(1) + '" y="' + center.y.toFixed(1) + '">充</text>' : '',
           '</g>'
         );
@@ -1963,14 +1979,17 @@
     els.editorEventCards.value = editorDraft.eventCardUses === undefined ? 1 : editorDraft.eventCardUses;
     els.editorRows.value = editorDraft.board.length;
     els.editorCols.value = editorDraft.board[0].length;
+    if (els.editorHeightMode) els.editorHeightMode.checked = editorHeightMode;
     renderEditorCounts();
     renderEditorPalette();
     renderEditorSaved();
     const charger = renderEditorInfo();
     renderEditorBoard(charger);
-    els.editorHint.textContent = editorDraft.id && editorDraft.id.indexOf('custom-') === 0
-      ? '自定义地图。选择地形后点击棋盘绘制；更改尺寸会重新生成地形。'
-      : '选择地形后点击棋盘绘制；更改尺寸会重新生成地形。';
+    els.editorHint.textContent = editorHeightMode
+      ? '高度绘制模式：点击格子写入当前高度；数值范围 0–9。'
+      : (editorDraft.id && editorDraft.id.indexOf('custom-') === 0
+        ? '自定义地图。选择地形后点击棋盘绘制；更改尺寸会重新生成地形。'
+        : '选择地形后点击棋盘绘制；更改尺寸会重新生成地形。');
   }
 
   function openEditorDialog() {
@@ -1990,6 +2009,7 @@
       editorDraft.name = source.name + ' 自定义';
     }
     editorPaint = 'road';
+    editorHeightMode = false;
     renderEditor();
     if (!els.editorDialog.open) els.editorDialog.showModal();
   }
@@ -2039,6 +2059,7 @@
       return;
     }
     editorPaint = 'road';
+    editorHeightMode = false;
     renderEditor();
     setToast('已读取本地地图。');
   }
@@ -2076,6 +2097,7 @@
         editorDraft = cloneScenarioData(norm);
         editorDraft.id = editorDraft.id || makeCustomMapId();
         editorPaint = 'road';
+        editorHeightMode = false;
         renderEditor();
         setToast('已读取地图文件。');
       } catch (err) {
@@ -2091,11 +2113,12 @@
   }
 
   function applyEditorSize() {
-    const rows = Math.max(6, Math.min(10, Math.floor(Number(els.editorRows.value) || 8)));
-    const cols = Math.max(6, Math.min(13, Math.floor(Number(els.editorCols.value) || 9)));
+    const rows = Math.max(6, Math.min(E.MAX_BOARD_SIZE, Math.floor(Number(els.editorRows.value) || 8)));
+    const cols = Math.max(6, Math.min(E.MAX_BOARD_SIZE, Math.floor(Number(els.editorCols.value) || 9)));
     if (rows === editorDraft.board.length && cols === editorDraft.board[0].length) return;
     if (!confirmLocalized('调整尺寸会重新生成地形，继续吗？')) return;
     editorDraft.board = defaultBoardFor(rows, cols);
+    editorDraft.heights = Array.from({ length: rows }, function () { return new Array(cols).fill(0); });
     editorDraft.droneCharger = null;
     renderEditor();
     setToast('已按 ' + cols + '×' + rows + ' 重新生成地形。');
@@ -2154,7 +2177,7 @@
   function chatCanSend() {
     if (!online || online.status === 'ended' || online.status === 'error') return false;
     if (online.role === 'host') {
-      if (online.connected) return true;
+      if ((online.players || []).some(function (entry) { return entry.open || (entry.conn && entry.conn.open); })) return true;
       return (online.spectators || []).some(function (entry) {
         return entry.open || (entry.conn && entry.conn.open);
       });
@@ -2166,7 +2189,7 @@
     const en = currentLanguage() === 'en';
     if (own) return en ? 'You' : '你';
     if (from === 'host') return en ? 'Host' : '房主';
-    if (from === 'guest') return en ? 'Opponent' : '对手';
+    if (from === 'guest') return en ? 'Player' : '玩家';
     if (from === 'spectator') return en ? 'Spectator' : '观战者';
     return en ? 'System' : '系统';
   }
@@ -2247,22 +2270,22 @@
       if (!conn || conn === exceptConn || !conn.open) return;
       try { conn.send(message); } catch (err) {}
     };
-    sendTo(session.conn);
+    (session.players || []).forEach(function (entry) { sendTo(entry.conn); });
     (session.spectators || []).forEach(function (entry) { sendTo(entry.conn); });
   }
 
   function handleIncomingChat(session, data, sourceConn) {
     if (!online || online !== session) return;
+    let playerEntry = null;
     if (session.role === 'host') {
-      const fromKnown = sourceConn === session.conn || (session.spectators || []).some(function (entry) {
-        return entry.conn === sourceConn;
-      });
-      if (!fromKnown) return;
+      playerEntry = (session.players || []).find(function (entry) { return entry.conn === sourceConn; }) || null;
+      const spectatorEntry = (session.spectators || []).some(function (entry) { return entry.conn === sourceConn; });
+      if (!playerEntry && !spectatorEntry) return;
     } else if (sourceConn && sourceConn !== session.conn) {
       return;
     }
     let from = data.from === 'host' || data.from === 'guest' || data.from === 'spectator' ? data.from : 'spectator';
-    if (session.role === 'host') from = sourceConn === session.conn ? 'guest' : 'spectator';
+    if (session.role === 'host') from = playerEntry ? 'guest' : 'spectator';
     const text = typeof data.text === 'string' ? data.text.trim().slice(0, CHAT_MAX_LENGTH) : '';
     if (!text) return;
     const at = Number(data.at) || Date.now();
@@ -2308,9 +2331,24 @@
         sent = true;
       } catch (err) {}
     };
-    sendTo(online.conn);
-    (online.spectators || []).forEach(function (entry) { sendTo(entry.conn); });
+    if (online.role === 'host') {
+      (online.players || []).forEach(function (entry) { sendTo(entry.conn); });
+      (online.spectators || []).forEach(function (entry) { sendTo(entry.conn); });
+    } else {
+      sendTo(online.conn);
+    }
     return sent;
+  }
+
+  function sendOnlineStateExcept(session, state, exceptConn) {
+    if (!online || online !== session || session.role !== 'host') return;
+    const message = { type: 'state', state: state };
+    const sendTo = function (conn) {
+      if (!conn || conn === exceptConn || !conn.open) return;
+      try { conn.send(message); } catch (err) {}
+    };
+    (session.players || []).forEach(function (entry) { sendTo(entry.conn); });
+    (session.spectators || []).forEach(function (entry) { sendTo(entry.conn); });
   }
 
   function sendOnlineState() {
@@ -2328,8 +2366,103 @@
     return '联机连接失败：' + (err && (err.message || err.type) ? (err.message || err.type) : '未知错误');
   }
 
+  function onlineRoster(session) {
+    if (!session) return [];
+    if (session.role === 'host') {
+      const list = [{
+        id: session.hostId || 'host',
+        side: session.hostSide,
+        host: true,
+        connected: true
+      }];
+      (session.players || []).forEach(function (player) {
+        if (!player || !player.open) return;
+        list.push({ id: player.id, side: player.side, host: false, connected: true });
+      });
+      return list;
+    }
+    return (session.lobbyPlayers || []).filter(function (player) {
+      return player && (player.side === 'workers' || player.side === 'police');
+    }).map(function (player) {
+      return { id: player.id, side: player.side, host: !!player.host, connected: true };
+    });
+  }
+
+  function onlineSideCounts(session) {
+    const counts = { workers: 0, police: 0 };
+    onlineRoster(session).forEach(function (player) {
+      if (counts[player.side] !== undefined) counts[player.side] += 1;
+    });
+    return counts;
+  }
+
+  function onlineLobbyMessage(session) {
+    return {
+      type: 'lobby',
+      hostSide: session.hostSide,
+      hostId: session.hostId,
+      players: onlineRoster(session),
+      maxPlayers: MAX_ONLINE_PLAYERS
+    };
+  }
+
+  function sendOnlineLobby(session) {
+    if (!session || session.role !== 'host') return;
+    sendOnlineMessage(onlineLobbyMessage(session));
+  }
+
+  function nextSideForNewPlayer(session) {
+    const counts = onlineSideCounts(session);
+    return counts.workers <= counts.police ? 'workers' : 'police';
+  }
+
+  function refreshHostConnected(session) {
+    session.connected = (session.players || []).some(function (player) { return player.open; });
+  }
+
+  function refreshHostLobbyStatus(session) {
+    if (!session || session.role !== 'host' || session.started) return;
+    if ((session.players || []).some(function (player) { return player.open; })) {
+      session.status = 'lobby';
+      session.message = '玩家已加入，等待你开始。';
+    } else {
+      session.status = 'waiting';
+      session.message = '房间已创建，等待玩家加入…';
+    }
+  }
+
+  function renderOnlineRoster() {
+    if (!els.onlineRoster) return;
+    const active = !!online;
+    els.onlineRoster.hidden = !active;
+    if (!active) return;
+    const roster = onlineRoster(online);
+    const en = currentLanguage() === 'en';
+    const counts = onlineSideCounts(online);
+    if (els.onlineRosterCount) {
+      els.onlineRosterCount.textContent = roster.length + ' / ' + MAX_ONLINE_PLAYERS +
+        (en ? ' players' : ' 玩家') + (en ? ' · Workers ' + counts.workers + ' / Police ' + counts.police : ' · 工人 ' + counts.workers + ' / 警察 ' + counts.police);
+    }
+    if (!els.onlineRosterList) return;
+    els.onlineRosterList.innerHTML = roster.map(function (player) {
+      const sideName = E.getSideName(player.side);
+      const sideText = window.FactoryI18n ? window.FactoryI18n.translateText(sideName) : sideName;
+      const isSelf = online.myId === player.id;
+      const roleText = player.host
+        ? (en ? 'Host' : '房主')
+        : (isSelf ? (en ? 'You' : '你') : (en ? 'Player' : '玩家'));
+      return '<div class="online-roster-row ' + esc(player.side) + '">' +
+        '<span class="online-roster-side">' + esc(sideText) + '</span>' +
+        '<span class="online-roster-name">' + esc(roleText) + '</span>' +
+        '</div>';
+    }).join('');
+  }
+
   function updateOnlineUi() {
     const active = !!online;
+    const sideCounts = active ? onlineSideCounts(online) : { workers: 0, police: 0 };
+    const rosterCount = active ? onlineRoster(online).length : 0;
+    const bothSidesReady = sideCounts.workers > 0 && sideCounts.police > 0;
     if (els.onlineBtn) els.onlineBtn.textContent = active ? '联机中' : '联机对战';
     if (els.restartBtn) els.restartBtn.disabled = !!(active && online.role !== 'host');
 
@@ -2345,22 +2478,27 @@
           text = '房间 ' + room + ' · ' + (online.message || '联机失败');
           dot = 'err';
         } else if (online.status === 'ended') {
-          text = '房间 ' + room + ' · ' + (online.role === 'host' ? '对手已离开' : '房主已离开');
+          text = '房间 ' + room + ' · ' + (online.role === 'host' ? '玩家已离开' : '房主已离开');
           dot = 'err';
         } else if (!online.started) {
           if (online.status === 'disconnected') {
-            text = '房间 ' + room + ' · ' + (online.role === 'host' ? '对手已断开' : (online.role === 'spectator' ? '观战连接已断开' : '连接已断开'));
+            text = '房间 ' + room + ' · ' + (online.role === 'host' ? '有玩家已断开' : (online.role === 'spectator' ? '观战连接已断开' : '连接已断开'));
             dot = 'err';
           } else if (online.role === 'host') {
-            text = '房间 ' + room + ' · ' + (online.connected ? '对手已加入' + spectatorSuffix + '，等待你开始' : (online.status === 'creating' ? '正在创建房间' : '等待对手加入' + spectatorSuffix));
+            text = '房间 ' + room + ' · ' + (online.connected
+              ? '玩家 ' + rosterCount + ' 人（工人 ' + sideCounts.workers + ' / 警察 ' + sideCounts.police + '）' +
+                (bothSidesReady ? '，可以开始' : '，需要双方各一名玩家') + spectatorSuffix
+              : (online.status === 'creating' ? '正在创建房间' : '等待玩家加入' + spectatorSuffix));
             dot = online.connected ? 'on' : 'wait';
           } else {
-            text = '房间 ' + room + ' · ' + (online.connected ? (online.role === 'spectator' ? '观战已连接，等待房主开始' : '已连接，等待房主开始') : '正在连接房主');
+            text = '房间 ' + room + ' · ' + (online.connected
+              ? (online.role === 'spectator' ? '观战已连接，等待房主开始' : '你是' + E.getSideName(online.mySide) + '，等待房主开始')
+              : '正在连接房主');
             dot = online.connected ? 'on' : 'wait';
           }
         } else if (!online.connected) {
           dot = 'err';
-          text = '房间 ' + room + ' · ' + (online.role === 'host' ? '等待对手重新连接' : '连接已断开，可尝试重新连接');
+          text = '房间 ' + room + ' · ' + (online.role === 'host' ? '等待玩家重新连接' : '连接已断开，可尝试重新连接');
         } else if (game.status !== 'playing') {
           dot = 'on';
           text = '房间 ' + room + ' · 联机对局结束';
@@ -2372,7 +2510,7 @@
           text = '房间 ' + room + ' · 你是' + E.getSideName(online.mySide) + ' · 轮到你行动' + spectatorSuffix;
         } else {
           dot = 'wait';
-          text = '房间 ' + room + ' · 你是' + E.getSideName(online.mySide) + ' · 等待对手行动' + spectatorSuffix;
+          text = '房间 ' + room + ' · 你是' + E.getSideName(online.mySide) + ' · 等待另一阵营行动' + spectatorSuffix;
         }
         els.onlineBarDot.className = 'online-dot' + (dot ? ' ' + dot : '');
         els.onlineBarText.textContent = text;
@@ -2394,19 +2532,29 @@
         if (host) els.onlineSideSelect.value = online.hostSide;
         els.onlineSideSelect.disabled = !!(host && online.started) || guest || spectator;
       }
+      if (els.onlineGuestSideField) els.onlineGuestSideField.hidden = !(guest && online.connected);
+      if (els.onlineGuestSideSelect) {
+        if (guest && online.mySide) els.onlineGuestSideSelect.value = online.mySide;
+        els.onlineGuestSideSelect.disabled = !guest || !!online.started || !online.connected;
+      }
       if (els.onlineCopyCodeBtn) els.onlineCopyCodeBtn.disabled = !(host && online.roomCode && online.status !== 'error');
       if (els.onlineCopyLinkBtn) els.onlineCopyLinkBtn.disabled = !(host && online.roomCode && online.status !== 'error');
       if (els.onlineCopySpectatorLinkBtn) els.onlineCopySpectatorLinkBtn.disabled = !(host && online.roomCode && online.status !== 'error');
       if (els.onlineCreateBtn) els.onlineCreateBtn.disabled = active && online.status !== 'error';
       if (els.onlineJoinBtn) els.onlineJoinBtn.disabled = active && online.status !== 'error';
-      if (els.onlineStartBtn) els.onlineStartBtn.disabled = !(host && online.connected && !online.started);
+      if (els.onlineStartBtn) els.onlineStartBtn.disabled = !(host && !online.started && bothSidesReady);
       if (els.onlineLeaveBtn) els.onlineLeaveBtn.hidden = !active;
       if (els.onlineReconnectBtn) els.onlineReconnectBtn.hidden = !((guest || spectator) && !online.connected && online.status !== 'ended');
       if (els.onlineCreateStatus) {
         let createText;
         if (host) {
-          if (online.started) createText = online.connected ? '联机对局进行中。' : (online.message || '联机对局进行中，等待对手重新连接。');
-          else createText = online.message || (online.connected ? '对手已加入' + (spectatorCount ? '，观战 ' + spectatorCount + ' 人' : '') + '，可以开始对局。' : '房间已创建，等待对手加入。');
+          if (online.started) createText = online.connected ? '联机对局进行中。' : (online.message || '联机对局进行中，等待玩家重新连接。');
+          else if (online.message) createText = online.message;
+          else if (online.connected) {
+            createText = '玩家 ' + rosterCount + ' 人（工人 ' + sideCounts.workers + ' / 警察 ' + sideCounts.police + '）' +
+              (bothSidesReady ? '，可以开始对局。' : '，需要双方各至少一名玩家才能开始。') +
+              (spectatorCount ? ' 观战 ' + spectatorCount + ' 人。' : '');
+          } else createText = '房间已创建，等待玩家加入。';
         } else if (guest) {
           createText = '你已加入房间，切换“加入房间”可查看连接状态。';
         } else if (spectator) {
@@ -2420,11 +2568,11 @@
         let joinText;
         if (guest) {
           if (online.started) joinText = online.connected ? '联机对局进行中。' : (online.message || '联机对局进行中，连接已断开。');
-          else joinText = online.message || '已连接，等待房主开始对局。';
+          else joinText = online.message || ('已连接，你是' + E.getSideName(online.mySide) + '，等待房主开始对局。');
         } else if (spectator) {
           joinText = online.started ? '观战中，可以查看全局棋盘。' : (online.message || '已连接，等待房主开始，稍后观战。');
         } else if (host) {
-          joinText = '你已创建房间，正在等待对手加入。';
+          joinText = '你已创建房间，正在等待玩家加入。';
         } else {
           joinText = '输入房主给你的房间码。';
         }
@@ -2433,6 +2581,7 @@
       if (els.onlineCreateDot) els.onlineCreateDot.className = 'online-dot' + (host && dot ? ' ' + dot : '');
       if (els.onlineJoinDot) els.onlineJoinDot.className = 'online-dot' + ((guest || spectator) && dot ? ' ' + dot : '');
     }
+    renderOnlineRoster();
     updateChatUi();
   }
 
@@ -2445,6 +2594,7 @@
     const conn = session.conn;
     session.conn = null;
     if (conn) { try { conn.close(); } catch (e) {} }
+    (session.players || []).forEach(function (entry) { try { entry.conn.close(); } catch (e) {} });
     (session.spectators || []).forEach(function (entry) { try { entry.conn.close(); } catch (e) {} });
     session.spectators = [];
     if (session.peer) { try { session.peer.destroy(); } catch (e) {} session.peer = null; }
@@ -2453,9 +2603,24 @@
     setToast(message);
   }
 
+  function ensureStateCompatibility(state) {
+    if (!state) return state;
+    if (!state.heights) {
+      state.heights = state.board.map(function (row) { return new Array(row.length).fill(0); });
+    }
+    (state.units || []).forEach(function (u) {
+      if (!u) return;
+      const def = E.UNIT_TYPES[u.type];
+      if (u.obs === undefined) u.obs = def && def.obs ? def.obs : 0;
+      if (u.stealth === undefined) u.stealth = def && def.stealth ? def.stealth : 0;
+    });
+    return state;
+  }
+
   function applyRemoteState(session, state, options) {
     if (online !== session) return;
     if (!state || !Array.isArray(state.units) || !state.board) return;
+    ensureStateCompatibility(state);
     hideStartScreen();
     const skipEffects = !!(options && options.skipEffects);
     game = state;
@@ -2469,13 +2634,6 @@
     if (options && options.resetRecord) beginBattleRecord('online');
     session.started = true;
     clearAITimer();
-    if (session.role === 'host') {
-      (session.spectators || []).forEach(function (entry) {
-        if (entry.conn && entry.conn.open) {
-          try { entry.conn.send({ type: 'state', state: state }); } catch (e) {}
-        }
-      });
-    }
     window.clearTimeout(resultTimer);
     resultShown = false;
     if (game.status === 'playing' && els.resultDialog.open) els.resultDialog.close();
@@ -2493,7 +2651,14 @@
     if (data.type === 'lobby') {
       if (session.role === 'host') return;
       session.hostSide = data.hostSide === 'workers' ? 'workers' : 'police';
-      session.mySide = session.role === 'spectator' ? null : otherSide(session.hostSide);
+      if (data.hostId) session.hostId = data.hostId;
+      session.lobbyPlayers = Array.isArray(data.players) ? data.players : [];
+      if (session.role !== 'spectator') {
+        const mine = session.lobbyPlayers.find(function (player) { return player.id === session.myId; });
+        session.mySide = mine ? mine.side : otherSide(session.hostSide);
+      } else {
+        session.mySide = null;
+      }
       if (!session.started) {
         session.status = 'lobby';
         session.message = session.role === 'spectator'
@@ -2508,7 +2673,14 @@
     if (data.type === 'start' || data.type === 'resume') {
       if (session.role === 'host' || !data.state) return;
       session.hostSide = data.hostSide === 'workers' ? 'workers' : 'police';
-      session.mySide = session.role === 'spectator' ? null : otherSide(session.hostSide);
+      if (data.hostId) session.hostId = data.hostId;
+      session.lobbyPlayers = Array.isArray(data.players) ? data.players : [];
+      if (session.role === 'spectator') {
+        session.mySide = null;
+      } else {
+        const mine = session.lobbyPlayers.find(function (player) { return player.id === session.myId; });
+        session.mySide = mine ? mine.side : otherSide(session.hostSide);
+      }
       session.status = 'playing';
       session.message = '';
       if (data.type === 'resume' && !session.connected) session.connected = true;
@@ -2521,24 +2693,49 @@
     }
 
     if (data.type === 'state') {
-      applyRemoteState(session, data.state);
+      if (session.role === 'host') {
+        const player = (session.players || []).find(function (entry) { return entry.conn === sourceConn; });
+        if (!player || !player.open) return;
+        if (game && session.started && player.side !== game.phase) return;
+        applyRemoteState(session, data.state);
+        sendOnlineStateExcept(session, data.state, sourceConn);
+      } else {
+        applyRemoteState(session, data.state);
+      }
+      return;
+    }
+
+    if (data.type === 'set-side') {
+      if (session.role !== 'host' || session.started) return;
+      const player = (session.players || []).find(function (entry) { return entry.conn === sourceConn; });
+      if (!player) return;
+      player.side = data.side === 'workers' ? 'workers' : 'police';
+      sendOnlineLobby(session);
+      updateOnlineUi();
+      if (game) render();
       return;
     }
 
     if (data.type === 'session-end') {
-      const wasGuest = session.role === 'guest' || session.role === 'spectator';
+      if (session.role === 'host') {
+        const player = (session.players || []).find(function (entry) { return entry.conn === sourceConn; });
+        if (!player) return;
+        session.players = (session.players || []).filter(function (entry) { return entry !== player; });
+        try { sourceConn.close(); } catch (e) {}
+        refreshHostConnected(session);
+        refreshHostLobbyStatus(session);
+        sendOnlineLobby(session);
+        updateOnlineUi();
+        if (game) render();
+        return;
+      }
       session.connected = false;
       const conn = session.conn;
       session.conn = null;
       if (conn) { try { conn.close(); } catch (e) {} }
-      if (wasGuest) {
-        session.status = 'ended';
-        session.message = data.reason || '房主已离开房间。';
-        if (session.peer) { try { session.peer.destroy(); } catch (e) {} session.peer = null; }
-      } else {
-        session.status = 'disconnected';
-        session.message = data.reason || '对手已离开房间。';
-      }
+      session.status = 'ended';
+      session.message = data.reason || '房主已离开房间。';
+      if (session.peer) { try { session.peer.destroy(); } catch (e) {} session.peer = null; }
       selectedId = null;
       actionMode = null;
       updateOnlineUi();
@@ -2548,8 +2745,61 @@
     }
 
     if (data.type === 'rematch-request') {
-      if (session.role === 'host') setToast('对手请求再来一局。');
+      if (session.role === 'host') setToast('有玩家请求再来一局。');
     }
+  }
+
+  function setupPlayerConnection(session, conn) {
+    if (!session || !conn) return;
+    session.players = session.players || [];
+    if (session.players.length >= MAX_ONLINE_PLAYERS - 1) {
+      try { conn.close(); } catch (e) {}
+      session.message = '房间玩家已满（最多 ' + MAX_ONLINE_PLAYERS + ' 人）。';
+      updateOnlineUi();
+      return;
+    }
+    const entry = { conn: conn, id: conn.peer, side: nextSideForNewPlayer(session), open: false };
+    session.players.push(entry);
+    let removed = false;
+    const remove = function () {
+      if (removed) return;
+      removed = true;
+      session.players = (session.players || []).filter(function (player) { return player !== entry; });
+      refreshHostConnected(session);
+      refreshHostLobbyStatus(session);
+      if (online === session) sendOnlineLobby(session);
+      updateOnlineUi();
+      if (game) render();
+    };
+    const markOpen = function () {
+      if (entry.open) return;
+      entry.open = true;
+      if (online !== session || (session.players || []).indexOf(entry) < 0) return;
+      refreshHostConnected(session);
+      refreshHostLobbyStatus(session);
+      sendOnlineLobby(session);
+      if (session.started) {
+        try {
+          conn.send({
+            type: 'resume',
+            state: game,
+            hostSide: session.hostSide,
+            hostId: session.hostId,
+            players: onlineRoster(session)
+          });
+        } catch (e) {}
+      }
+      updateOnlineUi();
+      if (game) render();
+    };
+    conn.on('open', markOpen);
+    conn.on('data', function (data) {
+      if (online === session) handleOnlineMessage(session, data, conn);
+    });
+    conn.on('close', remove);
+    conn.on('error', remove);
+    if (conn.open) markOpen();
+    updateOnlineUi();
   }
 
   function setupOnlineConnection(session, conn) {
@@ -2571,7 +2821,7 @@
           sendOnlineMessage({ type: 'resume', state: game, hostSide: session.hostSide });
         } else {
           session.status = 'lobby';
-          session.message = '对手已加入，点击“开始对局”。';
+          session.message = '玩家已加入，点击“开始对局”。';
           sendOnlineMessage({ type: 'lobby', hostSide: session.hostSide });
         }
       } else if (session.started) {
@@ -2597,7 +2847,7 @@
       actionMode = null;
       if (session.started) {
         if (session.status !== 'ended') session.status = 'disconnected';
-        session.message = session.role === 'host' ? '对手已断开，等待重新连接…' : '连接已断开。';
+        session.message = session.role === 'host' ? '有玩家已断开，等待重新连接…' : '连接已断开。';
       } else if (session.status !== 'error' && session.status !== 'ended') {
         session.status = 'disconnected';
         session.message = '连接已断开。';
@@ -2628,9 +2878,22 @@
       if (online !== session || session.spectators.indexOf(entry) < 0) return;
       try {
         if (session.started) {
-          conn.send({ type: 'resume', state: game, hostSide: session.hostSide, spectator: true });
+          conn.send({
+            type: 'resume',
+            state: game,
+            hostSide: session.hostSide,
+            hostId: session.hostId,
+            players: onlineRoster(session),
+            spectator: true
+          });
         } else {
-          conn.send({ type: 'lobby', hostSide: session.hostSide, spectator: true });
+          conn.send({
+            type: 'lobby',
+            hostSide: session.hostSide,
+            hostId: session.hostId,
+            players: onlineRoster(session),
+            spectator: true
+          });
         }
       } catch (e) {}
       updateOnlineUi();
@@ -2666,6 +2929,10 @@
       mySide: side,
       peer: null,
       conn: null,
+      hostId: null,
+      myId: null,
+      players: [],
+      lobbyPlayers: [],
       spectators: [],
       connected: false,
       started: false,
@@ -2683,9 +2950,11 @@
     session.peer = peer;
     peer.on('open', function () {
       if (online !== session || session.peer !== peer) return;
+      session.hostId = peer.id;
+      session.myId = peer.id;
       if (session.status === 'creating') {
         session.status = 'waiting';
-        session.message = '房间已创建，等待对手加入…';
+        session.message = '房间已创建，等待玩家加入…';
         updateOnlineUi();
       }
     });
@@ -2693,7 +2962,7 @@
       if (online !== session || session.peer !== peer) { try { conn.close(); } catch (e) {} return; }
       const role = conn.metadata && conn.metadata.role === 'spectator' ? 'spectator' : 'player';
       if (role === 'spectator') setupSpectatorConnection(session, conn);
-      else setupOnlineConnection(session, conn);
+      else setupPlayerConnection(session, conn);
     });
     peer.on('error', function (err) {
       if (online === session && session.peer === peer) handleOnlineError(session, err);
@@ -2713,6 +2982,7 @@
     session.peer = peer;
     peer.on('open', function () {
       if (online !== session || session.peer !== peer) return;
+      session.myId = peer.id;
       const conn = peer.connect(peerIdForRoom(session.roomCode), { reliable: true, metadata: { role: session.role } });
       if (!conn) {
         session.status = 'error';
@@ -2752,7 +3022,11 @@
       role: spectator ? 'spectator' : 'guest',
       roomCode: code,
       hostSide: null,
+      hostId: null,
+      myId: null,
       mySide: null,
+      players: [],
+      lobbyPlayers: [],
       peer: null,
       conn: null,
       connected: false,
@@ -2784,7 +3058,7 @@
     if (replay) exitReplay();
     if (!online || online.role !== 'host') return;
     if (!online.connected) {
-      setToast('等待对手加入房间。');
+      setToast('等待玩家加入房间。');
       return;
     }
     if (!skipConfirm && game.log.length > 1 && game.status === 'playing') {
@@ -2833,7 +3107,8 @@
       type: 'start',
       state: game,
       hostSide: online.hostSide,
-      guestSide: otherSide(online.hostSide)
+      hostId: online.hostId,
+      players: onlineRoster(online)
     });
     if (els.onlineDialog.open) els.onlineDialog.close();
     render();
@@ -2845,9 +3120,10 @@
     const session = online;
     clearAITimer();
     if (session.role !== 'spectator') {
-      sendOnlineMessage({ type: 'session-end', reason: session.role === 'host' ? '房主已离开房间。' : '对手已离开房间。' });
+      sendOnlineMessage({ type: 'session-end', reason: session.role === 'host' ? '房主已离开房间。' : '玩家已离开房间。' });
     }
     if (session.conn) { try { session.conn.close(); } catch (e) {} }
+    (session.players || []).forEach(function (entry) { try { entry.conn.close(); } catch (e) {} });
     (session.spectators || []).forEach(function (entry) { try { entry.conn.close(); } catch (e) {} });
     if (session.peer) { try { session.peer.destroy(); } catch (e) {} }
     online = null;
@@ -3020,7 +3296,7 @@
         if (online) {
           els.endPhaseBtn.textContent = online.role === 'spectator'
             ? (online.started ? '观战中' : '等待观战开始')
-            : (online.started ? (online.connected ? (deploying ? '等待对手部署' : '等待对手行动') : '联机已断开') : '联机未就绪');
+            : (online.started ? (online.connected ? (deploying ? '等待另一阵营部署' : '等待另一阵营行动') : '联机已断开') : '联机未就绪');
         } else {
           const lock = localAutoLockCopy();
           els.endPhaseBtn.textContent = lock ? lock.title : '等待 AI';
@@ -3053,6 +3329,18 @@
       '<pattern id="pat-grass" width="22" height="22" patternUnits="userSpaceOnUse">',
       '<rect width="22" height="22" fill="#304734"/>',
       '<path d="M3 17l2-6M8 18l1-5M16 7l2-4M16 16l2-4" stroke="#517152" stroke-width="1.25" fill="none" stroke-linecap="round" opacity=".86"/>',
+      '</pattern>',
+      '<pattern id="pat-bush" width="20" height="20" patternUnits="userSpaceOnUse">',
+      '<rect width="20" height="20" fill="#314a31"/>',
+      '<circle cx="6" cy="8" r="4" fill="#456a43"/><circle cx="14" cy="13" r="4.5" fill="#3d5e3c"/>',
+      '</pattern>',
+      '<pattern id="pat-forest" width="24" height="24" patternUnits="userSpaceOnUse">',
+      '<rect width="24" height="24" fill="#1d3122"/>',
+      '<path d="M6 18V9M6 9l-4 6h8zM18 21V11M18 11l-5 7h10z" fill="#315637" stroke="#416b45" stroke-width="1"/>',
+      '</pattern>',
+      '<pattern id="pat-house" width="22" height="22" patternUnits="userSpaceOnUse">',
+      '<rect width="22" height="22" fill="#4b3a35"/>',
+      '<path d="M0 7H22M0 15H22M7 0V7M15 15V22" stroke="#6a5146" stroke-width="1.3" opacity=".85"/>',
       '</pattern>',
       '<pattern id="pat-building" width="22" height="22" patternUnits="userSpaceOnUse">',
       '<rect width="22" height="22" fill="#1c2127"/>',
@@ -3143,6 +3431,7 @@
         const overlays = [];
         const build = buildByKey.get(key);
         const charger = !!(game.droneCharger && r === game.droneCharger.r && c === game.droneCharger.c);
+        const height = E.heightAt(game, r, c);
 
         if (!visibleHexes.has(key)) overlays.push('fog');
         if (build) overlays.push(build.failed ? 'build failed' : 'build');
@@ -3170,6 +3459,7 @@
         });
 
         const titleBits = [E.coordLabel(r, c), t.name];
+        titleBits.push('地块高度 ' + height);
         if (t.passable) titleBits.push('进入消耗 ' + t.cost + ' 点移动力');
         else titleBits.push('不可通行');
         titleBits.push(t.breachTo ? '可破障' : '不可破障');
@@ -3190,6 +3480,7 @@
           overlayHtml,
           '<text class="coord-label" x="' + center.x.toFixed(1) + '" y="' + (center.y - 33).toFixed(1) + '">' + E.coordLabel(r, c) + '</text>',
           '<text class="terrain-label" x="' + center.x.toFixed(1) + '" y="' + (center.y + 35).toFixed(1) + '">' + TERRAIN_GLYPH[terrainId] + '</text>',
+          height > 0 ? '<text class="height-label" x="' + (center.x + 27).toFixed(1) + '" y="' + (center.y - 17).toFixed(1) + '">H' + height + '</text>' : '',
           chargerHtml,
           '</g>'
         );
@@ -3197,7 +3488,7 @@
     }
 
     const renderable = game.units.filter(function (u) {
-      return u.alive && u.placed && (!viewSide || u.side === viewSide || visibleHexes.has(u.r + ',' + u.c));
+      return u.alive && u.placed && (!viewSide || u.side === viewSide || E.isUnitVisibleToSide(game, u, viewSide));
     });
     const visibleGroundByKey = new Map();
     renderable.forEach(function (u) {
@@ -3308,7 +3599,7 @@
       }
 
       const iconScale = u.airborne && sharedAir ? 0.5 : (u.airborne ? 0.68 : (vehicle ? 0.86 : 0.8));
-      const tooltipBits = [u.name, '耐力 ' + u.sta + '/' + u.maxSta, E.coordLabel(u.r, u.c)];
+      const tooltipBits = [u.name, '耐力 ' + u.sta + '/' + u.maxSta, '观察力 ' + (u.obs || 0), '隐蔽性 ' + E.unitStealth(game, u), '高度 ' + E.heightAt(game, u.r, u.c), E.coordLabel(u.r, u.c)];
       if (u.airborne) tooltipBits.push('空中单位');
       if (u.type === 'drone') tooltipBits.push('电量 ' + u.energy + '/' + u.energyMax + '，充电桩 ' + E.coordLabel(E.DRONE_CHARGER.r, E.DRONE_CHARGER.c));
       if (jammed) tooltipBits.push('被屏蔽');
@@ -3392,6 +3683,9 @@
       body += '<div class="attack-preview-big">伤害 <strong>' + preview.damage + '</strong> <small>' + esc(bonusText) + '</small></div>';
       body += '<div class="attack-preview-row"><span>耐力变化</span><strong>' + preview.targetBefore + ' → ' + preview.targetAfter + '</strong></div>';
       if (preview.willExhaust) body += '<div class="attack-preview-warn">目标将力竭，下次近战可逮捕</div>';
+    }
+    if (preview.heightCost > 0) {
+      body += '<div class="attack-preview-row"><span>攀高攻击</span><span>消耗 ' + preview.heightCost + ' 点耐力</span></div>';
     }
 
     if (target.airborne) {
@@ -4029,6 +4323,9 @@
           '<div class="stat-cell"><span>攻击</span><strong>' + (sel.attack > 0 ? sel.attack : '—') + '</strong></div>' +
           '<div class="stat-cell"><span>射程</span><strong>' + (sel.attack > 0 ? sel.range : '—') + '</strong></div>' +
           '<div class="stat-cell"><span>视野</span><strong>' + sel.vision + '</strong></div>' +
+          '<div class="stat-cell"><span>观察力</span><strong>' + (sel.obs || 0) + '</strong></div>' +
+          '<div class="stat-cell"><span>隐蔽性</span><strong>' + E.unitStealth(game, sel) + '</strong></div>' +
+          '<div class="stat-cell"><span>地块高度</span><strong>' + E.heightAt(game, sel.r, sel.c) + '</strong></div>' +
         '</div>' +
         '<div class="ability-box ' + sel.side + '">' +
           '<strong>能力</strong>' +
@@ -4324,7 +4621,7 @@
   function startMode(mode) {
     if (game.status !== 'playing') return;
     if (!canLocalAct()) {
-      setToast('请等待对手结束行动。');
+      setToast('请等待当前行动方结束行动。');
       return;
     }
     if (!selectedId) return;
@@ -4526,7 +4823,7 @@
         return;
       }
       if (!online.connected) {
-        setToast('等待对手加入房间。');
+        setToast('等待玩家加入房间。');
         return;
       }
       if (!skipConfirm && game.log.length > 1 && game.status === 'playing') {
@@ -4576,7 +4873,7 @@
       const pick = event.target.closest('button[data-deploy-unit]');
       if (pick) {
         if (!canLocalAct()) {
-          setToast('请等待对手结束部署。');
+          setToast('请等待当前部署方结束部署。');
           return;
         }
         selectedId = pick.getAttribute('data-deploy-unit');
@@ -4587,7 +4884,7 @@
       const btn = event.target.closest('button[data-action]');
       if (!btn || btn.disabled) return;
       if (!canLocalAct()) {
-        setToast('请等待对手结束行动。');
+        setToast('请等待当前行动方结束行动。');
         return;
       }
       const action = btn.getAttribute('data-action');
@@ -4723,17 +5020,34 @@
       const btn = event.target.closest('[data-editor-terrain]');
       if (!btn) return;
       editorPaint = btn.getAttribute('data-editor-terrain');
+      editorHeightMode = false;
+      if (els.editorHeightMode) els.editorHeightMode.checked = false;
       renderEditorPalette();
+      renderEditor();
     });
     els.editorBoard.addEventListener('click', function (event) {
       const hex = event.target.closest('[data-editor-hex]');
       if (!hex || !editorDraft) return;
       readEditorDraftInputs();
       const pos = parseHex(hex.getAttribute('data-editor-hex'));
-      editorDraft.board[pos.r][pos.c] = editorPaint;
+      if (editorHeightMode) {
+        if (!editorDraft.heights) editorDraft.heights = editorDraft.board.map(function (row) { return new Array(row.length).fill(0); });
+        const raw = Number(els.editorHeightValue.value);
+        editorDraft.heights[pos.r][pos.c] = Math.max(0, Math.min(E.MAX_HEIGHT, Number.isFinite(raw) ? Math.floor(raw) : 0));
+      } else {
+        editorDraft.board[pos.r][pos.c] = editorPaint;
+      }
       renderEditor();
     });
     els.editorApplySize.addEventListener('click', applyEditorSize);
+    if (els.editorHeightMode) els.editorHeightMode.addEventListener('change', function () {
+      editorHeightMode = els.editorHeightMode.checked;
+      renderEditor();
+    });
+    if (els.editorHeightValue) els.editorHeightValue.addEventListener('change', function () {
+      if (!editorDraft) return;
+      renderEditor();
+    });
     [els.editorName, els.editorPressure, els.editorRounds, els.editorEventCards].forEach(function (input) {
       input.addEventListener('change', function () {
         if (!editorDraft) return;
@@ -4807,10 +5121,20 @@
       if (!online || online.role !== 'host' || online.started) return;
       online.hostSide = els.onlineSideSelect.value === 'workers' ? 'workers' : 'police';
       online.mySide = online.hostSide;
-      sendOnlineMessage({ type: 'lobby', hostSide: online.hostSide });
+      sendOnlineLobby(online);
       updateOnlineUi();
       render();
     });
+    if (els.onlineGuestSideSelect) {
+      els.onlineGuestSideSelect.addEventListener('change', function () {
+        if (!online || online.role !== 'guest' || online.started) return;
+        const side = els.onlineGuestSideSelect.value === 'workers' ? 'workers' : 'police';
+        online.mySide = side;
+        sendOnlineMessage({ type: 'set-side', side: side });
+        updateOnlineUi();
+        render();
+      });
+    }
     els.onlineJoinCode.addEventListener('keydown', function (event) {
       if (event.key === 'Enter') {
         event.preventDefault();

@@ -402,6 +402,15 @@
         <li>水炮车视线：若攻击者到目标之间存在一条长度等于双方六边形距离、且中途只经过可通行地形的路径，则视线通畅。所有不可通行地形都会遮挡视线。</li>
       </ul>
 
+      <h3>地形、高度与隐蔽</h3>
+      <ul>
+        <li>单位有观察力和隐蔽性。有效观察力 = 观察力 − max(0, 距离 − 1)；只有目标隐蔽性小于等于有效观察力时，才能发现该敌方单位。</li>
+        <li>灌木提高隐蔽性 +1；树林和楼房提高隐蔽性 +2。无人机等空中单位不享受地形隐蔽加成。</li>
+        <li>处于较高地块上的地面单位能看到更远的较低地块，但观察力本身不会提高。站在高处的单位仍受障碍物阻挡视线。</li>
+        <li>中间的不可通行地形本就会阻挡视线；此外，比观察者所在格高 2 层及以上的中间地块，也会阻挡低处地面单位的视线。</li>
+        <li>近战单位从较低地块攀爬高度差 2 的较高地块，或攻击高度差 2 的较高目标，会消耗 1 点耐力。高度差 3 及以上时，地面单位不能攀爬或攻击（水炮车除外）。水炮车和工程车不能攀爬高度差 2 及以上的地块；水炮车攻击不受高度差限制。</li>
+      </ul>
+
       <h3>操作</h3>
       <ul>
         <li>点击己方单位开始激活；绿色高亮格为可移动；点击红色描边敌人进行攻击。地图上只显示当前方视野内的敌人。</li>
@@ -460,11 +469,26 @@
           <input type="checkbox" id="onlineJoinSpectator">
           <span>以观战者身份加入</span>
         </label>
+        <label class="online-field" id="onlineGuestSideField" hidden>
+          <span>你的阵营</span>
+          <select id="onlineGuestSideSelect">
+            <option value="police">警察方</option>
+            <option value="workers">工人方</option>
+          </select>
+        </label>
         <div class="online-actions">
           <button class="btn btn-primary" id="onlineJoinBtn" type="button">加入房间</button>
         </div>
         <div class="online-status-line"><span class="online-dot" id="onlineJoinDot"></span><span id="onlineJoinStatus">输入房主给你的房间码。</span></div>
         <p class="online-tip">连接失败时，请检查房间码、网络和 NAT 环境。P2P 模式下房主离开会结束对局，且无法完全防止客户端修改数据。</p>
+      </section>
+      <section class="online-roster" id="onlineRoster" hidden>
+        <div class="online-roster-head">
+          <h3>房间玩家</h3>
+          <span id="onlineRosterCount"></span>
+        </div>
+        <div class="online-roster-list" id="onlineRosterList"></div>
+        <p class="online-tip">最多 12 名玩家；同一阵营的玩家共享该阵营的行动权。观战者不占玩家名额。</p>
       </section>
     </div>
     <div class="modal-foot">
@@ -539,11 +563,11 @@
             </label>
             <label class="online-field editor-size-field">
               <span>列数</span>
-              <input id="editorCols" type="number" min="6" max="13" step="1">
+              <input id="editorCols" type="number" min="6" max="72" step="1">
             </label>
             <label class="online-field editor-size-field">
               <span>行数</span>
-              <input id="editorRows" type="number" min="6" max="10" step="1">
+              <input id="editorRows" type="number" min="6" max="72" step="1">
             </label>
             <button class="btn btn-small btn-ghost" id="editorApplySize" type="button">应用尺寸</button>
           </div>
@@ -556,6 +580,17 @@
           <section class="editor-section">
             <h3>地形</h3>
             <div class="editor-palette" id="editorPalette"></div>
+          </section>
+          <section class="editor-section">
+            <h3>地块高度</h3>
+            <label class="check-row">
+              <input id="editorHeightMode" type="checkbox">
+              <span>高度绘制模式</span>
+            </label>
+            <label class="online-field">
+              <span>高度（0–9）</span>
+              <input id="editorHeightValue" type="number" min="0" max="9" step="1" value="0">
+            </label>
           </section>
           <section class="editor-section">
             <h3>规则参数</h3>

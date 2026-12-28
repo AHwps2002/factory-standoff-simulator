@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Online Capacity E2E</title>
+  <style>
+    body { margin: 0; font-family: Consolas, monospace; background: #111; color: #ddd; }
+    iframe { width: 220px; height: 160px; border: 1px solid #444; }
+    pre { padding: 12px; white-space: pre-wrap; }
+  </style>
+  <script>
+    try { localStorage.setItem('factoryStandoffLanguage', 'zh'); } catch (e) {}
+  </script>
+</head>
+<body>
+  <pre id="result">running...</pre>
+  <div style="display:flex;flex-wrap:wrap;gap:4px">
+    <iframe id="hostFrame" src="../index.html"></iframe>
+  </div>
+  <script>
+  (function () {
+    'use strict';
+    const out = document.getElementById('result');
+    const results = [];
+    const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    function log(line) { results.push(line); out.textContent = results.join('\n'); }
+    function fail(line) { log('FAIL ' + line); throw new Error(line); }
+    async function waitFor(fn, label, timeout) {
+      const end = Date.now() + (timeout || 30000);
+      while (Date.now() < end) {
+        try { if (fn()) return; } catch (e) {}
+        await sleep(100);
+      }
+      fail('timeout: ' + label);
+    }
+    function click(win, doc, selector) {
+      const el = doc.querySelector(selector);
+      if (!el) fail('missing element: ' + selector);
+      el.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true, view: win }));
+    }
+    function app(win) { return win.FactoryStandoffApp; }
+    function online(win) { return app(win).getOnline(); }
+    async function makeGuest(i) {
+      const frame = document.createElement('iframe');
+      frame.src = '../index.html';
+      frame.id = 'guest' + i;
+      document.body.appendChild(frame);
+      await waitFor(function () { return frame.contentWindow && frame.contentWindow.FactoryStandoffApp; }, 'guest app ' + i);
+      return frame;
+    }
+    async function joinGuest(frame, code) {
+      const win = frame.contentWindow;
+      const doc = win.document;
+      click(win, doc, '#onlineBtn');
+      click(win, doc, '#onlineJoinTab');
+      doc.getElementById('onlineJoinCode').value = code;
+      click(win, doc, '#onlineJoinBtn');
+    }
+    (async function () {
+      try {
+        const hostFrame = document.getElementById('hostFrame');
+        await waitFor(function () { return hostFrame.contentWindow && hostFrame.contentWindow.FactoryStandoffApp; }, 'host app');
+        const hostWin = hostFrame.contentWindow;
+        const hostDoc = hostWin.document;
+        click(hostWin, hostDoc, '#onlineBtn');
+        click(hostWin, hostDoc, '#onlineCreateBtn');
+        await waitFor(function () { return online(hostWin) && /^FS-/.test(hostDoc.getElementById('onlineRoomCode').textContent); }, 'host room code');
+        const code = hostDoc.getElementById('onlineRoomCode').textContent;
+        log('room: ' + code);
+        for (let i = 1; i <= 11; i++) {
+          const frame = await makeGuest(i);
+          await joinGuest(frame, code);
+          await waitFor(function () {
+            return online(hostWin) && online(hostWin).players.filter(function (p) { return p.open; }).length === i
+              && frame.contentWindow && online(frame.contentWindow) && online(frame.contentWindow).connected;
+          }, 'guest ' + i + ' connected', 30000);
+          log('PASS guest ' + i + ' joined');
+        }
+        log((online(hostWin).players.filter(function (p) { return p.open; }).length === 11 ? 'PASS ' : 'FAIL ') + '11 remote players connected');
+        log((hostDoc.getElementById('onlineRosterCount').textContent.indexOf('12 / 12') >= 0 ? 'PASS ' : 'FAIL ') + 'roster shows 12 / 12');
+        log((!hostDoc.getElementById('onlineStartBtn').disabled ? 'PASS ' : 'FAIL ') + 'start button enabled with 12 players');
+        const overflowFrame = await makeGuest(12);
+        await joinGuest(overflowFrame, code);
+        await sleep(5000);
+        log((online(hostWin).players.filter(function (p) { return p.open; }).length === 11 ? 'PASS ' : 'FAIL ') + '12th remote player rejected');
+        log(((online(hostWin).message || '').indexOf('已满') >= 0 ? 'PASS ' : 'FAIL ') + 'host reports room full');
+        const failed = results.some(function (line) { return line.indexOf('FAIL') === 0; });
+        log(failed ? 'CAPACITY_E2E_FAIL' : 'CAPACITY_E2E_PASS');
+      } catch (err) {
+        log('CAPACITY_E2E_FAIL: ' + (err && err.message ? err.message : err));
+      }
+    })();
+  })();
+  </script>
+</body>
+</html>

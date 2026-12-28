@@ -17,6 +17,7 @@
   <div style="display:flex;gap:8px">
     <iframe id="hostFrame" src="../index.html"></iframe>
     <iframe id="guestFrame" src="../index.html"></iframe>
+    <iframe id="guest2Frame" src="../index.html"></iframe>
     <iframe id="spectatorFrame" src="../index.html"></iframe>
   </div>
   <script>
@@ -26,6 +27,7 @@
     const results = [];
     const hostFrame = document.getElementById('hostFrame');
     const guestFrame = document.getElementById('guestFrame');
+    const guest2Frame = document.getElementById('guest2Frame');
     const spectatorFrame = document.getElementById('spectatorFrame');
     const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
     function log(line) { results.push(line); out.textContent = results.join('\n'); }
@@ -67,16 +69,20 @@
     window.addEventListener('load', async function () {
       let hostWin = null;
       let guestWin = null;
+      let guest2Win = null;
       let spectatorWin = null;
       try {
         await waitFor(function () { return hostFrame.contentWindow && hostFrame.contentWindow.FactoryStandoffApp; }, 'host app');
         await waitFor(function () { return guestFrame.contentWindow && guestFrame.contentWindow.FactoryStandoffApp; }, 'guest app');
+        await waitFor(function () { return guest2Frame.contentWindow && guest2Frame.contentWindow.FactoryStandoffApp; }, 'second guest app');
         await waitFor(function () { return spectatorFrame.contentWindow && spectatorFrame.contentWindow.FactoryStandoffApp; }, 'spectator app');
         hostWin = hostFrame.contentWindow;
         guestWin = guestFrame.contentWindow;
+        guest2Win = guest2Frame.contentWindow;
         spectatorWin = spectatorFrame.contentWindow;
         const hostDoc = hostWin.document;
         let guestDoc = guestWin.document;
+        const guest2Doc = guest2Win.document;
         const spectatorDoc = spectatorWin.document;
 
         click(hostWin, hostDoc, '#onlineBtn');
@@ -84,6 +90,9 @@
         await waitFor(function () { return online(hostWin) && /^FS-/.test(hostDoc.getElementById('onlineRoomCode').textContent); }, 'host room code');
         const code = hostDoc.getElementById('onlineRoomCode').textContent;
         log('room: ' + code);
+        const initialSide = hostDoc.getElementById('onlineSideSelect');
+        initialSide.value = 'police';
+        initialSide.dispatchEvent(new hostWin.Event('change', { bubbles: true }));
 
         click(guestWin, guestDoc, '#onlineBtn');
         click(guestWin, guestDoc, '#onlineJoinTab');
@@ -91,16 +100,45 @@
         click(guestWin, guestDoc, '#onlineJoinBtn');
         await waitFor(function () { return online(hostWin) && online(guestWin) && online(hostWin).connected && online(guestWin).connected; }, 'guests connected', 30000);
         check('both peers connected', true);
+        await waitFor(function () { return online(guestWin).mySide === 'workers' && online(hostWin).mySide === 'police'; }, 'initial sides', 10000);
         check('guest assigned the opposite side', online(guestWin).mySide === 'workers' && online(hostWin).mySide === 'police');
+
+        click(guest2Win, guest2Doc, '#onlineBtn');
+        click(guest2Win, guest2Doc, '#onlineJoinTab');
+        guest2Doc.getElementById('onlineJoinCode').value = code;
+        click(guest2Win, guest2Doc, '#onlineJoinBtn');
+        await waitFor(function () {
+          return online(hostWin) && online(hostWin).players.length === 2
+            && online(guest2Win) && online(guest2Win).connected && online(guest2Win).mySide;
+        }, 'second guest connected', 30000);
+        check('second guest joins as another player', online(guest2Win).mySide === 'workers'
+          && online(hostWin).players.filter(function (player) { return player.open; }).length === 2);
+        check('player roster shows the 12-player capacity', hostDoc.getElementById('onlineRosterCount').textContent.indexOf('3 / 12') >= 0);
 
         const sideSelect = hostDoc.getElementById('onlineSideSelect');
         sideSelect.value = 'workers';
         sideSelect.dispatchEvent(new hostWin.Event('change', { bubbles: true }));
-        await waitFor(function () { return online(guestWin).mySide === 'police' && online(hostWin).mySide === 'workers'; }, 'lobby side switch', 10000);
+        await waitFor(function () { return online(guestWin).mySide === 'workers' && online(hostWin).mySide === 'workers'; }, 'host side change', 10000);
+        check('host side change does not reassign guest', true);
+
+        const guestSideSelect = guestDoc.getElementById('onlineGuestSideSelect');
+        guestSideSelect.value = 'police';
+        guestSideSelect.dispatchEvent(new guestWin.Event('change', { bubbles: true }));
+        await waitFor(function () {
+          return online(guestWin).mySide === 'police'
+            && online(hostWin).players.some(function (player) { return player.id === online(guestWin).myId && player.side === 'police'; });
+        }, 'guest side change', 10000);
+        check('guest can set own side', true);
+
         sideSelect.value = 'police';
         sideSelect.dispatchEvent(new hostWin.Event('change', { bubbles: true }));
-        await waitFor(function () { return online(guestWin).mySide === 'workers' && online(hostWin).mySide === 'police'; }, 'lobby side switch back', 10000);
-        check('lobby side selection propagates to guest', true);
+        guestSideSelect.value = 'workers';
+        guestSideSelect.dispatchEvent(new guestWin.Event('change', { bubbles: true }));
+        await waitFor(function () {
+          return online(hostWin).mySide === 'police' && online(guestWin).mySide === 'workers'
+            && online(hostWin).players.some(function (player) { return player.id === online(guestWin).myId && player.side === 'workers'; });
+        }, 'sides realign', 10000);
+        check('host and guest can choose opposing sides', true);
 
         click(spectatorWin, spectatorDoc, '#onlineBtn');
         click(spectatorWin, spectatorDoc, '#onlineJoinTab');
@@ -126,6 +164,7 @@
         }, 'game start', 15000);
         await sleep(500);
         check('both players have the same opening state', sig(hostWin) === sig(guestWin));
+        check('second player receives the opening state', sig(hostWin) === sig(guest2Win));
         check('spectator receives the same opening state', sig(hostWin) === sig(spectatorWin));
         check('spectator gets the full-board view', spectatorDoc.getElementById('visionSide').textContent === '全局观战视角');
         check('spectator cannot act', spectatorDoc.getElementById('endPhaseBtn').disabled === true
@@ -144,7 +183,7 @@
         check('guest sees worker-side fog during police phase', guestDoc.getElementById('visionSide').textContent === '工人方视野'
           && app(guestWin).getState().phase === 'police');
         check('guest cannot end the police phase', guestDoc.getElementById('endPhaseBtn').disabled === true
-          && guestDoc.getElementById('endPhaseBtn').textContent === '等待对手行动');
+          && guestDoc.getElementById('endPhaseBtn').textContent === '等待另一阵营行动');
 
         click(hostWin, hostDoc, '#endPhaseBtn');
         await waitFor(function () { return app(hostWin).getState().phase === 'workers' && app(guestWin).getState().phase === 'workers'; }, 'worker phase');
@@ -160,7 +199,16 @@
           && app(hostWin).getState().units.some(function (u) { return u.id === 'w-worker-1' && u.r === 2 && u.c === 1; }); }, 'guest move broadcast', 10000);
         await sleep(200);
         check('guest move is broadcast to host', sig(hostWin) === sig(guestWin));
+        check('guest move is broadcast to second player', sig(hostWin) === sig(guest2Win));
         check('guest move is broadcast to spectator', sig(hostWin) === sig(spectatorWin));
+
+        click(guest2Win, guest2Doc, '[data-unit="w-worker-2"]');
+        click(guest2Win, guest2Doc, '.hex-group[data-hex="2,3"]');
+        await waitFor(function () { return app(hostWin).getState().units.some(function (u) { return u.id === 'w-worker-2' && u.r === 2 && u.c === 3; })
+          && app(guestWin).getState().units.some(function (u) { return u.id === 'w-worker-2' && u.r === 2 && u.c === 3; }); }, 'second player move broadcast', 10000);
+        await sleep(200);
+        check('second player can act for the shared side', sig(hostWin) === sig(guest2Win));
+        check('second player move reaches host and first player', sig(hostWin) === sig(guestWin) && sig(hostWin) === sig(spectatorWin));
 
         click(guestWin, guestDoc, '#endPhaseBtn');
         await waitFor(function () { return app(hostWin).getState().phase === 'police' && app(hostWin).getState().round === 2
@@ -173,14 +221,17 @@
           && app(guestWin).getState().pressure === 0);
 
         const guestSession = online(guestWin);
+        const playersBeforeDisconnect = online(hostWin).players.length;
         guestSession.conn.close();
-        await waitFor(function () { return online(hostWin) && online(guestWin) && !online(hostWin).connected && !online(guestWin).connected; }, 'disconnect detected', 10000);
-        check('disconnect is detected on both sides', true);
+        await waitFor(function () { return online(hostWin) && online(guestWin) && !online(guestWin).connected
+          && online(hostWin).players.length === playersBeforeDisconnect - 1; }, 'disconnect detected', 10000);
+        check('disconnect is detected and removed from the room', true);
         click(guestWin, guestDoc, '#onlineBtn');
         const reconnectBtn = guestDoc.getElementById('onlineReconnectBtn');
         check('guest reconnect button is shown', reconnectBtn.offsetParent !== null || !reconnectBtn.hidden);
         click(guestWin, guestDoc, '#onlineReconnectBtn');
-        await waitFor(function () { return online(hostWin).connected && online(guestWin).connected; }, 'reconnect', 30000);
+        await waitFor(function () { return online(hostWin).connected && online(guestWin).connected
+          && online(hostWin).players.length === playersBeforeDisconnect; }, 'reconnect', 30000);
         await sleep(800);
         check('reconnect resumes the same game state', sig(hostWin) === sig(guestWin));
 
@@ -193,17 +244,19 @@
         check('spectator also receives rematch state', sig(hostWin) === sig(spectatorWin));
 
         const roomCode = online(hostWin).roomCode;
+        const playersBeforeReload = online(hostWin).players.length;
         guestWin.location.reload();
         await sleep(1200);
         guestWin = guestFrame.contentWindow;
         guestDoc = guestWin.document;
         await waitFor(function () { return guestWin.FactoryStandoffApp; }, 'guest reload', 15000);
-        await waitFor(function () { return online(hostWin) && !online(hostWin).connected; }, 'host sees guest leave after reload', 15000);
+        await waitFor(function () { return online(hostWin) && online(hostWin).players.length === playersBeforeReload - 1; }, 'host sees guest leave after reload', 15000);
         click(guestWin, guestDoc, '#onlineBtn');
         click(guestWin, guestDoc, '#onlineJoinTab');
         guestDoc.getElementById('onlineJoinCode').value = 'FS-' + roomCode;
         click(guestWin, guestDoc, '#onlineJoinBtn');
-        await waitFor(function () { return online(hostWin).connected && online(guestWin) && online(guestWin).connected && online(guestWin).started; }, 'guest rejoin after refresh', 30000);
+        await waitFor(function () { return online(hostWin).connected && online(guestWin) && online(guestWin).connected && online(guestWin).started
+          && online(hostWin).players.length === playersBeforeReload; }, 'guest rejoin after refresh', 30000);
         await sleep(600);
         check('guest can refresh and rejoin the ongoing game', sig(hostWin) === sig(guestWin) && app(guestWin).getState().round === 1);
         check('spectator keeps watching after guest reconnect', sig(hostWin) === sig(spectatorWin));

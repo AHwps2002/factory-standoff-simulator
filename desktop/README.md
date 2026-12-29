@@ -17,7 +17,7 @@ Open:
 
 The distribution zip is:
 
-`webview2/dist/Factory-Standoff-Simulator-0.34.0-win32-x64.zip`
+`webview2/dist/Factory-Standoff-Simulator-0.34.1-win32-x64.zip`
 
 The executable is signed with an Authenticode certificate (`CN=Factory Standoff Simulator, O=AHwps2002`) and shows the publisher as **Factory Standoff Simulator**. The certificate is self-signed; on a machine that has never trusted it, run `Install-PublisherCertificate.ps1` from the distribution folder once (current-user trust, no administrator rights) to avoid the “Unknown publisher” prompt.
 

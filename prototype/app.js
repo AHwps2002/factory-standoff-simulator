@@ -17,6 +17,120 @@
     return ORIGIN_Y + (rows - 1) * 1.5 * HEX_SIZE + 59;
   }
 
+  const OBLIQUE_SKEW_X = 0.353553;
+  const OBLIQUE_SCALE_Y = 0.353553;
+  const OBLIQUE_HEIGHT = 7;
+  const OBLIQUE_MIN_Y = -45;
+
+  function boardViewDimensions(cols, rows) {
+    if (boardStyle !== '2.5d') {
+      return { width: boardViewWidth(cols), height: boardViewHeight(rows), minY: 0 };
+    }
+    const yMax = (rows - 1) * 1.5 * HEX_SIZE;
+    const width = boardViewWidth(cols) + yMax * OBLIQUE_SKEW_X;
+    const bottom = ORIGIN_Y + yMax * OBLIQUE_SCALE_Y + 75;
+    return { width: width, height: bottom - OBLIQUE_MIN_Y, minY: OBLIQUE_MIN_Y };
+  }
+
+  function boardViewBox(cols, rows) {
+    const dims = boardViewDimensions(cols, rows);
+    return '0 ' + dims.minY.toFixed(2) + ' ' + dims.width.toFixed(2) + ' ' + dims.height.toFixed(2);
+  }
+
+  function obliqueProject(x, y, z) {
+    const bx = x - ORIGIN_X;
+    const by = y - ORIGIN_Y;
+    return {
+      x: ORIGIN_X + bx + by * OBLIQUE_SKEW_X,
+      y: ORIGIN_Y + by * OBLIQUE_SCALE_Y - (z || 0) * OBLIQUE_HEIGHT
+    };
+  }
+
+  function hexCornerPoints(center) {
+    const points = [];
+    for (let i = 0; i < 6; i++) {
+      const angle = (Math.PI / 180) * (60 * i - 90);
+      points.push({
+        x: center.x + HEX_SIZE * Math.cos(angle),
+        y: center.y + HEX_SIZE * Math.sin(angle)
+      });
+    }
+    return points;
+  }
+
+  function projectedHexPoints(r, c, z) {
+    return hexCornerPoints(centerFor(r, c)).map(function (point) {
+      return obliqueProject(point.x, point.y, z || 0);
+    });
+  }
+
+  function pointsAttribute(points) {
+    return points.map(function (point) {
+      return point.x.toFixed(2) + ',' + point.y.toFixed(2);
+    }).join(' ');
+  }
+
+  function obliqueSideHtml(r, c, height, terrainId) {
+    if (!height) return '';
+    const base = projectedHexPoints(r, c, 0);
+    const top = projectedHexPoints(r, c, height);
+    const color = MINIMAP_COLORS[terrainId] || '#3a424a';
+    let html = '';
+    for (let i = 0; i < 6; i++) {
+      const j = (i + 1) % 6;
+      html += '<polygon class="hex-side" points="' +
+        pointsAttribute([base[i], base[j], top[j], top[i]]) +
+        '" fill="' + color + '" fill-opacity="0.92" stroke="rgba(0,0,0,0.28)" stroke-width="0.7"/>';
+    }
+    return html;
+  }
+
+  function terrainModelHtml(terrainId, center) {
+    const inner = {
+      building: '<ellipse class="terrain-model-shadow" cx="0" cy="12" rx="31" ry="10"/>' +
+        '<rect class="terrain-model-wall" x="-27" y="-26" width="54" height="37" rx="2"/>' +
+        '<path class="terrain-model-roof" d="M-31 -26 L0 -42 L31 -26 Z"/>' +
+        '<rect class="terrain-model-window" x="-20" y="-15" width="13" height="9"/>' +
+        '<rect class="terrain-model-window" x="7" y="-15" width="13" height="9"/>' +
+        '<path class="terrain-model-edge" d="M-19 -6V4M19 -6V4"/>',
+      house: '<ellipse class="terrain-model-shadow" cx="0" cy="11" rx="25" ry="8"/>' +
+        '<rect class="terrain-model-wall house" x="-20" y="-18" width="40" height="28" rx="2"/>' +
+        '<path class="terrain-model-roof house" d="M-25 -18 L0 -33 L25 -18 Z"/>' +
+        '<rect class="terrain-model-window" x="-12" y="-10" width="10" height="8"/>' +
+        '<rect class="terrain-model-window" x="3" y="-10" width="10" height="8"/>',
+      wall: '<ellipse class="terrain-model-shadow" cx="0" cy="9" rx="28" ry="7"/>' +
+        '<path class="terrain-model-wall wall" d="M-29 6V-17H29V6Z"/>' +
+        '<path class="terrain-model-edge" d="M-29 -7H29M-14 -17V6M0 -17V6M14 -17V6"/>',
+      barricade: '<ellipse class="terrain-model-shadow" cx="0" cy="8" rx="27" ry="7"/>' +
+        '<path class="terrain-model-wall barricade" d="M-27 5V-8H27V5Z"/>' +
+        '<path class="terrain-model-stripe" d="M-21 -8L-15 5M-7 -8L-1 5M7 -8L13 5M21 -8L27 5"/>',
+      wire: '<path class="terrain-model-fence" d="M-25 6V-20M-9 6V-25M9 6V-25M25 6V-20"/>' +
+        '<path class="terrain-model-wire" d="M-27 -16Q0 -28 27 -16M-27 -8Q0 -19 27 -8"/>' +
+        '<path class="terrain-model-wire" d="M-25 -22L25 -22M-25 -13L25 -13"/>',
+      shutter: '<ellipse class="terrain-model-shadow" cx="0" cy="9" rx="24" ry="7"/>' +
+        '<path class="terrain-model-wall shutter" d="M-22 5V-29H22V5Z"/>' +
+        '<path class="terrain-model-edge" d="M-22 -17H22M-22 -6H22M0 -29V5"/>',
+      forest: '<ellipse class="terrain-model-shadow" cx="0" cy="10" rx="28" ry="8"/>' +
+        '<path class="terrain-model-trunk" d="M-16 8V-13M0 9V-17M16 8V-12"/>' +
+        '<path class="terrain-model-canopy" d="M-16 -13C-27 -15-29 -28-17 -31C-17 -41-2 -43 0 -32C10 -40 21 -32 17 -23C28 -19 24 -7 13 -8C5 1-7-1-16 -13Z"/>',
+      bush: '<ellipse class="terrain-model-shadow" cx="0" cy="8" rx="25" ry="7"/>' +
+        '<ellipse class="terrain-model-bush" cx="-14" cy="-3" rx="13" ry="11"/>' +
+        '<ellipse class="terrain-model-bush" cx="4" cy="-8" rx="15" ry="13"/>' +
+        '<ellipse class="terrain-model-bush" cx="17" cy="0" rx="11" ry="9"/>',
+      charger: '<ellipse class="terrain-model-shadow" cx="0" cy="9" rx="18" ry="6"/>' +
+        '<rect class="terrain-model-charger-post" x="-6" y="-25" width="12" height="34" rx="4"/>' +
+        '<circle class="terrain-model-charger-light" cx="0" cy="-29" r="8"/>' +
+        '<path class="terrain-model-charger-bolt" d="M1 -34L-5 -27H1L-2 -21L6 -29H0Z"/>',
+      gap: '<ellipse class="terrain-model-shadow" cx="0" cy="7" rx="24" ry="6"/>' +
+        '<path class="terrain-model-wall gap" d="M-26 5V-9L-8 -5V5ZM8 -5L26 -9V5H8Z"/>',
+      gate: '<path class="terrain-model-fence" d="M-25 6V-20M25 6V-20"/>' +
+        '<path class="terrain-model-wire" d="M-25 -13H25M-25 -5H25"/>'
+    }[terrainId];
+    if (!inner) return '';
+    return '<g class="terrain-model ' + terrainId + '" pointer-events="none" transform="translate(' +
+      center.x.toFixed(1) + ',' + center.y.toFixed(1) + ') scale(0.82)">' + inner + '</g>';
+  }
+
   const UNIT_ICON_TEMPLATES = ['工', '组', '信', '警', '水', '屏', '械', '机', '盾', '犬', '骑', '医', '狙', '爆', '消', '记', '志', '无'];
   const ABILITY_ICON_TEMPLATES = ['🧱', '🔗', '📣', '💦', '📡', '🛠', '🔌', '🛰', '⚔', '🛡', '🎯', '💥', '🚑', '🚫', '⭐', '⏹'];
   const EVENT_CARD_ICON_TEMPLATES = ['★', '📣', '📻', '💧', '🛠', '🔌', '🛰', '⚔', '🛡', '💥', '📰', '🤝', '🚨', '🎯', '📊', '🧰'];
@@ -1599,8 +1713,13 @@
     const scroll = els.boardScroll;
     const beforeX = scroll.scrollWidth ? (scroll.scrollLeft + scroll.clientWidth / 2) / scroll.scrollWidth : 0.5;
     const beforeY = scroll.scrollHeight ? (scroll.scrollTop + scroll.clientHeight / 2) / scroll.scrollHeight : 0.5;
-    els.board.style.height = (gameZoom * 100) + '%';
-    els.board.style.width = 'auto';
+    if (boardStyle === '2.5d') {
+      els.board.style.width = (gameZoom * 100) + '%';
+      els.board.style.height = 'auto';
+    } else {
+      els.board.style.height = (gameZoom * 100) + '%';
+      els.board.style.width = 'auto';
+    }
     els.board.style.maxWidth = 'none';
     updatePanCursor(scroll);
     scroll.scrollLeft = Math.max(0, beforeX * scroll.scrollWidth - scroll.clientWidth / 2);
@@ -1617,7 +1736,13 @@
     const scroll = els.editorBoardScroll;
     const beforeX = scroll.scrollWidth ? (scroll.scrollLeft + scroll.clientWidth / 2) / scroll.scrollWidth : 0.5;
     const beforeY = scroll.scrollHeight ? (scroll.scrollTop + scroll.clientHeight / 2) / scroll.scrollHeight : 0.5;
-    els.editorBoard.style.width = (editorZoom * 100) + '%';
+    if (boardStyle === '2.5d') {
+      els.editorBoard.style.width = (editorZoom * 100) + '%';
+      els.editorBoard.style.height = 'auto';
+    } else {
+      els.editorBoard.style.height = (editorZoom * 100) + '%';
+      els.editorBoard.style.width = 'auto';
+    }
     els.editorBoard.style.maxWidth = 'none';
     updatePanCursor(scroll);
     scroll.scrollLeft = Math.max(0, beforeX * scroll.scrollWidth - scroll.clientWidth / 2);
@@ -3061,31 +3186,38 @@
     const zones = editorZones();
     const workerZone = new Set((zones.workers || []).map(function (p) { return p.r + ',' + p.c; }));
     const policeZone = new Set((zones.police || []).map(function (p) { return p.r + ',' + p.c; }));
-    const w = boardViewWidth(cols);
-    const h = boardViewHeight(rows);
-    els.editorBoard.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    const dims = boardViewDimensions(cols, rows);
+    const w = dims.width;
+    const h = dims.height;
+    const is25d = boardStyle === '2.5d';
+    els.editorBoard.setAttribute('viewBox', boardViewBox(cols, rows));
     const parts = [patternDefinitions(), '<rect x="0" y="0" width="' + w + '" height="' + h + '" fill="transparent"/>'];
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const terrain = board[r][c];
         const t = E.TERRAIN[terrain];
-        const center = centerFor(r, c);
-        const points = hexPoints(center.x, center.y);
+        const height = editorDraft.heights && editorDraft.heights[r] ? editorDraft.heights[r][c] : 0;
+        const flatCenter = centerFor(r, c);
+        const center = is25d ? obliqueProject(flatCenter.x, flatCenter.y, height) : flatCenter;
+        const points = is25d ? pointsAttribute(projectedHexPoints(r, c, height)) : hexPoints(flatCenter.x, flatCenter.y);
         const isCharger = terrain === 'charger';
         const zoneKey = r + ',' + c;
         const isWorkerZone = workerZone.has(zoneKey);
         const isPoliceZone = policeZone.has(zoneKey);
-        const height = editorDraft.heights && editorDraft.heights[r] ? editorDraft.heights[r][c] : 0;
         parts.push(
-          '<g class="hex-group editor-hex" data-editor-hex="' + r + ',' + c + '">',
+          '<g class="hex-group editor-hex' + (is25d ? ' oblique' : '') + '" data-editor-hex="' + r + ',' + c + '">',
           '<title>点击绘制' + t.name + ' · ' + E.coordLabel(r, c) + ' · 高度 ' + height + (isWorkerZone ? ' · 工人部署区' : (isPoliceZone ? ' · 警察部署区' : '')) + '</title>',
+          is25d ? obliqueSideHtml(r, c, height, terrain) : '',
           '<polygon class="hex-base" points="' + points + '" fill="url(#pat-' + terrain + ')"/>',
           isWorkerZone ? '<polygon class="editor-zone workers" points="' + points + '"/>' : '',
           isPoliceZone ? '<polygon class="editor-zone police" points="' + points + '"/>' : '',
-          '<text class="coord-label" x="' + center.x.toFixed(1) + '" y="' + (center.y - 33).toFixed(1) + '">' + E.coordLabel(r, c) + '</text>',
-          '<text class="terrain-label" x="' + center.x.toFixed(1) + '" y="' + (center.y + 35).toFixed(1) + '">' + (TERRAIN_GLYPH[terrain] || '?') + '</text>',
-          height > 0 ? '<text class="height-label" x="' + (center.x + 27).toFixed(1) + '" y="' + (center.y - 17).toFixed(1) + '">H' + height + '</text>' : '',
-          isCharger ? '<circle class="charger-ring" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" r="30"/><text class="charger-mark" x="' + center.x.toFixed(1) + '" y="' + center.y.toFixed(1) + '">充</text>' : '',
+          is25d ? terrainModelHtml(terrain, center) : '',
+          '<text class="coord-label" x="' + center.x.toFixed(1) + '" y="' + (center.y - (is25d ? 22 : 33)).toFixed(1) + '">' + E.coordLabel(r, c) + '</text>',
+          '<text class="terrain-label" x="' + center.x.toFixed(1) + '" y="' + (center.y + (is25d ? 20 : 35)).toFixed(1) + '">' + (TERRAIN_GLYPH[terrain] || '?') + '</text>',
+          height > 0 ? '<text class="height-label" x="' + (center.x + (is25d ? 19 : 27)).toFixed(1) + '" y="' + (center.y - (is25d ? 12 : 17)).toFixed(1) + '">H' + height + '</text>' : '',
+          isCharger ? (is25d
+            ? '<ellipse class="charger-ring" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" rx="24" ry="10"/><text class="charger-mark" x="' + center.x.toFixed(1) + '" y="' + (center.y + 4).toFixed(1) + '">充</text>'
+            : '<circle class="charger-ring" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" r="30"/><text class="charger-mark" x="' + center.x.toFixed(1) + '" y="' + center.y.toFixed(1) + '">充</text>') : '',
           '</g>'
         );
       }
@@ -4764,8 +4896,13 @@
   }
 
   function setBoardStyle(style) {
+    const previous = boardStyle;
     applyBoardStyle(style);
     try { localStorage.setItem('factoryStandoffBoardStyle', boardStyle); } catch (err) {}
+    if (previous !== boardStyle) {
+      if (game) render();
+      if (editorDraft) renderEditor();
+    }
   }
 
   function loadBoardStyle() {
@@ -4959,9 +5096,11 @@
   }
 
   function renderBoard() {
-    const boardW = boardViewWidth(game.cols);
-    const boardH = boardViewHeight(game.rows);
-    els.board.setAttribute('viewBox', '0 0 ' + boardW + ' ' + boardH);
+    const boardDims = boardViewDimensions(game.cols, game.rows);
+    const boardW = boardDims.width;
+    const boardH = boardDims.height;
+    const is25d = boardStyle === '2.5d';
+    els.board.setAttribute('viewBox', boardViewBox(game.cols, game.rows));
     const canAct = canLocalAct() && game.status === 'playing';
     const sel = canAct ? selectedUnit() : null;
     const deployMode = game.stage === 'deploy';
@@ -5006,13 +5145,15 @@
       for (let c = 0; c < game.cols; c++) {
         const terrainId = game.board[r][c];
         const t = E.TERRAIN[terrainId];
-        const center = centerFor(r, c);
-        const points = hexPoints(center.x, center.y);
+        const height = E.heightAt(game, r, c);
+        const flatCenter = centerFor(r, c);
+        const center = is25d ? obliqueProject(flatCenter.x, flatCenter.y, height) : flatCenter;
+        const points = is25d ? pointsAttribute(projectedHexPoints(r, c, height)) : hexPoints(flatCenter.x, flatCenter.y);
+        const sideHtml = is25d ? obliqueSideHtml(r, c, height, terrainId) : '';
         const key = r + ',' + c;
         const overlays = [];
         const build = buildByKey.get(key);
         const charger = terrainId === 'charger';
-        const height = E.heightAt(game, r, c);
 
         if (!visibleHexes.has(key)) overlays.push('fog');
         if (build) overlays.push(build.failed ? 'build failed' : 'build');
@@ -5050,18 +5191,23 @@
         if (deployMode && deployKeys.has(key)) titleBits.push('可部署');
 
         const chargerHtml = charger
-          ? '<circle class="charger-ring" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" r="30"/>' +
-            '<text class="charger-mark" x="' + center.x.toFixed(1) + '" y="' + center.y.toFixed(1) + '">充</text>'
+          ? (is25d
+            ? '<ellipse class="charger-ring" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" rx="24" ry="10"/>' +
+              '<text class="charger-mark" x="' + center.x.toFixed(1) + '" y="' + (center.y + 4).toFixed(1) + '">充</text>'
+            : '<circle class="charger-ring" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" r="30"/>' +
+              '<text class="charger-mark" x="' + center.x.toFixed(1) + '" y="' + center.y.toFixed(1) + '">充</text>')
           : '';
 
         parts.push(
-          '<g class="hex-group" data-hex="' + key + '">',
+          '<g class="hex-group' + (is25d ? ' oblique' : '') + '" data-hex="' + key + '">',
           '<title>' + esc(titleBits.join(' · ') + '。' + t.desc) + '</title>',
+          sideHtml,
           '<polygon class="hex-base" points="' + points + '" fill="url(#pat-' + terrainId + ')"/>',
           overlayHtml,
-          '<text class="coord-label" x="' + center.x.toFixed(1) + '" y="' + (center.y - 33).toFixed(1) + '">' + E.coordLabel(r, c) + '</text>',
-          '<text class="terrain-label" x="' + center.x.toFixed(1) + '" y="' + (center.y + 35).toFixed(1) + '">' + TERRAIN_GLYPH[terrainId] + '</text>',
-          height > 0 ? '<text class="height-label" x="' + (center.x + 27).toFixed(1) + '" y="' + (center.y - 17).toFixed(1) + '">H' + height + '</text>' : '',
+          is25d ? terrainModelHtml(terrainId, center) : '',
+          '<text class="coord-label" x="' + center.x.toFixed(1) + '" y="' + (center.y - (is25d ? 22 : 33)).toFixed(1) + '">' + E.coordLabel(r, c) + '</text>',
+          '<text class="terrain-label" x="' + center.x.toFixed(1) + '" y="' + (center.y + (is25d ? 20 : 35)).toFixed(1) + '">' + TERRAIN_GLYPH[terrainId] + '</text>',
+          height > 0 ? '<text class="height-label" x="' + (center.x + (is25d ? 19 : 27)).toFixed(1) + '" y="' + (center.y - (is25d ? 12 : 17)).toFixed(1) + '">H' + height + '</text>' : '',
           chargerHtml,
           '</g>'
         );
@@ -5077,12 +5223,16 @@
     });
     renderable.forEach(function (u) {
       if (u.type !== 'jammer') return;
-      const center = centerFor(u.r, u.c);
+      const flatCenter = centerFor(u.r, u.c);
+      const center = is25d ? obliqueProject(flatCenter.x, flatCenter.y, E.heightAt(game, u.r, u.c)) : flatCenter;
       const radius = E.JAM_RADIUS * SQRT3 * HEX_SIZE;
       parts.push(
         '<g class="jammer-aura' + (u.id === selectedId ? ' selected' : '') + '" pointer-events="none">' +
-          '<circle class="jammer-aura-fill" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" r="' + radius.toFixed(1) + '"/>' +
-          '<circle class="jammer-aura-ring" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" r="' + radius.toFixed(1) + '"/>' +
+          (is25d
+            ? '<ellipse class="jammer-aura-fill" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" rx="' + radius.toFixed(1) + '" ry="' + (radius * 0.58).toFixed(1) + '"/>' +
+              '<ellipse class="jammer-aura-ring" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" rx="' + radius.toFixed(1) + '" ry="' + (radius * 0.58).toFixed(1) + '"/>'
+            : '<circle class="jammer-aura-fill" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" r="' + radius.toFixed(1) + '"/>' +
+              '<circle class="jammer-aura-ring" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" r="' + radius.toFixed(1) + '"/>') +
         '</g>'
       );
     });
@@ -5099,7 +5249,10 @@
     });
 
     visibleUnits.forEach(function (u) {
-      const baseCenter = centerFor(u.r, u.c);
+      const flatBaseCenter = centerFor(u.r, u.c);
+      const baseCenter = is25d
+        ? obliqueProject(flatBaseCenter.x, flatBaseCenter.y, E.heightAt(game, u.r, u.c))
+        : flatBaseCenter;
       const vehicle = isVehicle(u);
       const jammed = u.type === 'info' && E.isJammed(game, u);
       const vulnerable = E.getVulnerability(game, u.id);
@@ -5183,6 +5336,13 @@
       }
 
       const iconScale = u.airborne && sharedAir ? 0.5 : (u.airborne ? 0.68 : (vehicle ? 0.86 : 0.8));
+      let stand = '';
+      if (is25d) {
+        stand = u.airborne
+          ? '<ellipse class="unit-base air" cx="0" cy="20" rx="16" ry="5"/><path class="unit-altitude" d="M0 16V-2"/>'
+          : '<ellipse class="unit-base" cx="0" cy="20" rx="22" ry="8"/>' +
+            '<path class="unit-stand" d="M-15 18Q-12 -10 0 -16Q12 -10 15 18Q0 24 -15 18Z"/>';
+      }
       const tooltipBits = [u.name, '耐力 ' + u.sta + '/' + u.maxSta, '观察力 ' + (u.obs || 0), '隐蔽性 ' + E.unitStealth(game, u), '高度 ' + E.heightAt(game, u.r, u.c), E.coordLabel(u.r, u.c)];
       if (owner) tooltipBits.push('操控者 ' + (owner.name || '玩家') + '（P' + (ownerIndex + 1) + '）');
       if (u.airborne) tooltipBits.push('空中单位');
@@ -5193,8 +5353,9 @@
       if (vulnerable.surrounded) tooltipBits.push('围攻：受到的伤害 +1');
 
       parts.push(
-        '<g class="' + classes.join(' ') + '" data-unit="' + u.id + '" data-owner="' + esc(u.ownerId || '') + '" data-hex="' + u.r + ',' + u.c + '" style="--player-fill:' + unitColor.fill + ';--player-stroke:' + unitColor.stroke + ';--player-ink:' + unitColor.ink + '" transform="translate(' + center.x.toFixed(1) + ',' + center.y.toFixed(1) + ')">',
+        '<g class="' + classes.join(' ') + (is25d ? ' oblique' : '') + '" data-unit="' + u.id + '" data-owner="' + esc(u.ownerId || '') + '" data-hex="' + u.r + ',' + u.c + '" style="--player-fill:' + unitColor.fill + ';--player-stroke:' + unitColor.stroke + ';--player-ink:' + unitColor.ink + '" transform="translate(' + center.x.toFixed(1) + ',' + center.y.toFixed(1) + ')' + (is25d ? ' scale(0.82)' : '') + '">',
         '<title>' + esc(tooltipBits.join(' · ')) + '</title>',
+        stand,
         halo,
         shape,
         unitIconGroup(u.type, iconScale, charY),
@@ -7583,7 +7744,7 @@
     game = E.createGame({ scenario: currentScenario, deployment: currentSetup.deployment });
     beginBattleRecord(currentSetup.mode || 'hotseat');
     ensurePressureBar();
-    els.board.setAttribute('viewBox', '0 0 ' + boardViewWidth(game.cols) + ' ' + boardViewHeight(game.rows));
+    els.board.setAttribute('viewBox', boardViewBox(game.cols, game.rows));
     bindEvents();
     initLanguageState();
     render();

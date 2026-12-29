@@ -5704,19 +5704,144 @@ body[data-theme="light"] .editor-swatch.active span {
   background: rgba(211, 145, 52, 0.24);
 }
 
-/* Optional 2.5D tabletop view for the game and map editor boards. */
-body[data-board-style="2.5d"] #board,
-body[data-board-style="2.5d"] #editorBoard {
-  transform: perspective(1700px) rotateX(30deg) rotateZ(-5deg) scale(1.05);
-  transform-origin: 50% 50%;
-  filter: drop-shadow(0 20px 22px rgba(0, 0, 0, 0.38));
-  transition: transform 220ms ease;
+/* Oblique 2.5D board renderer: projected prisms, terrain models and unit stands. */
+.hex-side {
+  stroke-linejoin: round;
 }
 
-body[data-board-style="2.5d"] .board-scroll,
-body[data-board-style="2.5d"] .editor-board-scroll {
-  padding: 40px 26px 72px;
-  overflow: auto;
+.terrain-model {
+  filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.3));
+}
+
+.terrain-model-shadow {
+  fill: rgba(0, 0, 0, 0.28);
+}
+
+.terrain-model-wall {
+  fill: #727a82;
+  stroke: #20272d;
+  stroke-width: 1.4;
+}
+
+.terrain-model-roof {
+  fill: #684b39;
+  stroke: #241810;
+  stroke-width: 1.4;
+}
+
+.terrain-model-wall.house {
+  fill: #b7a58a;
+}
+
+.terrain-model-roof.house {
+  fill: #754035;
+}
+
+.terrain-model-window {
+  fill: #d9c98c;
+  stroke: #2c2419;
+  stroke-width: 1;
+}
+
+.terrain-model-edge {
+  fill: none;
+  stroke: #20272d;
+  stroke-width: 1.1;
+  opacity: 0.75;
+}
+
+.terrain-model-wall.wall {
+  fill: #858d95;
+}
+
+.terrain-model-wall.barricade {
+  fill: #b7792f;
+}
+
+.terrain-model-stripe {
+  fill: none;
+  stroke: #352411;
+  stroke-width: 2;
+}
+
+.terrain-model-fence {
+  fill: none;
+  stroke: #69757e;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.terrain-model-wire {
+  fill: none;
+  stroke: #d3dbe1;
+  stroke-width: 1.2;
+  opacity: 0.8;
+}
+
+.terrain-model-wall.shutter {
+  fill: #8c6b3e;
+}
+
+.terrain-model-trunk {
+  fill: none;
+  stroke: #6c4b31;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.terrain-model-canopy {
+  fill: #2f6a3d;
+  stroke: #183a22;
+  stroke-width: 1.2;
+}
+
+.terrain-model-bush {
+  fill: #447a46;
+  stroke: #1f4427;
+  stroke-width: 1.2;
+}
+
+.terrain-model-charger-post {
+  fill: #2f6d73;
+  stroke: #163337;
+  stroke-width: 1.2;
+}
+
+.terrain-model-charger-light {
+  fill: #77e2d4;
+  opacity: 0.78;
+}
+
+.terrain-model-charger-bolt {
+  fill: #ecfffa;
+}
+
+.terrain-model-wall.gap {
+  fill: #77563e;
+}
+
+.unit-base {
+  fill: var(--player-color);
+  opacity: 0.24;
+}
+
+.unit-stand {
+  fill: var(--player-color);
+  opacity: 0.34;
+  stroke: var(--player-stroke);
+  stroke-width: 1.2;
+}
+
+.unit-altitude {
+  fill: none;
+  stroke: var(--player-color);
+  stroke-width: 1.2;
+  stroke-dasharray: 2 4;
+  opacity: 0.55;
+}
+
+body[data-board-style="2.5d"] .unit.oblique .unit-halo {
+  opacity: 0.9;
 }
 
 body[data-board-style="2.5d"] .board-wrap,
@@ -5727,3 +5852,4 @@ body[data-board-style="2.5d"] .editor-board-wrap {
 body[data-theme="light"][data-board-style="2.5d"] .board-wrap {
   background-color: #c9c3b7;
 }
+

@@ -17,24 +17,26 @@
     return ORIGIN_Y + (rows - 1) * 1.5 * HEX_SIZE + 59;
   }
 
-  const OBLIQUE_SKEW_X = 0.353553;
-  const OBLIQUE_SCALE_Y = 0.353553;
+  const OBLIQUE_SKEW_X = -0.20;
+  const OBLIQUE_SCALE_Y = 0.44;
   const OBLIQUE_HEIGHT = 7;
   const OBLIQUE_MIN_Y = -45;
 
   function boardViewDimensions(cols, rows) {
     if (boardStyle !== '2.5d') {
-      return { width: boardViewWidth(cols), height: boardViewHeight(rows), minY: 0 };
+      return { width: boardViewWidth(cols), height: boardViewHeight(rows), minX: 0, minY: 0 };
     }
     const yMax = (rows - 1) * 1.5 * HEX_SIZE;
-    const width = boardViewWidth(cols) + yMax * OBLIQUE_SKEW_X;
+    const boardW = boardViewWidth(cols);
+    const minX = Math.min(0, ORIGIN_X + yMax * OBLIQUE_SKEW_X) - 20;
+    const maxX = boardW + Math.max(0, yMax * OBLIQUE_SKEW_X);
     const bottom = ORIGIN_Y + yMax * OBLIQUE_SCALE_Y + 75;
-    return { width: width, height: bottom - OBLIQUE_MIN_Y, minY: OBLIQUE_MIN_Y };
+    return { width: maxX - minX, height: bottom - OBLIQUE_MIN_Y, minX: minX, minY: OBLIQUE_MIN_Y };
   }
 
   function boardViewBox(cols, rows) {
     const dims = boardViewDimensions(cols, rows);
-    return '0 ' + dims.minY.toFixed(2) + ' ' + dims.width.toFixed(2) + ' ' + dims.height.toFixed(2);
+    return dims.minX.toFixed(2) + ' ' + dims.minY.toFixed(2) + ' ' + dims.width.toFixed(2) + ' ' + dims.height.toFixed(2);
   }
 
   function obliqueProject(x, y, z) {
@@ -623,6 +625,30 @@
     const shapes = UNIT_ICON_SHAPES[type] || UNIT_ICON_SHAPES.worker;
     return '<g class="unit-icon" aria-hidden="true" transform="translate(0,' + (yOffset || 0) + ') scale(' + scale + ')">' +
       '<g transform="translate(-16,-16)">' + shapes + '</g>' +
+    '</g>';
+  }
+
+  function unitPieceHtml(u, vehicle, airborne) {
+    if (vehicle) {
+      return '<g class="unit-piece vehicle-piece">' +
+        '<ellipse class="piece-shadow" cx="0" cy="24" rx="23" ry="8"/>' +
+        '<ellipse class="piece-base" cx="0" cy="21" rx="19" ry="6.5"/>' +
+        '<path class="piece-body" d="M-17 20L-15 13L-15 -8L-10 -8L-10 -16L-3 -16L-3 -8L3 -8L3 -16L10 -16L10 -8L15 -8L15 13L17 20Q0 26 -17 20Z"/>' +
+        '<path class="piece-highlight" d="M-13 10L-13 -4"/>' +
+        '<circle class="piece-medallion" cx="0" cy="1" r="8.5"/>' +
+        unitIconGroup(u.type, 0.46, 1) +
+      '</g>';
+    }
+    return '<g class="unit-piece pawn-piece">' +
+      (airborne ? '<ellipse class="piece-air-ring" cx="0" cy="22" rx="23" ry="7"/><path class="piece-air-line" d="M0 22V5"/>' : '') +
+      '<ellipse class="piece-shadow" cx="0" cy="24" rx="20" ry="7"/>' +
+      '<ellipse class="piece-base" cx="0" cy="21" rx="17" ry="6"/>' +
+      '<path class="piece-body" d="M-14 18L-11 11L-8 8L-8 -2C-15 -7 -15 -17 -6 -21L-5 -23L5 -23L6 -21C15 -17 15 -7 8 -2L8 8L11 11L14 18Q0 24 -14 18Z"/>' +
+      '<ellipse class="piece-collar" cx="0" cy="-7" rx="11" ry="3"/>' +
+      '<circle class="piece-head" cx="0" cy="-28" r="7.5"/>' +
+      '<path class="piece-highlight" d="M-10 9Q-7 2 -7 -2"/>' +
+      '<circle class="piece-medallion" cx="0" cy="-15" r="8.5"/>' +
+      unitIconGroup(u.type, 0.48, -15) +
     '</g>';
   }
 
@@ -5253,8 +5279,8 @@
       parts.push(
         '<g class="jammer-aura' + (u.id === selectedId ? ' selected' : '') + '" pointer-events="none">' +
           (is25d
-            ? '<ellipse class="jammer-aura-fill" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" rx="' + radius.toFixed(1) + '" ry="' + (radius * 0.58).toFixed(1) + '"/>' +
-              '<ellipse class="jammer-aura-ring" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" rx="' + radius.toFixed(1) + '" ry="' + (radius * 0.58).toFixed(1) + '"/>'
+            ? '<ellipse class="jammer-aura-fill" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" rx="' + radius.toFixed(1) + '" ry="' + (radius * OBLIQUE_SCALE_Y).toFixed(1) + '"/>' +
+              '<ellipse class="jammer-aura-ring" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" rx="' + radius.toFixed(1) + '" ry="' + (radius * OBLIQUE_SCALE_Y).toFixed(1) + '"/>'
             : '<circle class="jammer-aura-fill" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" r="' + radius.toFixed(1) + '"/>' +
               '<circle class="jammer-aura-ring" cx="' + center.x.toFixed(1) + '" cy="' + center.y.toFixed(1) + '" r="' + radius.toFixed(1) + '"/>') +
         '</g>'
@@ -5324,49 +5350,50 @@
         halo = '<circle class="unit-halo" r="29"/>';
         shape = '<circle class="unit-shape" r="23"/>';
       }
+      if (is25d) {
+        halo = '<ellipse class="unit-halo piece-halo" cx="0" cy="22" rx="26" ry="9"/>';
+        shape = '';
+        hpY = 33;
+      }
 
       let badges = '';
+      const badgeX = is25d ? 21 : 18;
+      const badgeY = is25d ? -38 : -18;
       if (vulnerable.bonus > 0) {
         const vText = vulnerable.flanked && vulnerable.surrounded ? '夹围'
           : (vulnerable.surrounded ? '围' : '夹');
         const vRadius = vText.length > 1 ? 11 : 9;
-        badges += '<g class="unit-badge vuln" transform="translate(-18,-18)">' +
+        badges += '<g class="unit-badge vuln" transform="translate(' + (-badgeX) + ',' + badgeY + ')">' +
           '<circle class="unit-badge-bg" r="' + vRadius + '"/>' +
           '<text class="unit-badge-text" y="0.5">' + vText + '</text>' +
           '</g>';
       }
       if (jammed) {
-        badges += '<g class="unit-badge jam" transform="translate(18,-18)">' +
+        badges += '<g class="unit-badge jam" transform="translate(' + badgeX + ',' + badgeY + ')">' +
           '<circle class="unit-badge-bg" r="9"/>' +
           '<text class="unit-badge-text" y="0.5">屏</text>' +
           '</g>';
       } else if (building) {
-        badges += '<g class="unit-badge build" transform="translate(18,-18)">' +
+        badges += '<g class="unit-badge build" transform="translate(' + badgeX + ',' + badgeY + ')">' +
           '<circle class="unit-badge-bg" r="9"/>' +
           '<text class="unit-badge-text" y="0.5">筑</text>' +
           '</g>';
       }
       if (u.airborne && !sharedAir) {
-        badges += '<g class="unit-badge air" transform="translate(-18,-18)">' +
+        badges += '<g class="unit-badge air" transform="translate(' + (-badgeX) + ',' + badgeY + ')">' +
           '<circle class="unit-badge-bg" r="8"/>' +
           '<text class="unit-badge-text" y="0.5">空</text>' +
           '</g>';
       }
       if (u.type === 'drone' && u.energyMax) {
-        badges += '<g class="unit-badge battery' + (u.energy <= 1 ? ' low' : '') + '" transform="translate(18,-18)">' +
+        badges += '<g class="unit-badge battery' + (u.energy <= 1 ? ' low' : '') + '" transform="translate(' + badgeX + ',' + badgeY + ')">' +
           '<circle class="unit-badge-bg" r="9"/>' +
           '<text class="unit-badge-text" y="0.5">电' + u.energy + '</text>' +
           '</g>';
       }
 
       const iconScale = u.airborne && sharedAir ? 0.5 : (u.airborne ? 0.68 : (vehicle ? 0.86 : 0.8));
-      let stand = '';
-      if (is25d) {
-        stand = u.airborne
-          ? '<ellipse class="unit-base air" cx="0" cy="20" rx="16" ry="5"/><path class="unit-altitude" d="M0 16V-2"/>'
-          : '<ellipse class="unit-base" cx="0" cy="20" rx="22" ry="8"/>' +
-            '<path class="unit-stand" d="M-15 18Q-12 -10 0 -16Q12 -10 15 18Q0 24 -15 18Z"/>';
-      }
+      const stand = is25d ? unitPieceHtml(u, vehicle, u.airborne) : '';
       const tooltipBits = [u.name, '耐力 ' + u.sta + '/' + u.maxSta, '观察力 ' + (u.obs || 0), '隐蔽性 ' + E.unitStealth(game, u), '高度 ' + E.heightAt(game, u.r, u.c), E.coordLabel(u.r, u.c)];
       if (owner) tooltipBits.push('操控者 ' + (owner.name || '玩家') + '（P' + (ownerIndex + 1) + '）');
       if (u.airborne) tooltipBits.push('空中单位');
@@ -5379,10 +5406,10 @@
       parts.push(
         '<g class="' + classes.join(' ') + (is25d ? ' oblique' : '') + '" data-unit="' + u.id + '" data-owner="' + esc(u.ownerId || '') + '" data-hex="' + u.r + ',' + u.c + '" style="--player-fill:' + unitColor.fill + ';--player-stroke:' + unitColor.stroke + ';--player-ink:' + unitColor.ink + '" transform="translate(' + center.x.toFixed(1) + ',' + center.y.toFixed(1) + ')' + (is25d ? ' scale(0.82)' : '') + '">',
         '<title>' + esc(tooltipBits.join(' · ')) + '</title>',
-        stand,
         halo,
+        stand,
         shape,
-        unitIconGroup(u.type, iconScale, charY),
+        is25d ? '' : unitIconGroup(u.type, iconScale, charY),
         '<text class="unit-hp" y="' + hpY + '">' + u.sta + '/' + u.maxSta + '</text>',
         badges,
         '</g>'

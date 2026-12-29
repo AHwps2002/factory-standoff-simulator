@@ -5512,3 +5512,20 @@ body[data-theme="light"] .story-document p {
 body[data-theme="light"] .story-document cite {
   color: #817666;
 }
+
+/* The start screen keeps its dark illustration; do not let light-theme button
+   colors make its action cards unreadable. */
+body[data-theme="light"] .start-screen .start-action,
+body[data-theme="light"] .start-screen .start-action:hover {
+  color: #ece7dc;
+}
+
+body[data-theme="light"] .start-screen .start-action {
+  border-color: rgba(255, 255, 255, 0.13);
+  background: rgba(23, 28, 33, 0.76);
+}
+
+body[data-theme="light"] .start-screen .start-action:hover {
+  border-color: rgba(126, 180, 238, 0.55);
+  background: rgba(29, 38, 47, 0.96);
+}

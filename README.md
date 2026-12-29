@@ -60,7 +60,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 输出位于 `desktop/webview2/dist/`：
 
 - `Factory Standoff Simulator/Factory Standoff Simulator.exe`
-- `Factory-Standoff-Simulator-0.35.1-win32-x64.zip`
+- `Factory-Standoff-Simulator-0.35.2-win32-x64.zip`
 
 桌面版需要 Windows 10/11、.NET Framework 4.8 和 Microsoft Edge WebView2 Runtime（Windows 11 通常已内置）。本地地图保存在 WebView2 用户数据目录；地图导出使用系统保存对话框；桌面房主复制的邀请链接会使用公开网页地址，网页玩家也能加入。可执行程序已使用 Authenticode 证书签名，发布者显示为 **Factory Standoff Simulator**；该证书为项目自签名证书，新机器首次运行前可执行发行包内的 `Install-PublisherCertificate.ps1` 信任该证书（当前用户范围，无需管理员权限）。
 

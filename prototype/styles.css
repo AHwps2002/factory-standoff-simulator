@@ -5529,3 +5529,177 @@ body[data-theme="light"] .start-screen .start-action:hover {
   border-color: rgba(126, 180, 238, 0.55);
   background: rgba(29, 38, 47, 0.96);
 }
+
+/* Story panels inherit the light modal surface; restore readable ink. */
+body[data-theme="light"] .story-intro {
+  background: rgba(54, 45, 33, 0.055);
+  color: #4f483d;
+}
+
+body[data-theme="light"] .story-chapter-head h3 {
+  color: var(--text);
+}
+
+body[data-theme="light"] .story-mission {
+  border-color: rgba(54, 45, 33, 0.14);
+  background: rgba(255, 255, 255, 0.42);
+}
+
+body[data-theme="light"] .story-mission:hover:not(:disabled) {
+  border-color: rgba(160, 103, 34, 0.55);
+  background: rgba(255, 255, 255, 0.68);
+}
+
+body[data-theme="light"] .story-mission-index {
+  background: rgba(211, 145, 52, 0.18);
+  color: #7a4b0c;
+}
+
+body[data-theme="light"] .story-mission-title {
+  color: var(--text);
+}
+
+body[data-theme="light"] .story-mission-desc {
+  color: #51493d;
+}
+
+body[data-theme="light"] .story-briefing-quote {
+  background: rgba(211, 145, 52, 0.12);
+  color: #3d352a;
+}
+
+body[data-theme="light"] .story-briefing-story p {
+  color: #4f483d;
+}
+
+body[data-theme="light"] .story-briefing-mission {
+  border-color: rgba(54, 45, 33, 0.14);
+  background: rgba(255, 255, 255, 0.42);
+  color: #51493d;
+}
+
+body[data-theme="light"] .story-briefing-mission-title {
+  color: var(--text) !important;
+}
+
+body[data-theme="light"] .story-briefing-intro {
+  border-top-color: rgba(54, 45, 33, 0.14);
+  color: #5f5546 !important;
+}
+
+body[data-theme="light"] .story-briefing-documents {
+  background: rgba(255, 255, 255, 0.32);
+}
+
+body[data-theme="light"] .story-ending-line {
+  background: rgba(255, 255, 255, 0.42);
+  color: #4a4338;
+}
+
+body[data-theme="light"] .story-ending-line:first-child {
+  color: var(--text);
+}
+
+body[data-theme="light"] .story-ending-line:last-child {
+  color: #7a2c2c;
+}
+
+/* Light modal bodies: most legacy modal copy uses dark-theme ink. Use the
+   light-theme text token for common text nodes, then keep deliberate accents. */
+body[data-theme="light"] .modal-body {
+  color: var(--text);
+}
+
+body[data-theme="light"] .modal-body :is(h3, h4, p, li, strong, span, label, th, td, dt, dd) {
+  color: var(--text);
+}
+
+body[data-theme="light"] .modal-head .modal-eyebrow,
+body[data-theme="light"] .modal-body .modal-eyebrow,
+body[data-theme="light"] .modal-body .tutorial-kicker,
+body[data-theme="light"] .modal-body .save-slot-kicker {
+  color: #9a5a10;
+}
+
+body[data-theme="light"] .modal-body .tutorial-title,
+body[data-theme="light"] .modal-body .tutorial-text,
+body[data-theme="light"] .modal-body .tutorial-tip,
+body[data-theme="light"] .modal-body .modal-lead {
+  color: var(--text);
+}
+
+body[data-theme="light"] .modal-body .online-tab {
+  color: #51493d;
+}
+
+body[data-theme="light"] .modal-body .online-tab.active {
+  color: #2d2922;
+}
+
+body[data-theme="light"] .modal-body .setup-note {
+  color: #51493d;
+}
+
+body[data-theme="light"] .btn-warn {
+  border-color: rgba(179, 66, 52, 0.38);
+  color: #8f2b20;
+  background: rgba(179, 66, 52, 0.08);
+}
+
+body[data-theme="light"] .btn-warn:hover:not(:disabled) {
+  border-color: rgba(179, 66, 52, 0.62);
+  background: rgba(179, 66, 52, 0.14);
+}
+
+body[data-theme="light"] .story-ending-line:last-child {
+  color: #7a2c2c;
+}
+
+body[data-theme="light"] .story-briefing-documents-title,
+body[data-theme="light"] .story-document cite {
+  color: #6d6456;
+}
+
+body[data-theme="light"] kbd {
+  border-color: #c9c0b2;
+  color: #3a3329;
+  background: #ece5d9;
+}
+
+body[data-theme="light"] .editor-board-tools .btn-ghost {
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #d6e0ea;
+  background: rgba(255, 255, 255, 0.045);
+}
+
+body[data-theme="light"] .editor-board-tools .btn-ghost:hover:not(:disabled) {
+  border-color: rgba(255, 200, 120, 0.5);
+  color: #fff1da;
+  background: rgba(255, 255, 255, 0.09);
+}
+
+body[data-theme="light"] .editor-board-tools .zoom-label {
+  color: #aeb8c2;
+}
+
+body[data-theme="light"] .editor-swatch {
+  border-color: rgba(54, 45, 33, 0.16);
+  color: #3f362a;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+body[data-theme="light"] .editor-swatch span {
+  color: #3f362a;
+  background: rgba(54, 45, 33, 0.08);
+}
+
+body[data-theme="light"] .editor-swatch.active {
+  border-color: rgba(160, 103, 34, 0.75);
+  color: #6b3e0b;
+  background: rgba(211, 145, 52, 0.2);
+}
+
+body[data-theme="light"] .editor-swatch.active span {
+  color: #5f3608;
+  background: rgba(211, 145, 52, 0.24);
+}

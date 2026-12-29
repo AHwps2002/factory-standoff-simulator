@@ -5703,3 +5703,27 @@ body[data-theme="light"] .editor-swatch.active span {
   color: #5f3608;
   background: rgba(211, 145, 52, 0.24);
 }
+
+/* Optional 2.5D tabletop view for the game and map editor boards. */
+body[data-board-style="2.5d"] #board,
+body[data-board-style="2.5d"] #editorBoard {
+  transform: perspective(1700px) rotateX(30deg) rotateZ(-5deg) scale(1.05);
+  transform-origin: 50% 50%;
+  filter: drop-shadow(0 20px 22px rgba(0, 0, 0, 0.38));
+  transition: transform 220ms ease;
+}
+
+body[data-board-style="2.5d"] .board-scroll,
+body[data-board-style="2.5d"] .editor-board-scroll {
+  padding: 40px 26px 72px;
+  overflow: auto;
+}
+
+body[data-board-style="2.5d"] .board-wrap,
+body[data-board-style="2.5d"] .editor-board-wrap {
+  background-color: #0f151b;
+}
+
+body[data-theme="light"][data-board-style="2.5d"] .board-wrap {
+  background-color: #c9c3b7;
+}

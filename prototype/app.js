@@ -196,6 +196,7 @@
   let setupAiSeq = 1;
   let colorMode = 'faction';
   let colorTheme = 'dark';
+  let boardStyle = 'flat';
   let soundEnabled = true;
   let audioContext = null;
   let voice = null;
@@ -269,6 +270,7 @@
     els.settingsBtn = document.getElementById('settingsBtn');
     els.settingsDialog = document.getElementById('settingsDialog');
     els.themeSelect = document.getElementById('themeSelect');
+    els.boardStyleSelect = document.getElementById('boardStyleSelect');
     els.colorModeSelect = document.getElementById('colorModeSelect');
     els.closeSettingsX = document.getElementById('closeSettingsX');
     els.closeSettingsBtn = document.getElementById('closeSettingsBtn');
@@ -4755,6 +4757,25 @@
     }
   }
 
+  function applyBoardStyle(style) {
+    boardStyle = style === '2.5d' ? '2.5d' : 'flat';
+    document.body.dataset.boardStyle = boardStyle;
+    if (els.boardStyleSelect) els.boardStyleSelect.value = boardStyle;
+  }
+
+  function setBoardStyle(style) {
+    applyBoardStyle(style);
+    try { localStorage.setItem('factoryStandoffBoardStyle', boardStyle); } catch (err) {}
+  }
+
+  function loadBoardStyle() {
+    try {
+      applyBoardStyle(localStorage.getItem('factoryStandoffBoardStyle') || 'flat');
+    } catch (err) {
+      applyBoardStyle('flat');
+    }
+  }
+
   function openSettingsDialog() {
     if (els.settingsDialog && !els.settingsDialog.open) els.settingsDialog.showModal();
   }
@@ -6933,6 +6954,7 @@
       if (event.target === els.settingsDialog) els.settingsDialog.close();
     });
     if (els.themeSelect) els.themeSelect.addEventListener('change', function () { setTheme(els.themeSelect.value); });
+    if (els.boardStyleSelect) els.boardStyleSelect.addEventListener('change', function () { setBoardStyle(els.boardStyleSelect.value); });
     if (els.colorModeSelect) els.colorModeSelect.addEventListener('change', function () { setColorMode(els.colorModeSelect.value); });
     if (els.soundEnabledCheckbox) els.soundEnabledCheckbox.addEventListener('change', function () { setSoundEnabled(els.soundEnabledCheckbox.checked); });
     [els.opponentCards, els.ownCards].forEach(function (container) {
@@ -7553,6 +7575,7 @@
     await loadOptionalMaps();
     loadColorMode();
     loadTheme();
+    loadBoardStyle();
     loadSoundSetting();
     renderUnitLegend();
     renderStartUnitStrip();

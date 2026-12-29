@@ -60,7 +60,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 输出位于 `desktop/webview2/dist/`：
 
 - `Factory Standoff Simulator/Factory Standoff Simulator.exe`
-- `Factory-Standoff-Simulator-0.35.3-win32-x64.zip`
+- `Factory-Standoff-Simulator-0.36.0-win32-x64.zip`
 
 桌面版需要 Windows 10/11、.NET Framework 4.8 和 Microsoft Edge WebView2 Runtime（Windows 11 通常已内置）。本地地图保存在 WebView2 用户数据目录；地图导出使用系统保存对话框；桌面房主复制的邀请链接会使用公开网页地址，网页玩家也能加入。可执行程序已使用 Authenticode 证书签名，发布者显示为 **Factory Standoff Simulator**；该证书为项目自签名证书，新机器首次运行前可执行发行包内的 `Install-PublisherCertificate.ps1` 信任该证书（当前用户范围，无需管理员权限）。
 
@@ -183,7 +183,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 
 地图默认按可用高度完整显示，缩放后可以拖动平移；剧情关卡开始时，关卡引言会在地图上的半透明对话框区域短暂显示。
 
-主菜单和游戏内菜单都提供“设置”。设置中可以修改游戏配色主题（深色、浅色、档案黄、高对比），也可以切换按阵营或按玩家编号分配单位与玩家卡配色；设置会保存在浏览器本地。
+主菜单和游戏内菜单都提供“设置”。设置中可以修改游戏配色主题（深色、浅色、档案黄、高对比），切换地图显示为平面或 2.5D 斜视角，也可以切换按阵营或按玩家编号分配单位与玩家卡配色；设置会保存在浏览器本地。2.5D 使用 CSS 透视变换，对局和地图工坊的棋盘都会同步变化，平面模式仍然是默认视图。
 
 联机互动中的砸蛋和送花会从送出者头像滑向送达者头像，抵达后送达者人物卡再播放命中特效。玩家栏隐藏滚动条，连续互动只保留很短的操作间隔，避免砸蛋时出现滚动条或连续点击被明显卡住。
 

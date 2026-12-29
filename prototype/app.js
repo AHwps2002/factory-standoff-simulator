@@ -901,6 +901,8 @@
     const quoteText = quote ? (lang === 'en' ? (quote.en || quote.zh) : quote.zh) : '';
     const quoteSource = quote ? (lang === 'en' ? (quote.sourceEn || quote.sourceZh) : quote.sourceZh) : '';
     const story = Array.isArray(chapter.story) ? chapter.story : [];
+    const firstInChapter = (storyData().missions || []).find(function (item) { return item.chapter === mission.chapter; });
+    const showChapterStory = !!(firstInChapter && firstInChapter.id === mission.id);
     const documents = Array.isArray(chapter.documents) ? chapter.documents : [];
     const documentsHtml = documents.length
       ? '<div class="story-briefing-documents">' +
@@ -915,12 +917,12 @@
     if (els.storyBriefingTitle) els.storyBriefingTitle.textContent = mission.title;
     if (els.storyBriefingBody) {
       els.storyBriefingBody.innerHTML =
-        (quoteText ? '<blockquote class="story-briefing-quote">“' + esc(quoteText) + '”<cite>' +
+        (showChapterStory && quoteText ? '<blockquote class="story-briefing-quote">“' + esc(quoteText) + '”<cite>' +
           (quoteSource ? '— ' + esc(quoteSource) : '') + '</cite></blockquote>' : '') +
-        (story.length ? '<div class="story-briefing-story">' + story.map(function (line) {
+        (showChapterStory && story.length ? '<div class="story-briefing-story">' + story.map(function (line) {
           return '<p>' + esc(line) + '</p>';
         }).join('') + '</div>' : '') +
-        documentsHtml +
+        (showChapterStory ? documentsHtml : '') +
         '<div class="story-briefing-mission">' +
           '<p class="story-briefing-mission-title">本关：' + esc(mission.title) + '</p>' +
           '<p>' + esc(mission.description || '') + '</p>' +

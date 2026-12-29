@@ -146,26 +146,26 @@
   ];
 
   const UNIT_SETUP = [
-    { id: 'w-info-1', type: 'info', label: '信息员 A', r: 1, c: 0 },
-    { id: 'w-worker-1', type: 'worker', label: '罢工工人 1', r: 1, c: 1 },
-    { id: 'w-org-1', type: 'organizer', label: '组织者 1', r: 1, c: 2 },
-    { id: 'w-worker-2', type: 'worker', label: '罢工工人 2', r: 2, c: 2 },
-    { id: 'w-worker-3', type: 'worker', label: '罢工工人 3', r: 2, c: 6 },
-    { id: 'w-worker-5', type: 'worker', label: '罢工工人 5', r: 3, c: 2 },
-    { id: 'w-worker-6', type: 'worker', label: '罢工工人 6', r: 3, c: 6 },
-    { id: 'w-org-2', type: 'organizer', label: '组织者 2', r: 1, c: 6 },
-    { id: 'w-worker-4', type: 'worker', label: '罢工工人 4', r: 1, c: 7 },
-    { id: 'w-info-2', type: 'info', label: '信息员 B', r: 1, c: 8 },
-    { id: 'p-officer-1', type: 'officer', label: '警员 1', r: 7, c: 1 },
-    { id: 'p-officer-2', type: 'officer', label: '警员 2', r: 7, c: 2 },
-    { id: 'p-officer-3', type: 'officer', label: '警员 3', r: 7, c: 3 },
-    { id: 'p-officer-4', type: 'officer', label: '警员 4', r: 7, c: 4 },
-    { id: 'p-officer-5', type: 'officer', label: '警员 5', r: 7, c: 5 },
-    { id: 'p-officer-6', type: 'officer', label: '警员 6', r: 7, c: 7 },
-    { id: 'p-jammer-1', type: 'jammer', label: '屏蔽车', r: 6, c: 2 },
+    { id: 'w-info-1', type: 'info', label: '信息员 A', r: 1, c: 2 },
+    { id: 'w-worker-1', type: 'worker', label: '罢工工人 1', r: 3, c: 2 },
+    { id: 'w-org-1', type: 'organizer', label: '组织者 1', r: 2, c: 2 },
+    { id: 'w-worker-2', type: 'worker', label: '罢工工人 2', r: 3, c: 6 },
+    { id: 'w-worker-3', type: 'worker', label: '罢工工人 3', r: 3, c: 1 },
+    { id: 'w-worker-5', type: 'worker', label: '罢工工人 5', r: 3, c: 3 },
+    { id: 'w-worker-6', type: 'worker', label: '罢工工人 6', r: 3, c: 7 },
+    { id: 'w-org-2', type: 'organizer', label: '组织者 2', r: 2, c: 6 },
+    { id: 'w-worker-4', type: 'worker', label: '罢工工人 4', r: 3, c: 5 },
+    { id: 'w-info-2', type: 'info', label: '信息员 B', r: 1, c: 6 },
+    { id: 'p-officer-1', type: 'officer', label: '警员 1', r: 5, c: 0 },
+    { id: 'p-officer-2', type: 'officer', label: '警员 2', r: 5, c: 2 },
+    { id: 'p-officer-3', type: 'officer', label: '警员 3', r: 5, c: 3 },
+    { id: 'p-officer-4', type: 'officer', label: '警员 4', r: 5, c: 5 },
+    { id: 'p-officer-5', type: 'officer', label: '警员 5', r: 5, c: 6 },
+    { id: 'p-officer-6', type: 'officer', label: '警员 6', r: 5, c: 8 },
+    { id: 'p-jammer-1', type: 'jammer', label: '屏蔽车', r: 6, c: 3 },
     { id: 'p-water-1', type: 'water', label: '水炮车', r: 6, c: 4 },
     { id: 'p-engineer-1', type: 'engineer', label: '工程车', r: 6, c: 6 },
-    { id: 'p-drone-1', type: 'drone', label: '无人机', r: 6, c: 3 }
+    { id: 'p-drone-1', type: 'drone', label: '无人机', r: 6, c: 5 }
   ];
 
   const UNIT_TYPE_ORDER = {
@@ -823,16 +823,113 @@
       unit.placed = true;
       used[side].add(posKey(spot.r, spot.c));
     });
-    units.forEach(function (unit) {
-      if (unit.placed) return;
-      const side = unit.side || UNIT_TYPES[unit.type].side;
+
+    const roleProfiles = {
+      workers: {
+        worker: { depth: 0.82, span: [0.05, 0.95] },
+        organizer: { depth: 0.62, span: [0.25, 0.75], cover: true },
+        info: { depth: 0.47, span: [0.20, 0.80], cover: true }
+      },
+      police: {
+        officer: { depth: 0.80, span: [0.04, 0.96], road: true },
+        water: { depth: 0.44, span: [0.35, 0.65], vehicle: true },
+        engineer: { depth: 0.46, span: [0.50, 0.80], vehicle: true },
+        jammer: { depth: 0.34, span: [0.20, 0.50], vehicle: true },
+        drone: { depth: 0.22, span: [0.50, 0.50], charger: true }
+      }
+    };
+    const typeOrder = {
+      workers: ['organizer', 'info', 'worker'],
+      police: ['officer', 'water', 'engineer', 'jammer', 'drone']
+    };
+
+    ['workers', 'police'].forEach(function (side) {
+      const pending = units.filter(function (unit) {
+        return !unit.placed && (unit.side || UNIT_TYPES[unit.type].side) === side;
+      });
+      if (!pending.length) return;
       const zone = scenario.deployZones[side] || [];
-      const spot = zone.find(function (p) { return !used[side].has(posKey(p.r, p.c)); });
-      if (!spot) throw new Error('部署区没有足够的空格。');
-      used[side].add(posKey(spot.r, spot.c));
-      unit.r = spot.r;
-      unit.c = spot.c;
-      unit.placed = true;
+      const available = zone.filter(function (p) { return !used[side].has(posKey(p.r, p.c)); });
+      if (available.length < pending.length) throw new Error('部署区没有足够的空格。');
+      const rows = zone.map(function (p) { return p.r; });
+      const cols = zone.map(function (p) { return p.c; });
+      const minR = Math.min.apply(null, rows);
+      const maxR = Math.max.apply(null, rows);
+      const minC = Math.min.apply(null, cols);
+      const maxC = Math.max.apply(null, cols);
+      const rowSpan = Math.max(1, maxR - minR);
+      const depthOf = function (p) {
+        return side === 'workers' ? (p.r - minR) / rowSpan : (maxR - p.r) / rowSpan;
+      };
+      const placedNow = [];
+      const workerAnchors = [];
+      const grouped = [];
+      typeOrder[side].forEach(function (type) {
+        const group = pending.filter(function (unit) { return unit.type === type; });
+        if (group.length) grouped.push({ type: type, units: group });
+      });
+      const extraTypes = [];
+      pending.forEach(function (unit) {
+        if (typeOrder[side].indexOf(unit.type) < 0 && extraTypes.indexOf(unit.type) < 0) extraTypes.push(unit.type);
+      });
+      extraTypes.forEach(function (type) {
+        grouped.push({ type: type, units: pending.filter(function (unit) { return unit.type === type; }) });
+      });
+
+      grouped.forEach(function (group) {
+        const profile = (roleProfiles[side] && roleProfiles[side][group.type])
+          || { depth: 0.55, span: [0.20, 0.80] };
+        const count = group.units.length;
+        group.units.forEach(function (unit, index) {
+          let targetCol = (minC + maxC) / 2;
+          if (side === 'workers' && group.type === 'info' && workerAnchors.length) {
+            targetCol = workerAnchors[index % workerAnchors.length];
+          } else if (side === 'workers' && group.type === 'worker' && workerAnchors.length) {
+            const team = index % workerAnchors.length;
+            const within = Math.floor(index / workerAnchors.length);
+            const offsets = [0, -1, 1, -2, 2, -3, 3];
+            targetCol = workerAnchors[team] + offsets[within % offsets.length];
+          } else if (profile.charger && scenario.droneCharger) {
+            targetCol = scenario.droneCharger.c;
+          } else if (profile.span) {
+            const left = minC + (maxC - minC) * profile.span[0];
+            const right = minC + (maxC - minC) * profile.span[1];
+            targetCol = count <= 1 ? (left + right) / 2 : left + (right - left) * (index / (count - 1));
+          }
+          targetCol = Math.max(minC, Math.min(maxC, targetCol));
+          let best = null;
+          let bestScore = -Infinity;
+          available.forEach(function (p) {
+            if (used[side].has(posKey(p.r, p.c))) return;
+            const terrainId = scenario.board[p.r] ? scenario.board[p.r][p.c] : null;
+            const terrain = TERRAIN[terrainId] || {};
+            let score = -Math.abs(depthOf(p) - profile.depth) * 100;
+            score -= Math.abs(p.c - targetCol) * 6;
+            if (profile.cover && terrain.stealth) score += 8;
+            if (profile.road && (terrainId === 'road' || terrainId === 'concrete')) score += 4;
+            if (profile.vehicle) {
+              if (terrainId === 'road' || terrainId === 'concrete') score += 8;
+              if (terrainId === 'bush' || terrainId === 'forest' || terrainId === 'house') score -= 18;
+            }
+            if (profile.charger && scenario.droneCharger) {
+              score -= hexDistance(p, scenario.droneCharger) * 5;
+              if (terrainId === 'charger') score += 30;
+            }
+            if (side === 'police' && unit.type !== 'drone' && terrainId === 'charger') score -= 6;
+            if (!best || score > bestScore) {
+              best = p;
+              bestScore = score;
+            }
+          });
+          if (!best) throw new Error('部署区没有足够的空格。');
+          used[side].add(posKey(best.r, best.c));
+          unit.r = best.r;
+          unit.c = best.c;
+          unit.placed = true;
+          placedNow.push(best);
+          if (side === 'workers' && group.type === 'organizer') workerAnchors.push(best.c);
+        });
+      });
     });
     return units;
   }

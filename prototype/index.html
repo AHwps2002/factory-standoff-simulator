@@ -9,11 +9,13 @@
 <body class="start-screen-open">
   <div class="app game-app">
     <main class="layout game-layout">
-      <aside class="game-left" aria-label="单位、事件卡与小地图">
-        <section class="panel unit-roster-panel">
+      <aside class="game-left" aria-label="玩家、单位、事件卡与小地图">
+        <div class="player-cards opponent-cards" id="opponentCards" aria-label="敌方阵营玩家"></div>
+        <section class="panel unit-roster-panel" id="unitRosterPanel">
           <div class="panel-title">
             <h2 id="unitRosterTitle">可部署单位</h2>
             <span class="panel-kicker" id="unitRosterKicker">0 个</span>
+            <button class="btn btn-small btn-ghost panel-collapse-btn" id="unitRosterCollapseBtn" type="button" aria-expanded="true">收起</button>
           </div>
           <div class="unit-roster" id="unitRoster"></div>
         </section>
@@ -21,6 +23,7 @@
                   <div class="panel-title">
                     <h2>事件卡</h2>
                     <span class="panel-kicker" id="eventCardRule">每方 1 次 · 每回合 1 次</span>
+                    <button class="btn btn-small btn-ghost panel-collapse-btn" id="eventCollapseBtn" type="button" aria-expanded="true">收起</button>
                   </div>
                   <div class="event-cards">
                     <div class="event-card police" id="eventCardPolice">
@@ -52,8 +55,7 @@
           <canvas id="gameMinimap" aria-label="小地图"></canvas>
         </div>
       </aside>
-      <section class="game-center" aria-label="棋盘与玩家">
-        <div class="player-cards opponent-cards" id="opponentCards" aria-label="敌方阵营玩家"></div>
+      <section class="game-center" aria-label="棋盘">
         <section class="board-panel" aria-label="棋盘">
                 <div class="board-head">
                   <div class="board-title">
@@ -102,9 +104,9 @@
                   <span id="hintBar">点击己方单位开始激活。未行动且未受击的单位回合结束回复 1 点耐力。</span>
                 </div>
               </section>
-        <div class="player-cards own-cards" id="ownCards" aria-label="我方阵营玩家"></div>
       </section>
-      <aside class="game-right" aria-label="菜单、战报与图例">
+      <aside class="game-right" aria-label="玩家、菜单、战报与图例">
+        <div class="player-cards own-cards" id="ownCards" aria-label="我方阵营玩家"></div>
         <header class="topbar">
               <div class="brand">
                 <span class="brand-mark" aria-hidden="true">FS</span>
@@ -136,7 +138,11 @@
                 </div>
               </div>
         
-              <div class="top-actions">
+              <div class="menu-head">
+                <h2>菜单</h2>
+                <button class="btn btn-small btn-ghost panel-collapse-btn" id="menuCollapseBtn" type="button" aria-expanded="true">收起</button>
+              </div>
+              <div class="top-actions" id="menuActions">
                 <button class="btn btn-ghost" id="settingsBtn" type="button">设置</button>
                 <button class="btn btn-ghost" id="colorModeBtn" type="button" title="切换单位与玩家卡配色">配色：阵营</button>
                 <select class="lang-select" id="topLanguageSelect" aria-label="Language" data-no-i18n title="Language / 语言">
@@ -527,6 +533,14 @@
           <button class="btn btn-primary" id="onlineJoinBtn" type="button">加入房间</button>
         </div>
         <div class="online-status-line"><span class="online-dot" id="onlineJoinDot"></span><span id="onlineJoinStatus">输入房主给你的房间码。</span></div>
+        <section class="online-lobby" aria-label="可加入房间">
+          <div class="online-lobby-head">
+            <h3>可加入房间</h3>
+            <button class="btn btn-small btn-ghost" id="onlineLobbyRefreshBtn" type="button">刷新</button>
+          </div>
+          <div class="online-room-list" id="onlineRoomList"></div>
+          <p class="online-tip">公共房间列表通过公共 MQTT 信令主题发布，只显示最近一分钟内有心跳且尚未开始的房间；房间码会公开显示。</p>
+        </section>
         <p class="online-tip">连接失败时，请检查房间码、网络和 NAT 环境。P2P 模式下房主离开会结束对局，且无法完全防止客户端修改数据。</p>
       </section>
       <section class="online-roster" id="onlineRoster" hidden>
@@ -860,6 +874,7 @@
   </dialog>
 
   <script src="vendor/peerjs.min.js"></script>
+  <script src="vendor/mqtt.min.js"></script>
   <script src="engine.js"></script>
   <script src="story.js"></script>
   <script src="i18n-data.js"></script>

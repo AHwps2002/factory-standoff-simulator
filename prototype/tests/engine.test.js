@@ -251,6 +251,44 @@ test('剧情模式：关卡数据覆盖早中后期，阵营和中纵深地图�
   assert(final.success.indexOf('workers_win') >= 0 && final.success.indexOf('police_win') >= 0 && final.success.indexOf('compromise') >= 0);
 });
 
+test('默认部署：预设与可选地图的单位分层展开并保留组织者网络', function () {
+  const maps = E.SCENARIOS.slice();
+  const index = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'maps', 'index.json'), 'utf8'));
+  index.forEach(function (file) {
+    maps.push(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'maps', file), 'utf8')));
+  });
+  const avg = function (list, key) {
+    return list.reduce(function (sum, item) { return sum + item[key]; }, 0) / Math.max(1, list.length);
+  };
+  maps.forEach(function (raw) {
+    const game = E.createGame({ scenario: raw });
+    const units = game.units.filter(function (u) { return u.alive && u.placed; });
+    const keys = new Set(units.map(function (u) { return u.r + ',' + u.c; }));
+    assert.strictEqual(keys.size, units.length, raw.id + ' 默认部署出现重叠');
+    const sideUnits = function (side) { return units.filter(function (u) { return u.side === side; }); };
+    ['workers', 'police'].forEach(function (side) {
+      const zoneRows = new Set((game.deployZones[side] || []).map(function (p) { return p.r; }));
+      if (zoneRows.size >= 2) {
+        const usedRows = new Set(sideUnits(side).map(function (u) { return u.r; }));
+        assert(usedRows.size >= 2, raw.id + ' ' + side + ' 默认部署没有展开到多行');
+      }
+    });
+    const frontWorkers = sideUnits('workers').filter(function (u) { return u.type === 'worker'; });
+    const backWorkers = sideUnits('workers').filter(function (u) { return u.type === 'organizer' || u.type === 'info'; });
+    if (frontWorkers.length && backWorkers.length) {
+      assert(avg(frontWorkers, 'r') > avg(backWorkers, 'r'), raw.id + ' 工人应位于组织者与信息员前方');
+    }
+    const officers = sideUnits('police').filter(function (u) { return u.type === 'officer'; });
+    const supports = sideUnits('police').filter(function (u) { return ['water', 'jammer', 'engineer', 'drone'].indexOf(u.type) >= 0; });
+    if (officers.length && supports.length) {
+      assert(avg(officers, 'r') < avg(supports, 'r'), raw.id + ' 警员应位于警用支援单位前方');
+    }
+    sideUnits('workers').filter(function (u) { return u.type === 'organizer'; }).forEach(function (organizer) {
+      assert(E.getBalanceNetwork(game, organizer.id).length >= 2, raw.id + ' 组织者网络过小');
+    });
+  });
+});
+
 test('预设地图：提供 5 种尺寸，部署区容量足够，充电桩在警察一侧', function () {
   assert.strictEqual(E.SCENARIOS.length, 5);
   const sizes = E.SCENARIOS.map(function (sc) { return sc.rows + 'x' + sc.cols; });
@@ -397,7 +435,7 @@ test('版图扩建为 9×8：厂内前三行可通行，第 4 行已有前哨，
     assert.strictEqual(E.isPassableTerrain(s, 2, c), true);
     assert.strictEqual(E.isPassableTerrain(s, 3, c), true);
   }
-  assert.strictEqual(s.units.filter(function (u) { return u.r === 3; }).length, 2, '第 4 行初始应有两名前沿罢工工人');
+  assert.strictEqual(s.units.filter(function (u) { return u.r === 3; }).length, 6, '第 4 行新阵型应有 6 名前沿罢工工人');
   assert.strictEqual(E.getBalanceNetwork(s, 'w-org-1').length, 5);
   assert.strictEqual(E.getBalanceNetwork(s, 'w-org-2').length, 5);
 });
@@ -433,7 +471,11 @@ test('移动与地形消耗：草地需要 2 点移动力', function () {
 });
 
 test('单位不可穿过或停在其他单位所在格', function () {
-  const s = E.createGame();
+  const s = setupCustom([
+    { id: 'p-officer-1', r: 7, c: 1 },
+    { id: 'p-officer-2', r: 7, c: 2 },
+    { id: 'p-jammer-1', r: 6, c: 2 }
+  ]);
   // 警员 1 在 B8，右侧 C8 被警员 2 占据，上方 C7 被屏蔽车占据
   const reach = E.getReachable(s, 'p-officer-1');
   assert.strictEqual(reach['7,2'], undefined);
@@ -556,14 +598,14 @@ test('串联平衡：2 格内通过相邻工人单位连通，平衡后回复最
   const s = E.createGame();
   s.phase = 'workers';
   const network = E.getBalanceNetwork(s, 'w-org-1').map(function (u) { return u.id; }).sort();
-  assert.deepStrictEqual(network, ['w-info-1', 'w-org-1', 'w-worker-1', 'w-worker-2', 'w-worker-5'].sort());
+  assert.deepStrictEqual(network, ['w-info-1', 'w-org-1', 'w-worker-1', 'w-worker-3', 'w-worker-5'].sort());
   // 调整耐力，使 5 人网络总耐力为 10，平均分配后每人 2
   E.getUnit(s, 'w-org-1').sta = 4;
   E.getUnit(s, 'w-worker-1').sta = 2;
   E.getUnit(s, 'w-info-1').sta = 0;
-  E.getUnit(s, 'w-worker-2').sta = 2;
+  E.getUnit(s, 'w-worker-3').sta = 2;
   E.getUnit(s, 'w-worker-5').sta = 2;
-  const networkIds = ['w-org-1', 'w-worker-1', 'w-info-1', 'w-worker-2', 'w-worker-5'];
+  const networkIds = ['w-org-1', 'w-worker-1', 'w-info-1', 'w-worker-3', 'w-worker-5'];
   const before = networkIds
     .reduce(function (sum, id) { return sum + E.getUnit(s, id).sta; }, 0);
   const res = E.performBalance(s, 'w-org-1');
@@ -574,7 +616,7 @@ test('串联平衡：2 格内通过相邻工人单位连通，平衡后回复最
   assert.strictEqual(E.getUnit(s, 'w-info-1').sta, 2);
   assert.strictEqual(E.getUnit(s, 'w-org-1').sta, 3);
   assert.strictEqual(E.getUnit(s, 'w-worker-1').sta, 2);
-  assert.strictEqual(E.getUnit(s, 'w-worker-2').sta, 2);
+  assert.strictEqual(E.getUnit(s, 'w-worker-3').sta, 2);
   assert.strictEqual(E.getUnit(s, 'w-worker-5').sta, 2);
   assert.strictEqual(res.healId, 'w-org-1');
 });
@@ -778,11 +820,13 @@ test('警员可以拆除木制路障，且不会触发舆论；水炮车不能�
 });
 
 test('屏蔽车：半径 3 内信息员不增加压力；0 耐力仍屏蔽', function () {
-  const s = E.createGame();
+  const s = setupCustom([
+    { id: 'w-info-1', r: 1, c: 0 },
+    { id: 'w-info-2', r: 1, c: 8 },
+    { id: 'p-jammer-1', r: 2, c: 3 }
+  ]);
   s.pressureStarted = true;
   const jammer = E.getUnit(s, 'p-jammer-1');
-  jammer.r = 2;
-  jammer.c = 3; // D3，正好在 A2 的 3 格内
   assert.strictEqual(E.hexDistance(jammer, E.getUnit(s, 'w-info-1')), 3);
   assert.strictEqual(E.isJammed(s, E.getUnit(s, 'w-info-1')), true);
   assert.strictEqual(E.isJammed(s, E.getUnit(s, 'w-info-2')), false);
@@ -1096,10 +1140,17 @@ test('受击标记在下回合清除，安静一回合后可恢复', function ()
 });
 
 test('战争迷雾：单位视野受障碍阻挡，初始视角只显示可见敌方单位', function () {
-  const s = E.createGame();
+  const s = setupCustom([
+    { id: 'w-org-2', r: 1, c: 6 },
+    { id: 'w-worker-5', r: 3, c: 4 },
+    { id: 'w-worker-2', r: 1, c: 7 },
+    { id: 'p-officer-1', r: 5, c: 4 },
+    { id: 'p-water-1', r: 6, c: 4 },
+    { id: 'p-drone-1', r: 6, c: 5 }
+  ]);
   const policeVision = E.getVisionHexes(s, 'police');
   const workerVision = E.getVisionHexes(s, 'workers');
-  assert.strictEqual(policeVision.has('3,2'), true); // C4 的前沿工人可见
+  assert.strictEqual(policeVision.has('3,4'), true); // D4 的前沿工人可见
   assert.strictEqual(policeVision.has('1,6'), false); // G2 在围栏后，被阻挡
   assert.strictEqual(E.isUnitVisibleToSide(s, E.getUnit(s, 'w-org-2'), 'police'), false);
   assert.strictEqual(E.isUnitVisibleToSide(s, E.getUnit(s, 'w-worker-5'), 'police'), true);
@@ -1122,7 +1173,10 @@ test('战争迷雾：不可见目标不能被攻击，开门后进入视野', fu
 });
 
 test('无人机：视野无视障碍，能越过围栏；地面单位可从其下方通过', function () {
-  const s = E.createGame();
+  const s = setupCustom([
+    { id: 'p-drone-1', r: 6, c: 3 },
+    { id: 'p-officer-3', r: 7, c: 3 }
+  ]);
   const drone = E.getUnit(s, 'p-drone-1');
   assert.strictEqual(drone.airborne, true);
   assert.strictEqual(E.unitAt(s, 6, 3), null);
@@ -1176,7 +1230,7 @@ test('无人机在 0 耐力时可被正下方攻击击落', function () {
 });
 
 test('无人机电量：离桩三回合后坠毁', function () {
-  const s = E.createGame();
+  const s = setupCustom([{ id: 'p-drone-1', r: 6, c: 3 }]);
   const drone = E.getUnit(s, 'p-drone-1');
   assert.strictEqual(drone.energy, 3);
   assert.strictEqual(drone.energyMax, 3);
@@ -1196,7 +1250,7 @@ test('无人机电量：离桩三回合后坠毁', function () {
 });
 
 test('无人机电量：第三回合结束前回到充电桩仍可避免坠毁', function () {
-  const s = E.createGame();
+  const s = setupCustom([{ id: 'p-drone-1', r: 6, c: 3 }]);
   const drone = E.getUnit(s, 'p-drone-1');
   E.endPhase(s); E.endPhase(s);
   E.endPhase(s); E.endPhase(s);
@@ -1417,7 +1471,7 @@ test('只有罢工工人可以开始设立路障', function () {
 });
 
 test('工人设立路障：一回合准备，期间不能激活，下一回合结束完成', function () {
-  const s = E.createGame();
+  const s = setupCustom([{ id: 'w-worker-1', r: 2, c: 2, sta: 3 }]);
   s.phase = 'workers';
   const w = E.getUnit(s, 'w-worker-1');
   assert(E.getBuildOptions(s, w.id).some(function (p) { return p.r === 2 && p.c === 1; }));

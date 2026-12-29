@@ -20,7 +20,7 @@
   const OBLIQUE_SKEW_X = -0.20;
   const OBLIQUE_SCALE_Y = 0.44;
   const OBLIQUE_HEIGHT = 7;
-  const OBLIQUE_MIN_Y = -45;
+  const OBLIQUE_MIN_Y = -60;
 
   function boardViewDimensions(cols, rows) {
     if (boardStyle !== '2.5d') {
@@ -292,6 +292,15 @@
   let toastTimer = null;
   let online = null;
   let onlineTab = 'create';
+  let onlineLobbyRooms = [];
+  let onlineLobbyTimer = null;
+  let onlineLobbyLoading = false;
+  let onlineLobbyError = false;
+  let onlineRoomHeartbeat = null;
+  let onlineRoomPublishAt = 0;
+  let onlineHostMqttClient = null;
+  let onlineLobbyMqttClient = null;
+  let onlineLobbyRoomsMap = new Map();
   let chatOpen = false;
   let chatMessages = [];
   let chatUnread = 0;
@@ -313,6 +322,7 @@
   let colorMode = 'faction';
   let colorTheme = 'dark';
   let boardStyle = 'flat';
+  let hiddenPanels = { unitRoster: false, eventCards: false, menu: false };
   let soundEnabled = true;
   let audioContext = null;
   let voice = null;
@@ -379,6 +389,12 @@
     els.gameZoomLabel = document.getElementById('gameZoomLabel');
     els.opponentCards = document.getElementById('opponentCards');
     els.ownCards = document.getElementById('ownCards');
+    els.unitRosterPanel = document.getElementById('unitRosterPanel');
+    els.unitRosterCollapseBtn = document.getElementById('unitRosterCollapseBtn');
+    els.eventPanel = document.getElementById('eventPanel');
+    els.eventCollapseBtn = document.getElementById('eventCollapseBtn');
+    els.menuCollapseBtn = document.getElementById('menuCollapseBtn');
+    els.menuActions = document.getElementById('menuActions');
     els.unitRoster = document.getElementById('unitRoster');
     els.unitRosterKicker = document.getElementById('unitRosterKicker');
     els.unitRosterTitle = document.getElementById('unitRosterTitle');
@@ -502,6 +518,8 @@
     els.onlineJoinCode = document.getElementById('onlineJoinCode');
     els.onlineJoinSpectator = document.getElementById('onlineJoinSpectator');
     els.onlineJoinBtn = document.getElementById('onlineJoinBtn');
+    els.onlineLobbyRefreshBtn = document.getElementById('onlineLobbyRefreshBtn');
+    els.onlineRoomList = document.getElementById('onlineRoomList');
     els.onlineJoinStatus = document.getElementById('onlineJoinStatus');
     els.onlineJoinDot = document.getElementById('onlineJoinDot');
     els.onlineGuestSideField = document.getElementById('onlineGuestSideField');
@@ -629,8 +647,24 @@
   }
 
   function unitPieceHtml(u, vehicle, airborne) {
+    if (airborne) {
+      return '<g class="unit-piece air-piece" transform="translate(0,-21)">' +
+        '<ellipse class="piece-air-base" cx="0" cy="21" rx="23" ry="7"/>' +
+        '<ellipse class="piece-shadow" cx="0" cy="23" rx="18" ry="5"/>' +
+        '<path class="piece-air-stand" d="M0 20V-6"/>' +
+        '<g class="piece-air-body" transform="translate(0,-18)">' +
+          '<ellipse class="piece-air-rotor" cx="-17" cy="-2" rx="13" ry="4.2"/>' +
+          '<ellipse class="piece-air-rotor" cx="17" cy="-2" rx="13" ry="4.2"/>' +
+          '<path class="piece-air-arm" d="M-7 2L-20 -1M7 2L20 -1"/>' +
+          '<path class="piece-air-chassis" d="M-15 7L-12 -4L12 -4L15 7L8 13H-8Z"/>' +
+          '<path class="piece-air-skid" d="M-13 12H-5M5 12H13"/>' +
+          '<circle class="piece-medallion" cx="0" cy="4" r="8"/>' +
+          unitIconGroup(u.type, 0.44, 4) +
+        '</g>' +
+      '</g>';
+    }
     if (vehicle) {
-      return '<g class="unit-piece vehicle-piece">' +
+      return '<g class="unit-piece vehicle-piece" transform="translate(0,-21)">' +
         '<ellipse class="piece-shadow" cx="0" cy="24" rx="23" ry="8"/>' +
         '<ellipse class="piece-base" cx="0" cy="21" rx="19" ry="6.5"/>' +
         '<path class="piece-body" d="M-17 20L-15 13L-15 -8L-10 -8L-10 -16L-3 -16L-3 -8L3 -8L3 -16L10 -16L10 -8L15 -8L15 13L17 20Q0 26 -17 20Z"/>' +
@@ -639,7 +673,7 @@
         unitIconGroup(u.type, 0.46, 1) +
       '</g>';
     }
-    return '<g class="unit-piece pawn-piece">' +
+    return '<g class="unit-piece pawn-piece" transform="translate(0,-21)">' +
       (airborne ? '<ellipse class="piece-air-ring" cx="0" cy="22" rx="23" ry="7"/><path class="piece-air-line" d="M0 22V5"/>' : '') +
       '<ellipse class="piece-shadow" cx="0" cy="24" rx="20" ry="7"/>' +
       '<ellipse class="piece-base" cx="0" cy="21" rx="17" ry="6"/>' +
@@ -1409,7 +1443,9 @@
         if (els.storyEndingDialog && els.storyEndingDialog.open) showStoryEnding();
         if (els.resultDialog && els.resultDialog.open) showResult();
         updateColorModeButton();
+        applyHiddenPanels();
         renderPlayerCards();
+        renderOnlineLobbyRooms();
         renderChatMessages();
         updateChatUi();
       });
@@ -2058,6 +2094,7 @@
       }
       if (res.waiting) {
         aiStepLabel = '';
+        if (online && online.role === 'host' && game.stage === 'play') maybeEndOnlinePhase();
         return;
       }
       if (!canLocalAct()) {
@@ -2082,6 +2119,7 @@
       if (res.stepType === 'endPhase' && (game.stage !== stage || game.phase !== side)) aiStepLabel = '';
       if (online) sendOnlineState();
       render();
+      if (online && online.role === 'host' && game.stage === 'play') maybeEndOnlinePhase();
     }, AI_STEP_DELAY);
   }
 
@@ -4206,6 +4244,8 @@
     }
     renderOnlineRoster();
     renderOnlineAiSeats();
+    renderOnlineLobbyRooms();
+    if (online && online.role === 'host' && online.hostId) publishOnlineRoom(false);
     updateChatUi();
   }
 
@@ -4215,6 +4255,10 @@
     session.status = 'error';
     session.message = message;
     session.connected = false;
+    if (session.role === 'host') {
+      stopOnlineRoomHeartbeat();
+      announceOnlineRoomClosed(session);
+    }
     stopVoiceChat(true);
     const conn = session.conn;
     session.conn = null;
@@ -4257,6 +4301,11 @@
     hideStartScreen();
     const skipEffects = !!(options && options.skipEffects);
     game = state;
+    if ((options && options.resetRecord) || session.phaseReadySide !== game.phase || session.phaseReadyRound !== game.round) {
+      session.phaseReady = {};
+      session.phaseReadySide = game.phase;
+      session.phaseReadyRound = game.round;
+    }
     selectedId = null;
     actionMode = null;
     hoverAttackId = null;
@@ -4346,11 +4395,40 @@
       return;
     }
 
+    if (data.type === 'phase-ready') {
+      if (session.role === 'host') {
+        if (!session.started || !game || game.stage !== 'play') return;
+        const player = (session.players || []).find(function (entry) { return entry.conn === sourceConn; });
+        if (!player || !player.open || player.side !== game.phase || data.side !== game.phase) return;
+        onlineEnsurePhaseReady();
+        session.phaseReady[player.id] = true;
+        broadcastOnlinePhaseReady();
+        if (!maybeEndOnlinePhase()) {
+          render();
+          updateOnlineUi();
+        }
+      } else {
+        if (!session.started || !game || data.side !== game.phase) return;
+        session.phaseReady = {};
+        (Array.isArray(data.readyIds) ? data.readyIds : []).forEach(function (id) {
+          if (id) session.phaseReady[id] = true;
+        });
+        session.phaseReadySide = data.side;
+        session.phaseReadyRound = game.round;
+        render();
+      }
+      return;
+    }
+
     if (data.type === 'state') {
       if (session.role === 'host') {
         const player = (session.players || []).find(function (entry) { return entry.conn === sourceConn; });
         if (!player || !player.open) return;
         if (game && session.started && player.side !== game.phase) return;
+        if (game && session.started && game.stage === 'play'
+          && (!data.state || data.state.phase !== game.phase || data.state.round !== game.round || data.state.stage !== game.stage)) {
+          return;
+        }
         applyRemoteState(session, data.state);
         sendOnlineStateExcept(session, data.state, sourceConn);
       } else {
@@ -4421,12 +4499,17 @@
       if (removed) return;
       removed = true;
       cleanupVoicePeer(entry.id);
+      if (session.phaseReady) delete session.phaseReady[entry.id];
       session.players = (session.players || []).filter(function (player) { return player !== entry; });
       refreshHostConnected(session);
       refreshHostLobbyStatus(session);
       if (online === session) sendOnlineLobby(session);
       updateOnlineUi();
-      if (game) render();
+      if (online === session && session.started && game) {
+        if (!maybeEndOnlinePhase()) render();
+      } else if (game) {
+        render();
+      }
     };
     const markOpen = function () {
       if (entry.open) return;
@@ -4444,6 +4527,14 @@
             hostId: session.hostId,
             players: onlineRoster(session)
           });
+          if (game && game.stage === 'play') {
+            onlineEnsurePhaseReady();
+            conn.send({
+              type: 'phase-ready',
+              side: game.phase,
+              readyIds: Object.keys(session.phaseReady || {})
+            });
+          }
         } catch (e) {}
       }
       updateOnlineUi();
@@ -4566,6 +4657,242 @@
     if (conn.open) markOpen();
   }
 
+﻿  const ONLINE_LOBBY_MQTT_URL = 'wss://broker.emqx.io:8084/mqtt';
+  const ONLINE_LOBBY_TOPIC_PREFIX = 'factory-standoff/lobby/v1/rooms/';
+  const ONLINE_LOBBY_MAX_AGE = 60000;
+
+  function onlineRoomAnnouncement(session) {
+    const roster = onlineRoster(session);
+    const human = roster.filter(function (player) { return player.kind !== 'ai'; }).length;
+    return {
+      v: 1,
+      code: session.roomCode,
+      hostSide: session.hostSide,
+      workers: roster.filter(function (player) { return player.side === 'workers'; }).length,
+      police: roster.filter(function (player) { return player.side === 'police'; }).length,
+      human: human,
+      ai: roster.length - human,
+      total: roster.length,
+      spectators: (session.spectators || []).length,
+      started: !!session.started,
+      closed: false,
+      updatedAt: Date.now()
+    };
+  }
+
+  function onlineHostMqttClientForPublish() {
+    if (!window.mqtt) return null;
+    if (onlineHostMqttClient) return onlineHostMqttClient;
+    const client = window.mqtt.connect(ONLINE_LOBBY_MQTT_URL, {
+      clientId: 'fs-host-' + Math.random().toString(36).slice(2, 10),
+      reconnectPeriod: 5000,
+      connectTimeout: 10000,
+      keepalive: 30
+    });
+    client.on('connect', function () { publishOnlineRoom(true); });
+    client.on('error', function () {});
+    onlineHostMqttClient = client;
+    return client;
+  }
+
+  function publishOnlineRoom(force) {
+    if (!online || online.role !== 'host' || !online.hostId || !online.roomCode || !window.mqtt) return;
+    const now = Date.now();
+    if (!force && now - onlineRoomPublishAt < 5000) return;
+    onlineRoomPublishAt = now;
+    const client = onlineHostMqttClientForPublish();
+    if (!client) return;
+    client.publish(ONLINE_LOBBY_TOPIC_PREFIX + online.roomCode, JSON.stringify(onlineRoomAnnouncement(online)), { retain: true, qos: 0 });
+  }
+
+  function stopOnlineRoomHeartbeat() {
+    if (onlineRoomHeartbeat) {
+      window.clearInterval(onlineRoomHeartbeat);
+      onlineRoomHeartbeat = null;
+    }
+  }
+
+  function startOnlineRoomHeartbeat(session) {
+    stopOnlineRoomHeartbeat();
+    if (!session || session.role !== 'host' || online !== session) return;
+    if (!onlineHostMqttClientForPublish()) return;
+    publishOnlineRoom(true);
+    onlineRoomHeartbeat = window.setInterval(function () {
+      if (online === session && session.role === 'host') publishOnlineRoom(true);
+      else stopOnlineRoomHeartbeat();
+    }, 15000);
+  }
+
+  function announceOnlineRoomClosed(session) {
+    if (!session || session.role !== 'host' || !session.roomCode) return;
+    const client = onlineHostMqttClient;
+    onlineHostMqttClient = null;
+    if (!client) return;
+    try {
+      client.publish(ONLINE_LOBBY_TOPIC_PREFIX + session.roomCode, '', { retain: true, qos: 0 });
+    } catch (err) {}
+    window.setTimeout(function () { try { client.end(true); } catch (err) {} }, 400);
+  }
+
+  function onlineLobbyLabels() {
+    const en = currentLanguage() === 'en';
+    return {
+      loading: en ? 'Loading public rooms…' : '正在读取公共房间列表…',
+      empty: en ? 'No joinable rooms right now.' : '当前没有可加入的房间。',
+      error: en ? 'Could not load the public room list.' : '无法读取公共房间列表。',
+      join: en ? 'Join' : '加入',
+      workers: en ? 'Workers' : '工人',
+      police: en ? 'Police' : '警察',
+      spectators: en ? 'Spectators' : '观战'
+    };
+  }
+
+  function renderOnlineLobbyRooms() {
+    if (!els.onlineRoomList) return;
+    const labels = onlineLobbyLabels();
+    if (onlineLobbyLoading && !onlineLobbyRooms.length) {
+      els.onlineRoomList.innerHTML = '<p class="online-room-empty">' + esc(labels.loading) + '</p>';
+      return;
+    }
+    if (onlineLobbyError && !onlineLobbyRooms.length) {
+      els.onlineRoomList.innerHTML = '<p class="online-room-empty error">' + esc(labels.error) + '</p>';
+      return;
+    }
+    if (!onlineLobbyRooms.length) {
+      els.onlineRoomList.innerHTML = '<p class="online-room-empty">' + esc(labels.empty) + '</p>';
+      return;
+    }
+    const active = !!(online && online.status !== 'error');
+    els.onlineRoomList.innerHTML = onlineLobbyRooms.map(function (room) {
+      const meta = labels.workers + ' ' + (room.workers || 0) + ' · ' + labels.police + ' ' + (room.police || 0) +
+        (room.spectators ? ' · ' + labels.spectators + ' ' + room.spectators : '');
+      return '<div class="online-room-row">' +
+        '<div class="online-room-info">' +
+          '<strong class="online-room-code">' + esc(displayRoomCode(room.code)) + '</strong>' +
+          '<span class="online-room-meta">' + esc(meta) + '</span>' +
+        '</div>' +
+        '<button class="btn btn-small btn-primary online-room-join" type="button" data-join-room="' + esc(room.code) + '"' +
+          (active ? ' disabled' : '') + '>' + esc(labels.join) + '</button>' +
+      '</div>';
+    }).join('');
+  }
+
+  function stopOnlineLobbyPolling() {
+    if (onlineLobbyTimer) {
+      window.clearInterval(onlineLobbyTimer);
+      onlineLobbyTimer = null;
+    }
+    if (onlineLobbyMqttClient) {
+      const client = onlineLobbyMqttClient;
+      onlineLobbyMqttClient = null;
+      try { client.end(true); } catch (err) {}
+    }
+    onlineLobbyRoomsMap = new Map();
+    onlineLobbyRooms = [];
+    onlineLobbyLoading = false;
+    onlineLobbyError = false;
+  }
+
+  function pruneOnlineLobbyRooms() {
+    const now = Date.now();
+    let changed = false;
+    onlineLobbyRoomsMap.forEach(function (room, code) {
+      if (now - room.updatedAt > ONLINE_LOBBY_MAX_AGE) {
+        onlineLobbyRoomsMap.delete(code);
+        changed = true;
+      }
+    });
+    if (changed) {
+      onlineLobbyRooms = Array.from(onlineLobbyRoomsMap.values()).filter(function (room) {
+        if (online && online.role === 'host' && online.roomCode === room.code) return false;
+        return true;
+      }).sort(function (a, b) { return b.updatedAt - a.updatedAt; });
+      renderOnlineLobbyRooms();
+    }
+  }
+
+  function refreshOnlineLobby() {
+    stopOnlineLobbyPolling();
+    startOnlineLobbyPolling();
+  }
+
+  function startOnlineLobbyPolling() {
+    if (onlineLobbyMqttClient) return;
+    if (!window.mqtt) {
+      onlineLobbyError = true;
+      onlineLobbyLoading = false;
+      renderOnlineLobbyRooms();
+      return;
+    }
+    onlineLobbyLoading = true;
+    onlineLobbyError = false;
+    renderOnlineLobbyRooms();
+    const client = window.mqtt.connect(ONLINE_LOBBY_MQTT_URL, {
+      clientId: 'fs-lobby-' + Math.random().toString(36).slice(2, 10),
+      reconnectPeriod: 5000,
+      connectTimeout: 10000,
+      keepalive: 30
+    });
+    onlineLobbyMqttClient = client;
+    client.on('connect', function () {
+      if (onlineLobbyMqttClient !== client) return;
+      onlineLobbyError = false;
+      client.subscribe(ONLINE_LOBBY_TOPIC_PREFIX + '+', { qos: 0 }, function (err) {
+        if (onlineLobbyMqttClient !== client) return;
+        onlineLobbyLoading = false;
+        if (err) onlineLobbyError = true;
+        renderOnlineLobbyRooms();
+      });
+    });
+    client.on('message', function (topic, payload) {
+      if (onlineLobbyMqttClient !== client) return;
+      const code = topic.indexOf(ONLINE_LOBBY_TOPIC_PREFIX) === 0 ? topic.slice(ONLINE_LOBBY_TOPIC_PREFIX.length) : '';
+      if (!code) return;
+      const text = payload ? payload.toString() : '';
+      if (!text) {
+        onlineLobbyRoomsMap.delete(code);
+      } else {
+        let data;
+        try { data = JSON.parse(text); } catch (err) { return; }
+        if (!data || data.v !== 1 || !data.code) return;
+        const stamp = Number(data.updatedAt || 0) || Date.now();
+        if (Date.now() - stamp > ONLINE_LOBBY_MAX_AGE) {
+          onlineLobbyRoomsMap.delete(code);
+        } else if (data.closed || data.started) {
+          onlineLobbyRoomsMap.delete(code);
+        } else {
+          onlineLobbyRoomsMap.set(code, {
+            code: code,
+            workers: Number(data.workers || 0),
+            police: Number(data.police || 0),
+            spectators: Number(data.spectators || 0),
+            total: Number(data.total || 0),
+            started: false,
+            updatedAt: stamp
+          });
+        }
+      }
+      onlineLobbyRooms = Array.from(onlineLobbyRoomsMap.values()).filter(function (room) {
+        if (online && online.role === 'host' && online.roomCode === room.code) return false;
+        return true;
+      }).sort(function (a, b) { return b.updatedAt - a.updatedAt; });
+      onlineLobbyError = false;
+      renderOnlineLobbyRooms();
+    });
+    client.on('error', function () {
+      if (onlineLobbyMqttClient !== client) return;
+      onlineLobbyError = true;
+      onlineLobbyLoading = false;
+      renderOnlineLobbyRooms();
+    });
+    client.on('close', function () {
+      if (onlineLobbyMqttClient !== client) return;
+      onlineLobbyError = true;
+      renderOnlineLobbyRooms();
+    });
+    onlineLobbyTimer = window.setInterval(pruneOnlineLobbyRooms, 5000);
+  }
+
   function createOnlineHost() {
     if (!window.Peer) {
       setToast('PeerJS 未加载，无法创建联机房间。');
@@ -4597,6 +4924,9 @@
       spectators: [],
       connected: false,
       started: false,
+      phaseReady: {},
+      phaseReadySide: null,
+      phaseReadyRound: null,
       status: 'creating',
       message: '正在创建房间…'
     };
@@ -4618,6 +4948,7 @@
         session.message = '房间已创建，等待玩家加入…';
         updateOnlineUi();
       }
+      startOnlineRoomHeartbeat(session);
     });
     peer.on('connection', function (conn) {
       if (online !== session || session.peer !== peer) { try { conn.close(); } catch (e) {} return; }
@@ -4702,6 +5033,9 @@
       conn: null,
       connected: false,
       started: false,
+      phaseReady: {},
+      phaseReadySide: null,
+      phaseReadyRound: null,
       status: 'connecting',
       message: spectator ? '正在连接房主，准备观战…' : '正在连接房主…'
     };
@@ -4778,6 +5112,9 @@
     online.started = true;
     online.status = 'playing';
     online.message = '';
+    online.phaseReady = {};
+    online.phaseReadySide = game.phase;
+    online.phaseReadyRound = game.round;
     sendOnlineMessage({
       type: 'start',
       state: game,
@@ -4795,6 +5132,10 @@
     const session = online;
     clearAITimer();
     stopVoiceChat(true);
+    if (session.role === 'host') {
+      stopOnlineRoomHeartbeat();
+      announceOnlineRoomClosed(session);
+    }
     if (session.role !== 'spectator') {
       sendOnlineMessage({ type: 'session-end', reason: session.role === 'host' ? '房主已离开房间。' : '玩家已离开房间。' });
     }
@@ -4870,6 +5211,11 @@
     if (els.onlineJoinTab) els.onlineJoinTab.setAttribute('aria-selected', onlineTab === 'join' ? 'true' : 'false');
     if (els.onlineCreatePanel) els.onlineCreatePanel.hidden = onlineTab !== 'create';
     if (els.onlineJoinPanel) els.onlineJoinPanel.hidden = onlineTab !== 'join';
+    if (onlineTab === 'join') {
+      if (els.onlineDialog && els.onlineDialog.open) startOnlineLobbyPolling();
+    } else {
+      stopOnlineLobbyPolling();
+    }
   }
 
   function openOnlineDialog(tab) {
@@ -4882,6 +5228,7 @@
       selectOnlineTab(onlineTab);
     }
     if (!els.onlineDialog.open) els.onlineDialog.showModal();
+    if (onlineTab === 'join') startOnlineLobbyPolling();
     updateOnlineUi();
     if (onlineTab === 'join' && els.onlineJoinCode && !els.onlineJoinCode.value) {
       els.onlineJoinCode.focus();
@@ -4961,6 +5308,48 @@
     } catch (err) {
       applyBoardStyle('flat');
     }
+  }
+
+  const HIDDEN_PANELS_KEY = 'factoryStandoffHiddenPanels';
+
+  function applyHiddenPanels() {
+    if (els.unitRosterPanel) els.unitRosterPanel.classList.toggle('panel-collapsed', !!hiddenPanels.unitRoster);
+    if (els.eventPanel) els.eventPanel.classList.toggle('panel-collapsed', !!hiddenPanels.eventCards);
+    if (els.menuActions) els.menuActions.hidden = !!hiddenPanels.menu;
+    const en = currentLanguage() === 'en';
+    const label = function (button, hidden) {
+      if (!button) return;
+      button.textContent = hidden ? (en ? 'Show' : '展开') : (en ? 'Hide' : '收起');
+      button.setAttribute('aria-expanded', hidden ? 'false' : 'true');
+    };
+    label(els.unitRosterCollapseBtn, hiddenPanels.unitRoster);
+    label(els.eventCollapseBtn, hiddenPanels.eventCards);
+    label(els.menuCollapseBtn, hiddenPanels.menu);
+  }
+
+  function saveHiddenPanels() {
+    try { localStorage.setItem(HIDDEN_PANELS_KEY, JSON.stringify(hiddenPanels)); } catch (err) {}
+  }
+
+  function loadHiddenPanels() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(HIDDEN_PANELS_KEY) || '{}');
+      hiddenPanels = {
+        unitRoster: !!parsed.unitRoster,
+        eventCards: !!parsed.eventCards,
+        menu: !!parsed.menu
+      };
+    } catch (err) {
+      hiddenPanels = { unitRoster: false, eventCards: false, menu: false };
+    }
+    applyHiddenPanels();
+  }
+
+  function setPanelHidden(key, hidden) {
+    if (!Object.prototype.hasOwnProperty.call(hiddenPanels, key)) return;
+    hiddenPanels[key] = !!hidden;
+    applyHiddenPanels();
+    saveHiddenPanels();
   }
 
   function openSettingsDialog() {
@@ -5055,6 +5444,15 @@
       const remainingOwn = deploying
         ? game.units.filter(function (u) { return u.alive && u.side === game.phase && !u.placed && canControlUnit(u); }).length
         : 0;
+      let onlinePhaseSelfReady = false;
+      let onlinePhaseReadyCount = 0;
+      let onlinePhaseHumanCount = 0;
+      if (online && online.started && online.role !== 'spectator' && game.stage === 'play') {
+        onlineEnsurePhaseReady();
+        onlinePhaseSelfReady = onlineSelfReady();
+        onlinePhaseHumanCount = onlineHumanSidePlayers(game.phase).length;
+        onlinePhaseReadyCount = onlineReadyCount(game.phase);
+      }
       if (!canLocalAct()) {
         if (online) {
           els.endPhaseBtn.textContent = online.role === 'spectator'
@@ -5068,12 +5466,33 @@
         els.endPhaseBtn.textContent = remainingOwn > 0
           ? '还需部署 ' + remainingOwn + ' 个单位'
           : (remaining > 0 ? '等待同阵营其他玩家/AI部署' : '完成' + E.getSideName(game.phase) + '部署');
+      } else if (onlinePhaseHumanCount > 0) {
+        const en = currentLanguage() === 'en';
+        if (onlinePhaseSelfReady) {
+          if (onlinePhaseReadyCount < onlinePhaseHumanCount) {
+            els.endPhaseBtn.textContent = en ? 'Ended — waiting for allied players' : '已结束，等待同阵营其他玩家';
+          } else {
+            els.endPhaseBtn.textContent = en ? 'Ended — waiting for phase' : '已结束，等待本阶段结算';
+          }
+        } else if (onlinePhaseHumanCount > 1) {
+          if (en) {
+            els.endPhaseBtn.textContent = 'End phase · ' + onlinePhaseReadyCount + '/' + onlinePhaseHumanCount + ' ended';
+          } else {
+            els.endPhaseBtn.textContent = '结束' + (game.phase === 'police' ? '警察' : '工人') + '阶段 · 已结束 ' +
+              onlinePhaseReadyCount + '/' + onlinePhaseHumanCount;
+          }
+        } else {
+          els.endPhaseBtn.textContent = game.phase === 'police'
+            ? '结束警察阶段'
+            : '结束工人阶段 · 结算回合';
+        }
       } else {
         els.endPhaseBtn.textContent = game.phase === 'police'
           ? '结束警察阶段'
           : '结束工人阶段 · 结算回合';
       }
-      els.endPhaseBtn.disabled = !!game.pendingPush || !!actionMode || !canLocalAct() || (deploying && remaining > 0);
+      els.endPhaseBtn.disabled = !!game.pendingPush || !!actionMode || !canLocalAct()
+        || (deploying && remaining > 0) || (game.stage === 'play' && onlinePhaseSelfReady);
     }
   }
 
@@ -5351,14 +5770,14 @@
         shape = '<circle class="unit-shape" r="23"/>';
       }
       if (is25d) {
-        halo = '<ellipse class="unit-halo piece-halo" cx="0" cy="22" rx="26" ry="9"/>';
+        halo = '<ellipse class="unit-halo piece-halo" cx="0" cy="0" rx="26" ry="9"/>';
         shape = '';
-        hpY = 33;
+        hpY = 12;
       }
 
       let badges = '';
       const badgeX = is25d ? 21 : 18;
-      const badgeY = is25d ? -38 : -18;
+      const badgeY = is25d ? -48 : -18;
       if (vulnerable.bonus > 0) {
         const vText = vulnerable.flanked && vulnerable.surrounded ? '夹围'
           : (vulnerable.surrounded ? '围' : '夹');
@@ -6925,6 +7344,89 @@
     render();
   }
 
+  function onlineEnsurePhaseReady() {
+    if (!online || !game) return;
+    if (online.phaseReadySide !== game.phase || online.phaseReadyRound !== game.round) {
+      online.phaseReady = {};
+      online.phaseReadySide = game.phase;
+      online.phaseReadyRound = game.round;
+    }
+    if (!online.phaseReady) online.phaseReady = {};
+  }
+
+  function onlineHumanSidePlayers(side) {
+    if (!online) return [];
+    return onlineRoster(online).filter(function (player) {
+      return player.kind === 'human' && player.side === side;
+    });
+  }
+
+  function onlineAllHumansReady(side) {
+    if (!online) return false;
+    const players = onlineHumanSidePlayers(side);
+    if (!players.length) return false;
+    return players.every(function (player) { return !!online.phaseReady[player.id]; });
+  }
+
+  function onlineReadyCount(side) {
+    if (!online) return 0;
+    onlineEnsurePhaseReady();
+    return onlineHumanSidePlayers(side).filter(function (player) {
+      return !!online.phaseReady[player.id];
+    }).length;
+  }
+
+  function onlineSelfReady() {
+    if (!online) return false;
+    onlineEnsurePhaseReady();
+    const id = online.role === 'host' ? online.hostId : online.myId;
+    return !!(id && online.phaseReady[id]);
+  }
+
+  function broadcastOnlinePhaseReady(targetConn) {
+    if (!online || online.role !== 'host' || !game) return;
+    onlineEnsurePhaseReady();
+    const message = {
+      type: 'phase-ready',
+      side: game.phase,
+      readyIds: Object.keys(online.phaseReady || {})
+    };
+    if (targetConn) {
+      try { targetConn.send(message); } catch (err) {}
+    } else {
+      sendOnlineMessage(message);
+    }
+  }
+
+  function maybeEndOnlinePhase() {
+    if (!online || online.role !== 'host' || !game || game.status !== 'playing' || game.stage !== 'play') return false;
+    onlineEnsurePhaseReady();
+    const side = game.phase;
+    if (game.pendingPush || !onlineAllHumansReady(side)) return false;
+    const aiPending = sideHasAISeat(side) && game.units.some(function (u) {
+      return u.alive && u.placed && u.side === side && E.isAIControlledUnit(game, u)
+        && E.activationError(game, u) === null;
+    });
+    if (aiPending) {
+      scheduleAIIfNeeded();
+      return false;
+    }
+    const res = E.endPhase(game);
+    if (!res.ok) {
+      setToast(res.message);
+      return false;
+    }
+    online.phaseReady = {};
+    online.phaseReadySide = game.phase;
+    online.phaseReadyRound = game.round;
+    selectedId = null;
+    actionMode = null;
+    sendOnlineState();
+    broadcastOnlinePhaseReady();
+    render();
+    return true;
+  }
+
   function handleEndPhase() {
     if (game.status !== 'playing') return;
     if (!canLocalAct()) {
@@ -6940,7 +7442,7 @@
       setToast('请先完成或取消地形选择（Esc）。');
       return;
     }
-    if (game.stage === 'play' && sideHasAISeat(game.phase)) {
+    if (game.stage === 'play' && sideHasAISeat(game.phase) && !online) {
       const aiPending = game.units.some(function (u) {
         return u.alive && u.placed && u.side === game.phase && E.isAIControlledUnit(game, u)
           && E.activationError(game, u) === null;
@@ -6949,6 +7451,30 @@
         setToast('AI 尚未完成本阶段行动。');
         return;
       }
+    }
+    if (online && online.started && game.stage === 'play' && online.role !== 'spectator') {
+      onlineEnsurePhaseReady();
+      const selfId = online.role === 'host' ? online.hostId : online.myId;
+      if (selfId && online.phaseReady[selfId]) {
+        setToast(currentLanguage() === 'en' ? 'You have already ended this phase.' : '你已经结束本阶段，等待同阵营其他玩家。');
+        return;
+      }
+      selectedId = null;
+      actionMode = null;
+      if (selfId) online.phaseReady[selfId] = true;
+      if (online.role === 'guest') {
+        sendOnlineMessage({ type: 'phase-ready', side: game.phase });
+        render();
+        setToast(currentLanguage() === 'en' ? 'Ended. Waiting for allied players.' : '已结束本阶段，等待同阵营其他玩家。');
+        return;
+      }
+      broadcastOnlinePhaseReady();
+      const ended = maybeEndOnlinePhase();
+      if (!ended) {
+        render();
+        setToast(currentLanguage() === 'en' ? 'Ended. Waiting for allied players.' : '已结束本阶段，等待同阵营其他玩家。');
+      }
+      return;
     }
     selectedId = null;
     actionMode = null;
@@ -7163,6 +7689,15 @@
       });
     }
     if (els.settingsBtn) els.settingsBtn.addEventListener('click', openSettingsDialog);
+    if (els.unitRosterCollapseBtn) els.unitRosterCollapseBtn.addEventListener('click', function () {
+      setPanelHidden('unitRoster', !hiddenPanels.unitRoster);
+    });
+    if (els.eventCollapseBtn) els.eventCollapseBtn.addEventListener('click', function () {
+      setPanelHidden('eventCards', !hiddenPanels.eventCards);
+    });
+    if (els.menuCollapseBtn) els.menuCollapseBtn.addEventListener('click', function () {
+      setPanelHidden('menu', !hiddenPanels.menu);
+    });
     if (els.closeSettingsX) els.closeSettingsX.addEventListener('click', function () { els.settingsDialog.close(); });
     if (els.closeSettingsBtn) els.closeSettingsBtn.addEventListener('click', function () { els.settingsDialog.close(); });
     if (els.settingsDialog) els.settingsDialog.addEventListener('click', function (event) {
@@ -7727,6 +8262,29 @@
     els.onlineJoinTab.addEventListener('click', function () { selectOnlineTab('join'); });
     els.onlineCreateBtn.addEventListener('click', createOnlineHost);
     els.onlineJoinBtn.addEventListener('click', joinOnlineRoom);
+    if (els.onlineLobbyRefreshBtn) els.onlineLobbyRefreshBtn.addEventListener('click', function () {
+      refreshOnlineLobby();
+    });
+    if (els.onlineRoomList) {
+      els.onlineRoomList.addEventListener('click', function (event) {
+        const button = event.target.closest('[data-join-room]');
+        if (!button || button.disabled) return;
+        const code = button.getAttribute('data-join-room');
+        if (!code || (online && online.status !== 'error')) return;
+        if (online && online.status === 'error') leaveOnline(true);
+        els.onlineJoinCode.value = displayRoomCode(code);
+        joinOnlineRoom();
+      });
+    }
+    if (els.onlineDialog) {
+      els.onlineDialog.addEventListener('close', stopOnlineLobbyPolling);
+    }
+    window.addEventListener('beforeunload', function () {
+      if (online && online.role === 'host') {
+        stopOnlineRoomHeartbeat();
+        announceOnlineRoomClosed(online);
+      }
+    });
     els.onlineStartBtn.addEventListener('click', function () { openSetupDialog('online'); });
     els.onlineCopyCodeBtn.addEventListener('click', copyRoomCode);
     els.onlineCopyLinkBtn.addEventListener('click', copyInviteLink);
@@ -7801,6 +8359,7 @@
     els.board.setAttribute('viewBox', boardViewBox(game.cols, game.rows));
     bindEvents();
     initLanguageState();
+    loadHiddenPanels();
     render();
     showTerrain(1, 4);
     showStartScreen();

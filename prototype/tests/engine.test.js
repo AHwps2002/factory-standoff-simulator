@@ -13,6 +13,16 @@ function loadStoryData() {
   return sandbox.window.FactoryStoryData;
 }
 
+function loadStartQuotes() {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  const start = source.indexOf('const START_QUOTES = [');
+  if (start < 0) return [];
+  const arrayStart = start + 'const START_QUOTES = '.length;
+  const end = source.indexOf('];', arrayStart);
+  if (end < 0) return [];
+  return vm.runInNewContext('(' + source.slice(arrayStart, end + 1) + ')', {});
+}
+
 let passed = 0;
 function test(name, fn) {
   try {
@@ -149,6 +159,15 @@ test('剧情模式：关卡数据覆盖早中后期，阵营和中纵深地图�
     assert(chapter.quote && chapter.quote.zh, chapter.id + ' 缺少章节格言');
     assert(appSource.indexOf(chapter.quote.zh) >= 0, chapter.id + ' 的格言应来自游戏内格言');
     assert(Array.isArray(chapter.story) && chapter.story.length >= 3, chapter.id + ' 缺少章节剧情');
+    assert(Array.isArray(chapter.documents), chapter.id + ' 缺少档案摘录');
+  });
+  const storyQuotes = [];
+  story.chapters.forEach(function (chapter) {
+    if (chapter.quote) storyQuotes.push(chapter.quote.zh);
+    (chapter.documents || []).forEach(function (doc) { if (doc && doc.zh) storyQuotes.push(doc.zh); });
+  });
+  loadStartQuotes().filter(function (quote) { return quote.fictional !== false; }).forEach(function (quote) {
+    assert(storyQuotes.indexOf(quote.zh) >= 0, '剧情模式未涉及游戏内文本格言：' + quote.zh);
   });
   const maps = new Map();
   E.SCENARIOS.forEach(function (sc) { maps.set(sc.id, sc); });

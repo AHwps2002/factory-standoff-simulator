@@ -901,6 +901,15 @@
     const quoteText = quote ? (lang === 'en' ? (quote.en || quote.zh) : quote.zh) : '';
     const quoteSource = quote ? (lang === 'en' ? (quote.sourceEn || quote.sourceZh) : quote.sourceZh) : '';
     const story = Array.isArray(chapter.story) ? chapter.story : [];
+    const documents = Array.isArray(chapter.documents) ? chapter.documents : [];
+    const documentsHtml = documents.length
+      ? '<div class="story-briefing-documents">' +
+          '<div class="story-briefing-documents-title">本章档案</div>' +
+          documents.map(function (doc) {
+            return '<blockquote class="story-document"><p>“' + esc(doc.zh || '') + '”</p><cite>— ' + esc(doc.sourceZh || '') + '</cite></blockquote>';
+          }).join('') +
+        '</div>'
+      : '';
     storyPendingMissionId = mission.id;
     if (els.storyBriefingKicker) els.storyBriefingKicker.textContent = chapter.title || 'STORY MISSION';
     if (els.storyBriefingTitle) els.storyBriefingTitle.textContent = mission.title;
@@ -911,6 +920,7 @@
         (story.length ? '<div class="story-briefing-story">' + story.map(function (line) {
           return '<p>' + esc(line) + '</p>';
         }).join('') + '</div>' : '') +
+        documentsHtml +
         '<div class="story-briefing-mission">' +
           '<p class="story-briefing-mission-title">本关：' + esc(mission.title) + '</p>' +
           '<p>' + esc(mission.description || '') + '</p>' +

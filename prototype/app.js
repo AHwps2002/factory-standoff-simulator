@@ -925,6 +925,12 @@
     return window.FactoryStoryData || { title: '剧情模式', intro: '', chapters: [], missions: [], ending: { title: '', lines: [] } };
   }
 
+  function storyLocalized(object, key) {
+    if (!object) return '';
+    if (currentLanguage() === 'en') return object[key + 'En'] || object[key] || '';
+    return object[key] || '';
+  }
+
   function storyMissionIndex(missionId) {
     return storyData().missions.findIndex(function (mission) { return mission.id === missionId; });
   }
@@ -941,8 +947,8 @@
     const base = findScenarioById(mission.mapId || E.DEFAULT_SCENARIO_ID);
     return E.normalizeScenario({
       id: 'story-' + mission.id,
-      name: mission.title,
-      description: mission.description,
+      name: storyLocalized(mission, 'title'),
+      description: storyLocalized(mission, 'description'),
       rows: base.rows,
       cols: base.cols,
       pressureMax: mission.pressureMax || base.pressureMax,
@@ -962,30 +968,39 @@
   function renderStoryDialog() {
     if (!els.storyBody) return;
     const data = storyData();
+    const en = currentLanguage() === 'en';
     loadStoryProgress();
-    if (els.storyTitle) els.storyTitle.textContent = data.title || '剧情模式';
+    if (els.storyTitle) els.storyTitle.textContent = storyLocalized(data, 'title') || (en ? 'Story Mode' : '剧情模式');
     if (els.storyUnlockAllBtn) {
-      els.storyUnlockAllBtn.textContent = storyAllUnlocked ? '已解锁全部关卡' : '解锁全部关卡';
+      els.storyUnlockAllBtn.textContent = storyAllUnlocked
+        ? (en ? 'All missions unlocked' : '已解锁全部关卡')
+        : (en ? 'Unlock all missions' : '解锁全部关卡');
       els.storyUnlockAllBtn.disabled = storyAllUnlocked;
     }
     const chapterHtml = (data.chapters || []).map(function (chapter) {
       const missions = data.missions.filter(function (mission) { return mission.chapter === chapter.id; });
       if (!missions.length) return '';
       return '<section class="story-chapter">' +
-        '<div class="story-chapter-head"><h3>' + esc(chapter.title) + '</h3></div>' +
-        '<p class="story-chapter-summary">' + esc(chapter.summary || '') + '</p>' +
+        '<div class="story-chapter-head"><h3>' + esc(storyLocalized(chapter, 'title')) + '</h3></div>' +
+        '<p class="story-chapter-summary">' + esc(storyLocalized(chapter, 'summary')) + '</p>' +
         '<div class="story-missions">' +
         missions.map(function (mission) {
           const index = storyMissionIndex(mission.id);
           const completed = storyProgress.indexOf(mission.id) >= 0;
           const unlocked = storyMissionUnlocked(index);
-          const status = completed ? '已完成' : (unlocked ? '可挑战' : '未解锁');
-          const sideText = mission.playerSide === 'workers' ? '工人阵营' : '警方阵营';
-          const meta = '你操控：' + sideText + ' · 地图：' + (mission.mapId || '默认') + ' · 目标：' + mission.objective;
+          const status = completed
+            ? (en ? 'Completed' : '已完成')
+            : (unlocked ? (en ? 'Available' : '可挑战') : (en ? 'Locked' : '未解锁'));
+          const sideText = mission.playerSide === 'workers'
+            ? (en ? 'Workers' : '工人阵营')
+            : (en ? 'Police' : '警方阵营');
+          const meta = en
+            ? 'You control: ' + sideText + ' · Map: ' + (mission.mapId || 'default') + ' · Objective: ' + storyLocalized(mission, 'objective')
+            : '你操控：' + sideText + ' · 地图：' + (mission.mapId || '默认') + ' · 目标：' + storyLocalized(mission, 'objective');
           return '<button class="story-mission' + (completed ? ' completed' : '') + (unlocked ? '' : ' locked') + '" type="button" data-story-mission="' + esc(mission.id) + '"' + (unlocked ? '' : ' disabled') + '>' +
             '<span class="story-mission-index">' + (completed ? '✓' : (index + 1)) + '</span>' +
-            '<span><span class="story-mission-title">' + esc(mission.title) + '<span class="story-mission-status">' + status + '</span></span>' +
-            '<span class="story-mission-desc">' + esc(mission.description || '') + '</span>' +
+            '<span><span class="story-mission-title">' + esc(storyLocalized(mission, 'title')) + '<span class="story-mission-status">' + status + '</span></span>' +
+            '<span class="story-mission-desc">' + esc(storyLocalized(mission, 'description')) + '</span>' +
             '<span class="story-mission-meta">' + esc(meta) + '</span></span>' +
           '</button>';
         }).join('') +
@@ -993,7 +1008,7 @@
       '</section>';
     }).join('');
     els.storyBody.innerHTML =
-      '<p class="story-intro">' + esc(data.intro || '') + '</p>' + chapterHtml;
+      '<p class="story-intro">' + esc(storyLocalized(data, 'intro')) + '</p>' + chapterHtml;
   }
 
   function openStoryDialog() {
@@ -1016,35 +1031,39 @@
     const quote = chapter.quote || null;
     const quoteText = quote ? (lang === 'en' ? (quote.en || quote.zh) : quote.zh) : '';
     const quoteSource = quote ? (lang === 'en' ? (quote.sourceEn || quote.sourceZh) : quote.sourceZh) : '';
-    const story = Array.isArray(chapter.story) ? chapter.story : [];
+    const story = storyLocalized(chapter, 'story');
+    const storyLines = Array.isArray(story) ? story : [];
     const firstInChapter = (storyData().missions || []).find(function (item) { return item.chapter === mission.chapter; });
     const showChapterStory = !!(firstInChapter && firstInChapter.id === mission.id);
     const documents = Array.isArray(chapter.documents) ? chapter.documents : [];
+    const en = lang === 'en';
     const documentsHtml = documents.length
       ? '<div class="story-briefing-documents">' +
-          '<div class="story-briefing-documents-title">本章档案</div>' +
+          '<div class="story-briefing-documents-title">' + (en ? 'Chapter Archive' : '本章档案') + '</div>' +
           documents.map(function (doc) {
-            return '<blockquote class="story-document"><p>“' + esc(doc.zh || '') + '”</p><cite>— ' + esc(doc.sourceZh || '') + '</cite></blockquote>';
+            const text = en ? (doc.en || doc.zh || '') : (doc.zh || '');
+            const source = en ? (doc.sourceEn || doc.sourceZh || '') : (doc.sourceZh || '');
+            return '<blockquote class="story-document"><p>“' + esc(text) + '”</p><cite>— ' + esc(source) + '</cite></blockquote>';
           }).join('') +
         '</div>'
       : '';
     storyPendingMissionId = mission.id;
-    if (els.storyBriefingKicker) els.storyBriefingKicker.textContent = chapter.title || 'STORY MISSION';
-    if (els.storyBriefingTitle) els.storyBriefingTitle.textContent = mission.title;
+    if (els.storyBriefingKicker) els.storyBriefingKicker.textContent = storyLocalized(chapter, 'title') || 'STORY MISSION';
+    if (els.storyBriefingTitle) els.storyBriefingTitle.textContent = storyLocalized(mission, 'title');
     if (els.storyBriefingBody) {
       els.storyBriefingBody.innerHTML =
         (showChapterStory && quoteText ? '<blockquote class="story-briefing-quote">“' + esc(quoteText) + '”<cite>' +
           (quoteSource ? '— ' + esc(quoteSource) : '') + '</cite></blockquote>' : '') +
-        (showChapterStory && story.length ? '<div class="story-briefing-story">' + story.map(function (line) {
+        (showChapterStory && storyLines.length ? '<div class="story-briefing-story">' + storyLines.map(function (line) {
           return '<p>' + esc(line) + '</p>';
         }).join('') + '</div>' : '') +
         (showChapterStory ? documentsHtml : '') +
         '<div class="story-briefing-mission">' +
-          '<p class="story-briefing-mission-title">本关：' + esc(mission.title) + '</p>' +
-          '<p>' + esc(mission.description || '') + '</p>' +
-          '<p><strong>你的阵营：</strong>' + (mission.playerSide === 'workers' ? '工人方' : '警方') + '</p>' +
-          '<p><strong>目标：</strong>' + esc(mission.objective || '') + '</p>' +
-          (mission.intro ? '<p class="story-briefing-intro">' + esc(mission.intro) + '</p>' : '') +
+          '<p class="story-briefing-mission-title">' + (en ? 'Mission: ' : '本关：') + esc(storyLocalized(mission, 'title')) + '</p>' +
+          '<p>' + esc(storyLocalized(mission, 'description')) + '</p>' +
+          '<p><strong>' + (en ? 'Your side:' : '你的阵营：') + '</strong>' + (mission.playerSide === 'workers' ? (en ? 'Workers' : '工人方') : (en ? 'Police' : '警方')) + '</p>' +
+          '<p><strong>' + (en ? 'Objective:' : '目标：') + '</strong>' + esc(storyLocalized(mission, 'objective')) + '</p>' +
+          (storyLocalized(mission, 'intro') ? '<p class="story-briefing-intro">' + esc(storyLocalized(mission, 'intro')) + '</p>' : '') +
         '</div>';
     }
     if (els.storyDialog && els.storyDialog.open) els.storyDialog.close();
@@ -1084,7 +1103,7 @@
       aiSeats: [],
       storyMissionId: mission.id
     });
-    if (mission.intro) showMapDialogue(mission.intro, 7200);
+    if (storyLocalized(mission, 'intro')) showMapDialogue(storyLocalized(mission, 'intro'), 7200);
   }
 
   function showMapDialogue(text, duration) {
@@ -1109,9 +1128,10 @@
     const ending = data.ending || { title: '结局', kicker: 'EPILOGUE', lines: [] };
     if (els.resultDialog && els.resultDialog.open) els.resultDialog.close();
     if (els.storyEndingKicker) els.storyEndingKicker.textContent = ending.kicker || 'EPILOGUE';
-    if (els.storyEndingTitle) els.storyEndingTitle.textContent = ending.title || '结局';
+    if (els.storyEndingTitle) els.storyEndingTitle.textContent = storyLocalized(ending, 'title') || (currentLanguage() === 'en' ? 'Epilogue' : '结局');
     if (els.storyEndingBody) {
-      els.storyEndingBody.innerHTML = (ending.lines || []).map(function (line) {
+      const lines = storyLocalized(ending, 'lines');
+      els.storyEndingBody.innerHTML = (Array.isArray(lines) ? lines : []).map(function (line) {
         return '<p class="story-ending-line">' + esc(line) + '</p>';
       }).join('');
     }
@@ -1358,6 +1378,10 @@
         renderStartQuote();
         if (els.tutorialDialog && els.tutorialDialog.open) renderTutorial();
         if (els.saveDialog && els.saveDialog.open) renderSaveSlots();
+        if (els.storyDialog && els.storyDialog.open) renderStoryDialog();
+        if (els.storyBriefingDialog && els.storyBriefingDialog.open && storyPendingMissionId) showStoryBriefing(storyPendingMissionId);
+        if (els.storyEndingDialog && els.storyEndingDialog.open) showStoryEnding();
+        if (els.resultDialog && els.resultDialog.open) showResult();
         updateColorModeButton();
         renderPlayerCards();
         renderChatMessages();
@@ -7037,16 +7061,19 @@
       }
       if (els.storyBackBtn) els.storyBackBtn.hidden = false;
       if (els.storyRetryBtn) els.storyRetryBtn.hidden = false;
+      const en = currentLanguage() === 'en';
       if (els.storyNextBtn) {
         els.storyNextBtn.hidden = !success;
-        els.storyNextBtn.textContent = storyState.index === storyData().missions.length - 1 ? '查看结局' : '下一关';
+        els.storyNextBtn.textContent = storyState.index === storyData().missions.length - 1
+          ? (en ? 'View Epilogue' : '查看结局')
+          : (en ? 'Next Mission' : '下一关');
       }
       if (els.newGameBtn) els.newGameBtn.hidden = true;
       if (els.resultEyebrow) els.resultEyebrow.textContent = success ? 'STORY MISSION CLEAR' : 'STORY MISSION FAILED';
-      if (els.resultTitle) els.resultTitle.textContent = storyMission.title + (success ? ' · 完成' : ' · 失败');
+      if (els.resultTitle) els.resultTitle.textContent = storyLocalized(storyMission, 'title') + (success ? (en ? ' · Complete' : ' · 完成') : (en ? ' · Failed' : ' · 失败'));
       if (els.resultText) {
         els.resultText.textContent = E.getStatusText(game) + ' ' +
-          (success ? (storyMission.outro || '') : ('任务失败。' + (storyMission.objective || '')));
+          (success ? storyLocalized(storyMission, 'outro') : ((en ? 'Mission failed. ' : '任务失败。') + storyLocalized(storyMission, 'objective')));
       }
     } else {
       if (els.storyBackBtn) els.storyBackBtn.hidden = true;

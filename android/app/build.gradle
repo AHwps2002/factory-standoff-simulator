@@ -1,0 +1,37 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.ahwps2002.factorystandoff'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.ahwps2002.factorystandoff'
+        minSdk 24
+        targetSdk 34
+        versionCode 47
+        versionName '0.47.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main {
+            assets.srcDirs = ['../../prototype']
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.11.0'
+}

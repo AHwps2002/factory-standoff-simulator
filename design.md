@@ -2,7 +2,7 @@
 
 > 英文名：**Factory Standoff Simulator**  
 > 副标题：一场关于工厂大门的非对称兵棋  
-> 版本：0.46.0 规则草案 + 可玩原型  
+> 版本：0.47.0 规则草案 + 可玩原型  
 > 类型：单人 / 双人 / 联机、零随机、回合制、六边形网格兵棋
 
 ![工人阶段视角](prototype/preview.png)
@@ -581,7 +581,7 @@ AI 会在条件合适时使用事件卡：警方在压力接近上限时使用�
 
 ## 10. 平衡旋钮与可选规则
 
-当前数值是 0.46.0 版设计值，尚未经过大量对局统计。建议按以下顺序调整：
+当前数值是 0.47.0 版设计值，尚未经过大量对局统计。建议按以下顺序调整：
 
 | 想解决的问题 | 优先调整 |
 | --- | --- |
@@ -681,6 +681,7 @@ AI 会在条件合适时使用事件卡：警方在压力接近上限时使用�
 - **本地集成**：WebView2 用户数据目录保存地图与设置；外部链接交给默认浏览器；桌面默认使用本地虚拟主机加载，因此联机邀请与观战链接会回退到公开网页地址。
 - **文件导出**：网页通过 `postMessage` 与桌面宿主建立分块保存协议。宿主弹出原生保存对话框，默认定位到下载文件夹，Base64 分块写入 UTF-8 JSON；失败时返回明确错误，不再依赖 WebView2 下载权限。网页版优先使用 File System Access API，失败时回退到浏览器下载。
 - **构建与签名**：`desktop/webview2/build.ps1` 复制网页资源、下载 WebView2 SDK、编译宿主、调用 `sign.ps1` 签名可执行文件，并把发布者证书、信任脚本和 SmartScreen 解除工具一起放入发行目录，最后生成 zip。当前使用自签名证书 `CN=Factory Standoff Simulator, O=AHwps2002`；本机当前用户已信任该证书，其他机器可运行发行包内的 `Install-PublisherCertificate.ps1`。公开分发需公共 CA 证书。该目录可作为后续 SteamPipe 的 Windows depot 基础。
+- **Android 外壳**：`android/` 使用原生 Activity + WebView，通过 `WebViewAssetLoader` 从 `https://appassets.androidplatform.net/assets/` 加载 `prototype/` 资源，避免 `file://` 下的 fetch 与来源限制。应用声明 `INTERNET` 和 `RECORD_AUDIO` 权限，支持 WebRTC 语音权限请求、文件选择器（导入地图/复盘 JSON）、返回键、横竖屏切换不重建 Activity，以及通过 `FactoryStandoffAndroid.saveText` 把导出文件写入应用专属下载目录。Android 邀请链接会回退到公开网页地址。构建使用 Gradle 8.7 + AGP 8.5.2 + compileSdk 34，GitHub Actions 工作流 `android-apk.yml` 可手动触发并上传调试 APK。
 - **SmartScreen 来源标记**：下载的 ZIP 会让解压出的 exe 带有 `Zone.Identifier`。宿主启动时删除自身与同目录所有文件的该标记，因此首次启动后不再反复询问；发行包同时提供 `Unblock-FactoryStandoff.ps1`，也可在解压前对 ZIP 执行“解除锁定”。程序集元数据补充标题、说明、公司和版本，避免 SmartScreen 显示占位文件类型。
 - **尚未完成的发行层**：Steamworks 成就、Steam Cloud、Steam Lobby/P2P 与 Workshop 地图分享，以及安装器（MSIX/NSIS 等）。当前版本是可直接运行的已签名便携版。
 

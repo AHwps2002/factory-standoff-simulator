@@ -13,3 +13,10 @@ Thumbs.db
 desktop/webview2/packages/
 desktop/webview2/dist/
 desktop/webview2/smoke-result.json
+
+# Android build
+android/.gradle/
+android/.idea/
+android/build/
+android/app/build/
+android/local.properties

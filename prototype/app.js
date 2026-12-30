@@ -2311,6 +2311,13 @@
       setToast((currentLanguage() === 'en' ? 'Export failed: ' : '导出失败：') + (result.error || (currentLanguage() === 'en' ? 'permission denied' : '权限不足')));
       return false;
     }
+    if (window.FactoryStandoffAndroid && typeof window.FactoryStandoffAndroid.saveText === 'function') {
+      try {
+        if (window.FactoryStandoffAndroid.saveText(safeName, text)) return true;
+      } catch (err) {}
+      setToast(currentLanguage() === 'en' ? 'Export failed: could not save the file.' : '导出失败：无法保存文件。');
+      return false;
+    }
     if (window.showSaveFilePicker) {
       try {
         const handle = await window.showSaveFilePicker({
@@ -5224,7 +5231,8 @@
 
   function inviteBaseUrl() {
     const desktopQuery = new URLSearchParams(window.location.search).get('desktop') === '1';
-    if (window.location.protocol === 'file:' || desktopQuery) {
+    const androidAssetHost = window.location.hostname === 'appassets.androidplatform.net';
+    if (window.location.protocol === 'file:' || desktopQuery || window.FactoryStandoffAndroid || androidAssetHost) {
       return 'https://ahwps2002.github.io/factory-standoff-simulator/';
     }
     return window.location.href.split('#')[0].split('?')[0];

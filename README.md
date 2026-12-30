@@ -60,11 +60,23 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 输出位于 `desktop/webview2/dist/`：
 
 - `Factory Standoff Simulator/Factory Standoff Simulator.exe`
-- `Factory-Standoff-Simulator-0.46.0-win32-x64.zip`
+- `Factory-Standoff-Simulator-0.47.0-win32-x64.zip`
 
 桌面版需要 Windows 10/11、.NET Framework 4.8 和 Microsoft Edge WebView2 Runtime（Windows 11 通常已内置）。本地地图保存在 WebView2 用户数据目录；地图导出使用系统保存对话框；桌面房主复制的邀请链接会使用公开网页地址，网页玩家也能加入。可执行程序已使用 Authenticode 证书签名，发布者显示为 **Factory Standoff Simulator**；该证书为项目自签名证书，新机器首次运行前可执行发行包内的 `Install-PublisherCertificate.ps1` 信任该证书（当前用户范围，无需管理员权限）。
 
 下载 ZIP 后，Windows 会给解压出的文件加上“来自 Internet”的标记，首次启动时可能显示“目前无法访问 SmartScreen”。程序启动时会自动清除自身及同目录文件的该标记，之后启动不再询问；也可以在解压前右键 ZIP → 属性 → 解除锁定，或运行发行包内的 `Unblock-FactoryStandoff.ps1` 一次。公开分发若要完全消除首次 SmartScreen 提示，仍需要公共 CA 代码签名证书或可信签名服务。详见 [desktop/README.md](desktop/README.md) 和 [desktop/codesign/README.md](desktop/codesign/README.md)。
+
+### Android 版
+
+`android/` 提供原生 WebView 外壳，把 `prototype/` 网页资源直接打进 APK。它使用 `WebViewAssetLoader` 以安全本地 HTTPS 源加载页面，因此相对路径 `fetch`、PeerJS、MQTT 房间列表、地图工坊、文件导入和语音权限都能正常工作。手机竖屏使用地图优先布局，棋盘可触摸拖动。
+
+- Android 构建需要 JDK 17、Gradle 8.7 和 Android SDK Platform 34。
+- 本地构建：`gradle -p android assembleDebug`。
+- 输出：`android/app/build/outputs/apk/debug/app-debug.apk`。
+- GitHub Actions 工作流 `.github/workflows/android-apk.yml` 可手动触发，并上传调试 APK 构建产物。
+- 当前 APK 使用调试签名，适合安装测试；正式发行应替换为 release keystore。
+
+更多说明见 [android/README.md](android/README.md)。
 
 网页版不需要安装或构建。支持以下模式：
 
@@ -89,6 +101,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 | [prototype/tests/online-capacity-e2e.html](prototype/tests/online-capacity-e2e.html) | 12 人房间容量测试页：房主 + 11 名客机玩家，并验证第 13 名玩家被拒绝 |
 | [prototype/tests/online-ai-e2e.html](prototype/tests/online-ai-e2e.html) | 联机 AI 席位与玩家互动测试页：房主添加 AI、选择阵营、AI 自动行动、砸蛋与送花特效 |
 | [desktop/](desktop/) | Windows WebView2 桌面包装、打包脚本与桌面版说明 |
+| [android/](android/) | Android WebView 外壳、Gradle 工程与 APK 构建说明 |
 | [desktop/codesign/](desktop/codesign/) | 发布者证书、代码签名脚本与信任说明 |
 | [prototype/vendor/peerjs.min.js](prototype/vendor/peerjs.min.js) | 本地 vendored 的 PeerJS 1.5.4 浏览器客户端 |
 | [prototype/vendor/peerjs.LICENSE.txt](prototype/vendor/peerjs.LICENSE.txt) | PeerJS 的 MIT 许可证 |

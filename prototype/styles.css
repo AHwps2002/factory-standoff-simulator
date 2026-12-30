@@ -6201,3 +6201,21 @@ body[data-theme="light"] .online-room-row {
   }
 }
 
+
+
+/* In portrait play the selected unit bar belongs directly under the map, before
+   the roster, events, and menu panels. */
+@media (max-width: 780px) and (orientation: portrait) {
+  .game-bottom {
+    order: 2;
+  }
+
+  .game-left {
+    order: 3;
+  }
+
+  .game-right {
+    order: 4;
+  }
+}
+

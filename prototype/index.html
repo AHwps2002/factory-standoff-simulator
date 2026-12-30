@@ -506,10 +506,15 @@
             <option value="workers">工人方</option>
           </select>
         </label>
+        <label class="online-field">
+          <span>房间密码（可选）</span>
+          <input id="onlinePassword" type="password" maxlength="32" autocomplete="new-password" placeholder="留空表示不设密码">
+        </label>
         <div class="online-actions">
           <button class="btn btn-primary" id="onlineCreateBtn" type="button">创建房间</button>
           <button class="btn btn-primary" id="onlineStartBtn" type="button" disabled>开始对局</button>
         </div>
+        <p class="online-tip">设置密码后，玩家和观战者都需要输入密码才能加入；房间列表只会显示“需密码”，不会显示密码本身。</p>
         <div class="online-status-line"><span class="online-dot" id="onlineCreateDot"></span><span id="onlineCreateStatus">点击“创建房间”生成房间码。</span></div>
       </section>
 
@@ -517,6 +522,10 @@
         <label class="online-field">
           <span>房间码</span>
           <input id="onlineJoinCode" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="例如 FS-XXXXX">
+        </label>
+        <label class="online-field">
+          <span>房间密码</span>
+          <input id="onlineJoinPassword" type="password" maxlength="32" autocomplete="off" placeholder="没有密码可留空">
         </label>
         <label class="check-row online-spectate-check">
           <input type="checkbox" id="onlineJoinSpectator">

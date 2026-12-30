@@ -518,6 +518,8 @@
     els.onlineJoinCode = document.getElementById('onlineJoinCode');
     els.onlineJoinSpectator = document.getElementById('onlineJoinSpectator');
     els.onlineJoinBtn = document.getElementById('onlineJoinBtn');
+    els.onlinePassword = document.getElementById('onlinePassword');
+    els.onlineJoinPassword = document.getElementById('onlineJoinPassword');
     els.onlineLobbyRefreshBtn = document.getElementById('onlineLobbyRefreshBtn');
     els.onlineRoomList = document.getElementById('onlineRoomList');
     els.onlineJoinStatus = document.getElementById('onlineJoinStatus');
@@ -4193,6 +4195,9 @@
         if (host) els.onlineSideSelect.value = online.hostSide;
         els.onlineSideSelect.disabled = !!(host && online.started) || guest || spectator;
       }
+      if (els.onlinePassword) {
+        els.onlinePassword.disabled = !!(host && online.roomCode && online.status !== 'error');
+      }
       if (els.onlineGuestSideField) els.onlineGuestSideField.hidden = !(guest && online.connected);
       if (els.onlineGuestSideSelect) {
         if (guest && online.mySide) els.onlineGuestSideSelect.value = online.mySide;
@@ -4324,6 +4329,18 @@
 
   function handleOnlineMessage(session, data, sourceConn) {
     if (online !== session || !data || typeof data !== 'object') return;
+
+    if (data.type === 'join-rejected') {
+      const reason = data.reason === 'password'
+        ? (currentLanguage() === 'en' ? 'Wrong room password.' : '房间密码错误。')
+        : (currentLanguage() === 'en' ? 'The host rejected the join request.' : '房主拒绝了加入请求。');
+      session.status = 'error';
+      session.message = reason;
+      session.connected = false;
+      updateOnlineUi();
+      setToast(reason);
+      return;
+    }
 
     if (data.type === 'chat') {
       handleIncomingChat(session, data, sourceConn);
@@ -4674,6 +4691,7 @@
       ai: roster.length - human,
       total: roster.length,
       spectators: (session.spectators || []).length,
+      hasPassword: !!session.password,
       started: !!session.started,
       closed: false,
       updatedAt: Date.now()
@@ -4743,7 +4761,8 @@
       join: en ? 'Join' : '加入',
       workers: en ? 'Workers' : '工人',
       police: en ? 'Police' : '警察',
-      spectators: en ? 'Spectators' : '观战'
+      spectators: en ? 'Spectators' : '观战',
+      password: en ? 'Password' : '需密码'
     };
   }
 
@@ -4765,13 +4784,15 @@
     const active = !!(online && online.status !== 'error');
     els.onlineRoomList.innerHTML = onlineLobbyRooms.map(function (room) {
       const meta = labels.workers + ' ' + (room.workers || 0) + ' · ' + labels.police + ' ' + (room.police || 0) +
-        (room.spectators ? ' · ' + labels.spectators + ' ' + room.spectators : '');
+        (room.spectators ? ' · ' + labels.spectators + ' ' + room.spectators : '') +
+        (room.hasPassword ? ' · ' + labels.password : '');
       return '<div class="online-room-row">' +
         '<div class="online-room-info">' +
           '<strong class="online-room-code">' + esc(displayRoomCode(room.code)) + '</strong>' +
           '<span class="online-room-meta">' + esc(meta) + '</span>' +
         '</div>' +
         '<button class="btn btn-small btn-primary online-room-join" type="button" data-join-room="' + esc(room.code) + '"' +
+          (room.hasPassword ? ' data-room-protected="1"' : '') +
           (active ? ' disabled' : '') + '>' + esc(labels.join) + '</button>' +
       '</div>';
     }).join('');
@@ -4867,6 +4888,7 @@
             police: Number(data.police || 0),
             spectators: Number(data.spectators || 0),
             total: Number(data.total || 0),
+            hasPassword: !!data.hasPassword,
             started: false,
             updatedAt: stamp
           });
@@ -4907,9 +4929,11 @@
     }
     const code = makeRoomCode();
     const side = els.onlineSideSelect.value === 'workers' ? 'workers' : 'police';
+    const password = els.onlinePassword ? String(els.onlinePassword.value || '').slice(0, 32) : '';
     const session = {
       role: 'host',
       roomCode: code,
+      password: password || null,
       hostSide: side,
       mySide: side,
       peer: null,
@@ -4952,6 +4976,16 @@
     });
     peer.on('connection', function (conn) {
       if (online !== session || session.peer !== peer) { try { conn.close(); } catch (e) {} return; }
+      const supplied = conn.metadata && typeof conn.metadata.password === 'string' ? conn.metadata.password : '';
+      if (session.password && supplied !== session.password) {
+        const reject = function () {
+          try { conn.send({ type: 'join-rejected', reason: 'password' }); } catch (e) {}
+          window.setTimeout(function () { try { conn.close(); } catch (e) {} }, 300);
+        };
+        if (conn.open) reject();
+        else conn.on('open', reject);
+        return;
+      }
       const role = conn.metadata && conn.metadata.role === 'spectator' ? 'spectator' : 'player';
       if (role === 'spectator') setupSpectatorConnection(session, conn);
       else setupPlayerConnection(session, conn);
@@ -4983,7 +5017,10 @@
     peer.on('open', function () {
       if (online !== session || session.peer !== peer) return;
       session.myId = peer.id;
-      const conn = peer.connect(peerIdForRoom(session.roomCode), { reliable: true, metadata: { role: session.role } });
+      const conn = peer.connect(peerIdForRoom(session.roomCode), {
+        reliable: true,
+        metadata: { role: session.role, password: session.password || '' }
+      });
       if (!conn) {
         session.status = 'error';
         session.message = '无法发起 P2P 连接。';
@@ -5018,9 +5055,11 @@
     }
     els.onlineJoinCode.value = displayRoomCode(code);
     const spectator = !!(els.onlineJoinSpectator && els.onlineJoinSpectator.checked);
+    const password = els.onlineJoinPassword ? String(els.onlineJoinPassword.value || '').slice(0, 32) : '';
     const session = {
       role: spectator ? 'spectator' : 'guest',
       roomCode: code,
+      password: password,
       hostSide: null,
       hostId: null,
       myId: null,
@@ -8273,6 +8312,11 @@
         if (!code || (online && online.status !== 'error')) return;
         if (online && online.status === 'error') leaveOnline(true);
         els.onlineJoinCode.value = displayRoomCode(code);
+        if (button.getAttribute('data-room-protected') === '1') {
+          if (els.onlineJoinPassword) els.onlineJoinPassword.focus();
+          setToast(currentLanguage() === 'en' ? 'Enter the room password, then join.' : '请输入房间密码后再加入。');
+          return;
+        }
         joinOnlineRoom();
       });
     }

@@ -6219,3 +6219,63 @@ body[data-theme="light"] .online-room-row {
   }
 }
 
+
+
+/* Portrait play: unit skills sit to the right of identity and attributes
+   instead of falling below them. */
+@media (max-width: 780px) and (orientation: portrait) {
+  .game-bottom .unit-bottom {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "identity skills"
+      "attrs skills";
+    column-gap: 10px;
+    row-gap: 6px;
+    align-items: center;
+  }
+
+  .game-bottom .unit-bottom-identity {
+    grid-area: identity;
+    gap: 9px;
+    padding-right: 0;
+    border-right: 0;
+  }
+
+  .game-bottom .unit-bottom-attrs {
+    grid-area: attrs;
+    padding-right: 0;
+    border-right: 0;
+  }
+
+  .game-bottom .unit-bottom-skills {
+    grid-area: skills;
+    align-items: flex-end;
+    justify-content: center;
+  }
+
+  .game-bottom .bottom-token.mini-token {
+    width: 54px;
+    height: 54px;
+    border-radius: 12px;
+  }
+
+  .game-bottom .unit-bottom-name h3 {
+    font-size: 17px;
+  }
+
+  .game-bottom .skill-grid {
+    grid-template-columns: repeat(4, 42px);
+    grid-auto-rows: 42px;
+    gap: 4px;
+  }
+
+  .game-bottom .skill-btn {
+    width: 42px;
+    height: 42px;
+  }
+
+  .game-bottom .skill-icon {
+    font-size: 20px;
+  }
+}
+

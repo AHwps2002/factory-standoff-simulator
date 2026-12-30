@@ -60,7 +60,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 输出位于 `desktop/webview2/dist/`：
 
 - `Factory Standoff Simulator/Factory Standoff Simulator.exe`
-- `Factory-Standoff-Simulator-0.44.0-win32-x64.zip`
+- `Factory-Standoff-Simulator-0.45.0-win32-x64.zip`
 
 桌面版需要 Windows 10/11、.NET Framework 4.8 和 Microsoft Edge WebView2 Runtime（Windows 11 通常已内置）。本地地图保存在 WebView2 用户数据目录；地图导出使用系统保存对话框；桌面房主复制的邀请链接会使用公开网页地址，网页玩家也能加入。可执行程序已使用 Authenticode 证书签名，发布者显示为 **Factory Standoff Simulator**；该证书为项目自签名证书，新机器首次运行前可执行发行包内的 `Install-PublisherCertificate.ps1` 信任该证书（当前用户范围，无需管理员权限）。
 
@@ -180,6 +180,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 ### 全屏界面、配色主题与头像互动
 
 对局界面为全屏三栏布局：左侧从上到下是敌方玩家卡、可部署/当前阵营单位列表、事件卡和小地图；中间是地图；右侧从上到下是我方玩家卡、菜单栏、战报、地形与图例；底部是当前单位栏，分为“单位名称/图标”“单位属性”和“单位技能”三块。左侧“可部署单位”“事件卡”和右侧“菜单”都可独立收起/展开，状态保存在 localStorage；收起后只保留标题和展开按钮，玩家卡仍留在左右两侧。单位图标和左侧单位列表都使用 SVG 符号，不再显示汉字简称；浅色主题下单位图标使用高对比底色。单位介绍和“单位属性”“耐力 4/4”小字不再占用底部空间，技能改为方形图标网格，全部技能无需滚动即可看到。
+
+手机竖屏（宽度 ≤ 780px）时改为地图优先的单列布局：地图占首屏约 78% 高度，宽度超出屏幕时可在棋盘内拖动平移，不再被左右栏挤成窄条；玩家卡、单位列表、事件卡、菜单、战报和图例依次排在棋盘下方，可上下滚动访问。2.5D 棋盘在竖屏下按更宽的视口显示，同样支持拖动。
 
 地图默认按可用高度完整显示，缩放后可以拖动平移；剧情关卡开始时，关卡引言会在地图上的半透明对话框区域短暂显示。
 

@@ -6129,3 +6129,75 @@ body[data-theme="light"] .menu-head h2 {
 body[data-theme="light"] .online-room-row {
   background: rgba(0, 0, 0, 0.03);
 }
+
+/* Mobile portrait: give the map the first screen at a usable height, then stack
+   the side panels below so large maps can be panned and zoomed comfortably. */
+@media (max-width: 780px) and (orientation: portrait) {
+  body:not(.start-screen-open) {
+    overflow: auto;
+  }
+
+  .game-app {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .game-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    height: auto;
+    min-height: 100dvh;
+    padding: 6px;
+    overflow: visible;
+  }
+
+  .game-center {
+    order: 1;
+    width: 100%;
+    height: 78dvh;
+    min-height: 480px;
+  }
+
+  .game-left {
+    order: 2;
+    width: 100%;
+  }
+
+  .game-right {
+    order: 3;
+    width: 100%;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .game-right-scroll {
+    overflow: visible;
+  }
+
+  .game-bottom {
+    order: 4;
+    width: 100%;
+    min-height: 190px;
+  }
+
+  .game-center .board-scroll #board {
+    width: auto !important;
+    height: 100% !important;
+  }
+
+  body[data-board-style="2.5d"] .game-center .board-scroll #board {
+    width: 170% !important;
+    height: auto !important;
+  }
+}
+
+
+@media (max-width: 780px) and (orientation: portrait) {
+  .game-center .board-scroll,
+  .editor-board-scroll {
+    touch-action: none;
+  }
+}
+

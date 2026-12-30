@@ -74,6 +74,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File webview2/build.ps1
 - 本地构建：`gradle -p android assembleDebug`。
 - 输出：`android/app/build/outputs/apk/debug/app-debug.apk`。
 - GitHub Actions 工作流 `.github/workflows/android-apk.yml` 可手动触发，并上传调试 APK 构建产物。
+- 当前已构建调试 APK：`android/dist/Factory-Standoff-Simulator-0.47.0-android-debug.apk`。
 - 当前 APK 使用调试签名，适合安装测试；正式发行应替换为 release keystore。
 
 更多说明见 [android/README.md](android/README.md)。
